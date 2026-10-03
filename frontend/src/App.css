@@ -1,3 +1,193 @@
-h1 {
-  margin-bottom: 10px;
+
+/* Main application */
+.app {
+  min-height: 100vh;
+}
+
+/* Login page background */
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  background-color: #f3f6fa;
+}
+
+/* Login card */
+.login-card {
+  width: 100%;
+  max-width: 460px;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 12px 35px rgba(15, 35, 60, 0.08);
+}
+
+/* School system header */
+.login-header {
+  padding: 32px 28px;
+  text-align: center;
+  background-color: #17365d;
+  color: #ffffff;
+}
+
+.login-header h1 {
+  margin-bottom: 8px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.login-header p {
+  font-size: 13px;
+  color: #dbe6f2;
+  line-height: 1.6;
+}
+
+/* Login form content */
+.login-content {
+  padding: 32px;
+}
+
+.login-content h2 {
+  margin-bottom: 8px;
+  color: #172b45;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+
+.login-description {
+  margin-bottom: 28px;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* Form fields */
+.form-group {
+  margin-bottom: 20px;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 8px;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.form-group .form-input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #1e293b;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form-group .form-input::placeholder {
+  color: #94a3b8;
+}
+
+.form-group .form-input:focus {
+  border-color: #315d8a;
+  box-shadow: 0 0 0 3px rgba(49, 93, 138, 0.12);
+}
+
+/* Sign-in button */
+.primary-button {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 6px;
+  background-color: #244a70;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 0.2s;
+}
+
+.primary-button:hover {
+  background-color: #193652;
+}
+
+.primary-button:focus-visible {
+  outline: 3px solid #93b9e3;
+  outline-offset: 3px;
+}
+
+.login-button {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 8px;
+}
+
+/* Registration link */
+.register-prompt {
+  margin-top: 25px;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.8;
+}
+
+.register-prompt a {
+  color: #244a70;
+  font-weight: 700;
+}
+
+.register-prompt a:hover {
+  text-decoration: underline;
+}
+
+/* Tablet and mobile screens */
+@media (max-width: 600px) {
+  .login-page {
+    align-items: center;
+    padding: 24px 16px;
+  }
+
+  .login-card {
+    max-width: 420px;
+    border-radius: 10px;
+  }
+
+  .login-header {
+    padding: 26px 20px;
+  }
+
+  .login-header h1 {
+    font-size: 25px;
+  }
+
+  .login-header p {
+    font-size: 12px;
+  }
+
+  .login-content {
+    padding: 25px 22px;
+  }
+
+  .login-content h2 {
+    font-size: 23px;
+  }
+}
+
+/* Very small screens */
+@media (max-width: 360px) {
+  .login-content {
+    padding: 22px 17px;
+  }
+
+  .login-header h1 {
+    font-size: 23px;
+  }
 }
