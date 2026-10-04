@@ -2,6 +2,8 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
+const roomRoutes = require("./src/routes/roomRoutes");
+
 const app = express();
 
 app.use(cors());
@@ -12,6 +14,8 @@ app.get("/", (req, res) => {
         message: "RoomReserve backend is running!"
     });
 });
+
+app.use("/api/rooms", roomRoutes);
 
 const PORT = process.env.PORT || 5000;
 
