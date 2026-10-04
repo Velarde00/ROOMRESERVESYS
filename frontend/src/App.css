@@ -1,105 +1,163 @@
-
-/* =========================
-   Main application
-========================= */
+/* ==============================
+   GENERAL APP STYLES
+============================== */
 
 .app {
   min-height: 100vh;
+  width: 100%;
 }
 
-/* =========================
-   Login page layout
-========================= */
+/* ==============================
+   LOGIN AND REGISTER PAGE
+============================== */
 
 .login-page {
   min-height: 100vh;
+  width: 100%;
   display: flex;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
   padding: 40px 20px;
   background-color: #f3f6fa;
 }
 
+/* ==============================
+   FORM CARD
+============================== */
+
 .login-card {
   width: 100%;
-  max-width: 490px;
-  overflow: hidden;
+  max-width: 480px;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 12px 35px rgba(15, 35, 60, 0.08);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
 }
 
-/* =========================
-   School branding
-========================= */
+/* ==============================
+   HEADER
+============================== */
 
 .login-header {
-  padding: 30px 24px;
+  padding: 30px 24px 26px;
   text-align: center;
-  color: #ffffff;
   background-color: #17365d;
+  color: #ffffff;
 }
 
 .school-icon {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 52px;
-  height: 52px;
+  width: 60px;
+  height: 60px;
   margin: 0 auto 14px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #17365d;
+  background-color: #ffffff;
   border-radius: 12px;
-  color: #ffffff;
-  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .login-header h1 {
-  margin-bottom: 6px;
-  font-size: 27px;
+  margin: 0;
+  font-size: 25px;
   font-weight: 700;
   letter-spacing: -0.5px;
 }
 
 .login-header p {
-  color: #dbe6f2;
-  font-size: 13px;
-  line-height: 1.6;
+  margin-top: 7px;
+  color: #dbe7f5;
+  font-size: 14px;
 }
 
-/* =========================
-   Login content
-========================= */
+/* ==============================
+   FORM CONTENT
+============================== */
 
 .login-content {
   padding: 30px;
 }
 
 .welcome-section {
-  margin-bottom: 25px;
+  margin-bottom: 26px;
 }
 
-.login-content h2 {
-  margin-bottom: 7px;
-  color: #172b45;
-  font-size: 25px;
+.welcome-section h2 {
+  margin: 0 0 8px;
+  color: #17365d;
+  font-size: 24px;
   font-weight: 700;
-  letter-spacing: -0.4px;
 }
 
 .login-description {
   color: #64748b;
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.6;
 }
 
-/* =========================
-   Account type selection
-========================= */
+/* ==============================
+   FORM GROUPS
+============================== */
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 19px;
+}
+
+.form-group label {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ==============================
+   INPUTS AND SELECT
+============================== */
+
+.form-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  outline: none;
+  background-color: #ffffff;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 14px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.form-input::placeholder {
+  color: #94a3b8;
+}
+
+.form-input:hover {
+  border-color: #94a3b8;
+}
+
+.form-input:focus {
+  border-color: #244a70;
+  box-shadow: 0 0 0 3px rgba(36, 74, 112, 0.12);
+}
+
+select.form-input {
+  cursor: pointer;
+}
+
+/* ==============================
+   ACCOUNT ROLE SELECTION
+   Used by login.jsx
+============================== */
 
 .role-fieldset {
   min-width: 0;
-  margin: 0 0 25px;
+  margin: 0 0 24px;
   padding: 0;
   border: none;
 }
@@ -119,15 +177,15 @@
 
 .role-option {
   min-width: 0;
-  min-height: 112px;
+  min-height: 118px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   padding: 12px 5px;
-  border: 1px solid #d7e0ea;
-  border-radius: 8px;
+  border: 1px solid #dbe3ed;
+  border-radius: 9px;
   background-color: #ffffff;
   color: #475569;
   text-align: center;
@@ -135,32 +193,24 @@
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    color 0.2s ease;
 }
 
 .role-option:hover {
-  border-color: #7592b2;
+  border-color: #7894b5;
   background-color: #f8fafc;
 }
 
 .role-option.active {
-  border: 2px solid #244a70;
-  padding: 11px 4px;
-  background-color: #edf3f9;
+  border: 1.5px solid #244a70;
+  background-color: #eff6ff;
   color: #17365d;
-  box-shadow: 0 0 0 2px rgba(36, 74, 112, 0.05);
-}
-
-.role-option:focus-visible {
-  outline: 3px solid #93b9e3;
-  outline-offset: 3px;
 }
 
 .role-icon {
   display: flex;
-  justify-content: center;
   align-items: center;
-  color: #244a70;
+  justify-content: center;
 }
 
 .role-name {
@@ -174,84 +224,78 @@
   line-height: 1.4;
 }
 
-/* =========================
-   Form fields
-========================= */
-
-.form-group {
-  margin-bottom: 19px;
-}
-
-.form-group label {
-  display: block;
-  margin-bottom: 8px;
-  color: #334155;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.form-input {
-  display: block;
-  width: 100%;
-  min-height: 46px;
-  padding: 11px 13px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  outline: none;
-  background-color: #ffffff;
-  color: #1e293b;
-  font-size: 14px;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.form-input::placeholder {
-  color: #94a3b8;
-}
-
-.form-input:focus {
-  border-color: #315d8a;
-  box-shadow: 0 0 0 3px rgba(49, 93, 138, 0.12);
-}
-
-/* =========================
-   Sign in button
-========================= */
+/* ==============================
+   PRIMARY BUTTON
+============================== */
 
 .primary-button {
-  padding: 12px 20px;
+  width: 100%;
+  min-height: 47px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
   border: none;
-  border-radius: 6px;
-  background-color: #244a70;
+  border-radius: 7px;
+  background-color: #17365d;
   color: #ffffff;
-  font-size: 14px;
+  font-family: inherit;
+  font-size: 15px;
   font-weight: 600;
-  transition: background-color 0.2s ease;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s ease;
 }
 
 .primary-button:hover {
-  background-color: #193652;
+  background-color: #244a70;
+}
+
+.primary-button:active {
+  transform: scale(0.99);
 }
 
 .primary-button:focus-visible {
-  outline: 3px solid #93b9e3;
+  outline: 3px solid #93c5fd;
   outline-offset: 3px;
 }
 
 .login-button {
-  display: block;
-  width: 100%;
-  min-height: 46px;
-  margin-top: 7px;
+  margin-top: 5px;
 }
 
-/* =========================
-   Registration link
-========================= */
+/* ==============================
+   FORM VALIDATION MESSAGES
+   Used by register.jsx
+============================== */
+
+.form-message {
+  margin-bottom: 16px;
+  padding: 11px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.error-message {
+  border: 1px solid #fecaca;
+  background-color: #fef2f2;
+  color: #b42318;
+}
+
+.success-message {
+  border: 1px solid #bbf7d0;
+  background-color: #f0fdf4;
+  color: #166534;
+}
+
+/* ==============================
+   LOGIN / REGISTER LINKS
+============================== */
 
 .register-section {
-  margin-top: 24px;
+  margin-top: 23px;
   text-align: center;
 }
 
@@ -264,82 +308,57 @@
 .register-section a {
   color: #244a70;
   font-weight: 700;
+  text-decoration: none;
 }
 
 .register-section a:hover {
+  color: #17365d;
   text-decoration: underline;
 }
 
-/* =========================
-   Footer
-========================= */
+/* ==============================
+   FOOTER
+============================== */
 
 .login-footer {
-  margin-top: 23px;
+  margin-top: 24px;
   padding-top: 17px;
-  border-top: 1px solid #e8edf3;
+  border-top: 1px solid #e2e8f0;
   color: #94a3b8;
   font-size: 11px;
   line-height: 1.6;
   text-align: center;
 }
 
-/* =========================
-   Tablet and mobile
-========================= */
+/* ==============================
+   ACCESSIBILITY
+============================== */
+
+input:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline-offset: 3px;
+}
+
+/* ==============================
+   RESPONSIVE DESIGN
+   TABLETS AND SMALL SCREENS
+============================== */
 
 @media (max-width: 600px) {
   .login-page {
-    align-items: center;
-    padding: 24px 15px;
+    align-items: flex-start;
+    padding: 24px 14px;
   }
 
   .login-card {
-    max-width: 430px;
-    border-radius: 10px;
+    max-width: 480px;
+    border-radius: 11px;
   }
 
   .login-header {
-    padding: 25px 18px;
-  }
-
-  .login-header h1 {
-    font-size: 24px;
-  }
-
-  .login-content {
-    padding: 24px 21px;
-  }
-
-  .login-content h2 {
-    font-size: 23px;
-  }
-
-  .role-options {
-    gap: 7px;
-  }
-
-  .role-option {
-    min-height: 105px;
-    padding: 10px 3px;
-  }
-
-  .role-option.active {
-    padding: 9px 2px;
-  }
-
-  .role-description {
-    font-size: 9px;
-  }
-}
-
-/* =========================
-   Extra-small mobile screens
-========================= */
-
-@media (max-width: 360px) {
-  .login-page {
-    padding: 16px 10px;
+    padding: 25px 18px 22px;
   }
 
   .login-header h1 {
@@ -347,23 +366,48 @@
   }
 
   .login-content {
-    padding: 22px 15px;
+    padding: 24px 20px;
+  }
+
+  .welcome-section h2 {
+    font-size: 22px;
   }
 
   .role-options {
-    gap: 5px;
+    gap: 7px;
   }
 
   .role-option {
-    min-height: 100px;
-    gap: 6px;
+    min-height: 110px;
+    padding: 10px 3px;
   }
-
-  .role-name {
-    font-size: 12px;
-  }
-
   .role-description {
-    font-size: 8px;
+    font-size: 9px;
+  }
+}
+
+/* ==============================
+   VERY SMALL SCREENS
+============================== */
+
+@media (max-width: 360px) {
+  .login-page {
+    padding: 14px 9px;
+  }
+
+  .login-content {
+    padding: 20px 15px;
+  }
+
+  .login-header h1 {
+    font-size: 20px;
+  }
+
+  .role-options {
+    grid-template-columns: 1fr;
+  }
+
+  .role-option {
+    min-height: 75px;
   }
 }
