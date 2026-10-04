@@ -13,8 +13,8 @@ function Register() {
     <main className="login-page">
       <section className="login-card">
         <header className="login-header">
-          <h1>Campus RoomReserve</h1>
-          <p>Campus Room Reservation Portal</p>
+          <h1>Room Reservation</h1>
+          <p>Room Reservation Portal</p>
         </header>
 
         <div className="login-content">

@@ -1,58 +1,86 @@
 
-/* Main application */
+/* =========================
+   Main application
+========================= */
+
 .app {
   min-height: 100vh;
 }
 
-/* Login page background */
+/* =========================
+   Login page layout
+========================= */
+
 .login-page {
   min-height: 100vh;
   display: flex;
-  align-items: center;
   justify-content: center;
+  align-items: center;
   padding: 40px 20px;
   background-color: #f3f6fa;
 }
 
-/* Login card */
 .login-card {
   width: 100%;
-  max-width: 460px;
+  max-width: 490px;
+  overflow: hidden;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  overflow: hidden;
   box-shadow: 0 12px 35px rgba(15, 35, 60, 0.08);
 }
 
-/* School system header */
+/* =========================
+   School branding
+========================= */
+
 .login-header {
-  padding: 32px 28px;
+  padding: 30px 24px;
   text-align: center;
-  background-color: #17365d;
   color: #ffffff;
+  background-color: #17365d;
+}
+
+.school-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .login-header h1 {
-  margin-bottom: 8px;
-  font-size: 28px;
+  margin-bottom: 6px;
+  font-size: 27px;
   font-weight: 700;
   letter-spacing: -0.5px;
 }
 
 .login-header p {
-  font-size: 13px;
   color: #dbe6f2;
+  font-size: 13px;
   line-height: 1.6;
 }
 
-/* Login form content */
+/* =========================
+   Login content
+========================= */
+
 .login-content {
-  padding: 32px;
+  padding: 30px;
+}
+
+.welcome-section {
+  margin-bottom: 25px;
 }
 
 .login-content h2 {
-  margin-bottom: 8px;
+  margin-bottom: 7px;
   color: #172b45;
   font-size: 25px;
   font-weight: 700;
@@ -60,15 +88,98 @@
 }
 
 .login-description {
-  margin-bottom: 28px;
   color: #64748b;
   font-size: 14px;
   line-height: 1.7;
 }
 
-/* Form fields */
+/* =========================
+   Account type selection
+========================= */
+
+.role-fieldset {
+  min-width: 0;
+  margin: 0 0 25px;
+  padding: 0;
+  border: none;
+}
+
+.role-fieldset legend {
+  margin-bottom: 12px;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.role-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.role-option {
+  min-width: 0;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 5px;
+  border: 1px solid #d7e0ea;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: #475569;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.role-option:hover {
+  border-color: #7592b2;
+  background-color: #f8fafc;
+}
+
+.role-option.active {
+  border: 2px solid #244a70;
+  padding: 11px 4px;
+  background-color: #edf3f9;
+  color: #17365d;
+  box-shadow: 0 0 0 2px rgba(36, 74, 112, 0.05);
+}
+
+.role-option:focus-visible {
+  outline: 3px solid #93b9e3;
+  outline-offset: 3px;
+}
+
+.role-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: #244a70;
+}
+
+.role-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.role-description {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* =========================
+   Form fields
+========================= */
+
 .form-group {
-  margin-bottom: 20px;
+  margin-bottom: 19px;
 }
 
 .form-group label {
@@ -79,30 +190,35 @@
   font-weight: 600;
 }
 
-.form-group .form-input {
+.form-input {
   display: block;
   width: 100%;
   min-height: 46px;
   padding: 11px 13px;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
+  outline: none;
   background-color: #ffffff;
   color: #1e293b;
   font-size: 14px;
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
-.form-group .form-input::placeholder {
+.form-input::placeholder {
   color: #94a3b8;
 }
 
-.form-group .form-input:focus {
+.form-input:focus {
   border-color: #315d8a;
   box-shadow: 0 0 0 3px rgba(49, 93, 138, 0.12);
 }
 
-/* Sign-in button */
+/* =========================
+   Sign in button
+========================= */
+
 .primary-button {
   padding: 12px 20px;
   border: none;
@@ -111,7 +227,7 @@
   color: #ffffff;
   font-size: 14px;
   font-weight: 600;
-  transition: background-color 0.2s;
+  transition: background-color 0.2s ease;
 }
 
 .primary-button:hover {
@@ -127,67 +243,127 @@
   display: block;
   width: 100%;
   min-height: 46px;
-  margin-top: 8px;
+  margin-top: 7px;
 }
 
-/* Registration link */
-.register-prompt {
-  margin-top: 25px;
+/* =========================
+   Registration link
+========================= */
+
+.register-section {
+  margin-top: 24px;
+  text-align: center;
+}
+
+.register-section p {
   color: #64748b;
   font-size: 13px;
-  text-align: center;
-  line-height: 1.8;
+  line-height: 1.7;
 }
 
-.register-prompt a {
+.register-section a {
   color: #244a70;
   font-weight: 700;
 }
 
-.register-prompt a:hover {
+.register-section a:hover {
   text-decoration: underline;
 }
 
-/* Tablet and mobile screens */
+/* =========================
+   Footer
+========================= */
+
+.login-footer {
+  margin-top: 23px;
+  padding-top: 17px;
+  border-top: 1px solid #e8edf3;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* =========================
+   Tablet and mobile
+========================= */
+
 @media (max-width: 600px) {
   .login-page {
     align-items: center;
-    padding: 24px 16px;
+    padding: 24px 15px;
   }
 
   .login-card {
-    max-width: 420px;
+    max-width: 430px;
     border-radius: 10px;
   }
 
   .login-header {
-    padding: 26px 20px;
+    padding: 25px 18px;
   }
 
   .login-header h1 {
-    font-size: 25px;
-  }
-
-  .login-header p {
-    font-size: 12px;
+    font-size: 24px;
   }
 
   .login-content {
-    padding: 25px 22px;
+    padding: 24px 21px;
   }
 
   .login-content h2 {
     font-size: 23px;
   }
+
+  .role-options {
+    gap: 7px;
+  }
+
+  .role-option {
+    min-height: 105px;
+    padding: 10px 3px;
+  }
+
+  .role-option.active {
+    padding: 9px 2px;
+  }
+
+  .role-description {
+    font-size: 9px;
+  }
 }
 
-/* Very small screens */
+/* =========================
+   Extra-small mobile screens
+========================= */
+
 @media (max-width: 360px) {
-  .login-content {
-    padding: 22px 17px;
+  .login-page {
+    padding: 16px 10px;
   }
 
   .login-header h1 {
-    font-size: 23px;
+    font-size: 22px;
+  }
+
+  .login-content {
+    padding: 22px 15px;
+  }
+
+  .role-options {
+    gap: 5px;
+  }
+
+  .role-option {
+    min-height: 100px;
+    gap: 6px;
+  }
+
+  .role-name {
+    font-size: 12px;
+  }
+
+  .role-description {
+    font-size: 8px;
   }
 }
