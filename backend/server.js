@@ -3,6 +3,7 @@ const cors = require("cors");
 require("dotenv").config();
 
 const roomRoutes = require("./src/routes/roomRoutes");
+const reservationRoutes = require("./src/routes/reservationRoutes");
 
 const app = express();
 
@@ -16,6 +17,7 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api/rooms", roomRoutes);
+app.use("/api/reservations", reservationRoutes);
 
 const PORT = process.env.PORT || 5000;
 
