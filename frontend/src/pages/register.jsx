@@ -72,7 +72,7 @@ function Register() {
             </svg>
           </div>
 
-          <h1>Campus RoomReserve</h1>
+          <h1>Campus Room Reserve</h1>
           <p>Campus Room Reservation Portal</p>
         </header>
 
@@ -80,8 +80,7 @@ function Register() {
           <div className="welcome-section">
             <h2>Create an Account</h2>
             <p className="login-description">
-              Register to access campus room reservations
-              and booking requests.
+              Register to access campus room reservations.
             </p>
           </div>
 
