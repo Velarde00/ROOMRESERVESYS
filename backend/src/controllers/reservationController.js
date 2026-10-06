@@ -66,20 +66,15 @@ const createReservation = async (req, res) => {
     }
 
     const conflictResult = await pool.query(
-    `SELECT reservation_id
+      `SELECT reservation_id
      FROM reservations
      WHERE room_id = $1
        AND reservation_date = $2
        AND status = 'APPROVED'
        AND start_time < $4
        AND end_time > $3`,
-    [
-        room_id,
-        reservation_date,
-        start_time,
-        end_time
-    ]
-);
+      [room_id, reservation_date, start_time, end_time],
+    );
 
     if (conflictResult.rows.length > 0) {
       return res.status(409).json({
