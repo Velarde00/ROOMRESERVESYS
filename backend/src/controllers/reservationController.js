@@ -100,6 +100,25 @@ const createReservation = async (req, res) => {
   }
 };
 
+const getReservations = async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT *
+       FROM reservations
+       ORDER BY reservation_date, start_time`
+    );
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching reservations:", error);
+
+    res.status(500).json({
+      error: "Failed to fetch reservations",
+    });
+  }
+};
+
 module.exports = {
   createReservation,
+  getReservations,
 };
