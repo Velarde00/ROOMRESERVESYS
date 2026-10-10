@@ -5,50 +5,91 @@ import { Link } from "react-router-dom";
 function Register() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     setError("");
     setSuccess("");
 
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
 
     const firstName = formData.get("firstName").trim();
     const middleName = formData.get("middleName").trim();
     const lastName = formData.get("lastName").trim();
     const email = formData.get("email").trim();
-    const role = formData.get("role");
+    const role = formData.get("role").toUpperCase();
     const password = formData.get("password");
     const confirmPassword = formData.get("confirmPassword");
 
-    // Check whether the passwords match.
+    // 1. Validate that the passwords match.
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
 
-    // Create the complete name.
-    const fullName = [firstName, middleName, lastName]
-      .filter((name) => name !== "")
-      .join(" ");
+    // 2. Prevent duplicate submissions.
+    setLoading(true);
 
-    // Frontend demonstration only.
-    // Connect this form to your backend API later.
-    console.log("Registration details:", {
-      firstName,
-      middleName,
-      lastName,
-      fullName,
-      email,
-      role,
-    });
+    try {
+      // 3. Send registration data to the backend.
+      const response = await fetch(
+        "http://localhost:5000/api/auth/register",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            firstName,
+            middleName,
+            lastName,
+            email,
+            password,
+            role,
+          }),
+        }
+      );
 
-    setSuccess(
-      "Registration form validated! Backend connection is still needed."
-    );
+      // 4. Read the backend response.
+      const data = await response.json();
 
-    event.currentTarget.reset();
+      // 5. Show more information if the backend returns an error.
+      if (!response.ok) {
+        console.error("Backend response:", data);
+
+        throw new Error(
+          [
+            data.message || "Registration failed.",
+            data.debug,
+            data.code ? `Error code: ${data.code}` : "",
+          ]
+            .filter(Boolean)
+            .join(" — ")
+        );
+      }
+
+      // 6. Show the result returned by the backend.
+      setSuccess(
+        data.message ||
+          "Registration submitted! Please check your email for verification."
+      );
+
+      // 7. Clear the form only after successful registration.
+      form.reset();
+    } catch (err) {
+      console.error("Registration error:", err);
+
+      setError(
+        err.message ||
+          "Unable to connect to the server. Please try again."
+      );
+    } finally {
+      // 8. Allow another submission.
+      setLoading(false);
+    }
   }
 
   return (
@@ -126,7 +167,9 @@ function Register() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="email">School Email Address</label>
+              <label htmlFor="email">
+                School Email Address
+              </label>
               <input
                 className="form-input"
                 id="email"
@@ -183,7 +226,10 @@ function Register() {
             </div>
 
             {error && (
-              <p className="form-message error-message" role="alert">
+              <p
+                className="form-message error-message"
+                role="alert"
+              >
                 {error}
               </p>
             )}
@@ -200,8 +246,11 @@ function Register() {
             <button
               className="primary-button login-button"
               type="submit"
+              disabled={loading}
             >
-              Create Account
+              {loading
+                ? "Creating Account..."
+                : "Create Account"}
             </button>
           </form>
 

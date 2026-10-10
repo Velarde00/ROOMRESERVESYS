@@ -1,24 +1,102 @@
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 function Login() {
   const [role, setRole] = useState("student");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    setError("");
+
+    if (role === "admin") {
+      setError("Admin login is not available yet.");
+      return;
+    }
 
     const formData = new FormData(event.currentTarget);
-
     const email = formData.get("email");
     const password = formData.get("password");
 
-    // Backend authentication will be added later.
-    // Never log the user's password.
-    console.log("Login form submitted:", {
-      email,
-      role,
-    });
+    setLoading(true);
+
+    try {
+      const response = await fetch(
+        "http://localhost:5000/api/auth/login",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            email,
+            password,
+          }),
+        }
+      );
+
+      // Read the response as text first so HTML responses
+      // do not cause a JSON parsing error.
+      const responseText = await response.text();
+
+      console.log("Login response status:", response.status);
+      console.log("Login response content:", responseText);
+
+      let data;
+
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        console.error(
+          "The server returned a response that is not JSON."
+        );
+
+        setError(
+          "The server returned an unexpected response. Check the browser Console."
+        );
+        return;
+      }
+
+      // Handle unsuccessful login responses.
+      if (!response.ok) {
+        setError(data.message || "Login failed. Please try again.");
+        return;
+      }
+
+      // Confirm that the account matches the selected role.
+      if (
+        !data.user ||
+        !data.user.role ||
+        data.user.role.toLowerCase() !== role
+      ) {
+        setError(
+          "Your selected account type does not match your account."
+        );
+        return;
+      }
+
+      // Save user information for frontend convenience.
+      sessionStorage.setItem("user", JSON.stringify(data.user));
+
+      // Redirect to the appropriate dashboard.
+      if (role === "student") {
+        navigate("/student-dashboard");
+      } else if (role === "faculty") {
+        navigate("/faculty-dashboard");
+      }
+    } catch (err) {
+      console.error("Login request failed:", err);
+
+      setError(
+        "Cannot connect to the server. Check your backend and browser Console."
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -59,102 +137,27 @@ function Login() {
               <legend>Select Account Type</legend>
 
               <div className="role-options">
-                <button
-                  type="button"
-                  className={`role-option ${
-                    role === "student" ? "active" : ""
-                  }`}
-                  onClick={() => setRole("student")}
-                  aria-pressed={role === "student"}
-                >
-                  <span className="role-icon" aria-hidden="true">
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="25"
-                      height="25"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <circle cx="12" cy="8" r="4" />
-                      <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
-                    </svg>
-                  </span>
-
-                  <span className="role-name">Student</span>
-
-                  <span className="role-description">
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`role-option ${
-                    role === "faculty" ? "active" : ""
-                  }`}
-                  onClick={() => setRole("faculty")}
-                  aria-pressed={role === "faculty"}
-                >
-                  <span className="role-icon" aria-hidden="true">
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="25"
-                      height="25"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="m2 9 10-5 10 5-10 5L2 9Z" />
-                      <path d="M6 11v5c3.5 3 8.5 3 12 0v-5" />
-                      <path d="M22 9v6" />
-                    </svg>
-                  </span>
-
-                  <span className="role-name">Faculty</span>
-
-                  <span className="role-description">
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`role-option ${
-                    role === "admin" ? "active" : ""
-                  }`}
-                  onClick={() => setRole("admin")}
-                  aria-pressed={role === "admin"}
-                >
-                  <span className="role-icon" aria-hidden="true">
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="25"
-                      height="25"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg>
-                  </span>
-
-                  <span className="role-name">Admin</span>
-
-                  <span className="role-description">
-                  </span>
-                </button>
+                {["student", "faculty", "admin"].map((accountRole) => (
+                  <button
+                    key={accountRole}
+                    type="button"
+                    className={`role-option ${
+                      role === accountRole ? "active" : ""
+                    }`}
+                    onClick={() => setRole(accountRole)}
+                    aria-pressed={role === accountRole}
+                  >
+                    <span className="role-name">
+                      {accountRole.charAt(0).toUpperCase() +
+                        accountRole.slice(1)}
+                    </span>
+                  </button>
+                ))}
               </div>
             </fieldset>
 
             <div className="form-group">
               <label htmlFor="email">School Email Address</label>
-
               <input
                 className="form-input"
                 id="email"
@@ -168,7 +171,6 @@ function Login() {
 
             <div className="form-group">
               <label htmlFor="password">Password</label>
-
               <input
                 className="form-input"
                 id="password"
@@ -180,11 +182,18 @@ function Login() {
               />
             </div>
 
+            {error && (
+              <p role="alert" className="login-error">
+                {error}
+              </p>
+            )}
+
             <button
               className="primary-button login-button"
               type="submit"
+              disabled={loading}
             >
-              Sign In
+              {loading ? "Signing In..." : "Sign In"}
             </button>
           </form>
 
