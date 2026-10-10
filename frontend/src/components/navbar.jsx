@@ -1,21 +1,23 @@
 import { Link } from "react-router-dom";
 import "./components.css";
-import { SearchIcon, NotificationIcon } from "./Icons";
+import { NotificationIcon } from "./Icons";
+import CustomLogo from "../assets/room_reserve_logo.png";
 
 function NavBar() {
     return (
         <div className="navbar-box">
-            <div className="navbar-links">
-                <Link to="/userRoom" className="top-link">Browse Rooms</Link>
-                <Link to="/userDash" className="top-link">Schedule View</Link>
-                <Link to="/userReserve" className="top-link">My Requests</Link>
+            {/* System Title on Navbar Header */}
+            <div className="navbar-brand">
+                <img
+                    src={CustomLogo}
+                    alt="Room Reserve Logo"
+                    className="sidebar-logo-img"
+                />
+                <h2 className="system-title">CCS Room Reservation System</h2>
             </div>
 
+            {/* Right Side Controls */}
             <div className="navbar-controls">
-                <div className="search-box">
-                    <span className="search-icon"><SearchIcon size={16} /></span>
-                    <input type="text" placeholder="Quick search..." />
-                </div>
 
                 <div className="notification-wrapper">
                     <button className="icon-btn" title="Notifications">

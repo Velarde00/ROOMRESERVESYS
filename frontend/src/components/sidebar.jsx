@@ -1,9 +1,7 @@
-import { Link } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import "./components.css";
 
-// Import CDN-backed SVG Icons
 import {
-  ReservationLogoIcon,
   DashboardIcon,
   RoomsCatalogIcon,
   MyReservationIcon,
@@ -13,18 +11,14 @@ import {
 } from "./Icons";
 
 function SideBar() {
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    navigate('/login');
+  };
+
   return (
     <div className="sidebar-box">
-
-      {/* Logo Sidebar */}
-      <div className="sidebar-logo">
-        <div className="sidebar-logo-wrapper" aria-hidden="true">
-          <div className="school-icon sidebar-school-icon">
-            <ReservationLogoIcon size={28} />
-          </div>
-        </div>
-        <p className="sidebar-title">Campus Room Reservation System</p>
-      </div>
 
       {/* Quick Reserve CTA */}
       <div className="sidebar-cta">
@@ -38,59 +32,38 @@ function SideBar() {
         <span className="sidebar-section-label">MAIN MENU</span>
         <ul>
           <li className="nav-item">
-            <Link to="/userDash" className="nav-link">
+            <NavLink to="/userDash" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
               <div className="nav-icon"><DashboardIcon /></div>
               <span className="nav-text">Dashboard</span>
-            </Link>
+            </NavLink>
           </li>
           <li className="nav-item">
-            <Link to="/userRoom" className="nav-link">
+            <NavLink to="/userRoom" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
               <div className="nav-icon"><RoomsCatalogIcon /></div>
               <span className="nav-text">Rooms Catalog</span>
-            </Link>
+            </NavLink>
           </li>
           <li className="nav-item">
-            <Link to="/userReserve" className="nav-link">
+            <NavLink to="/userReserve" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
               <div className="nav-icon"><MyReservationIcon /></div>
               <span className="nav-text">My Reservation</span>
-            </Link>
+            </NavLink>
           </li>
           <li className="nav-item">
-            <Link to="/userHistory" className="nav-link">
+            <NavLink to="/userHistory" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
               <div className="nav-icon"><HistoryIcon /></div>
               <span className="nav-text">History</span>
-            </Link>
+            </NavLink>
           </li>
         </ul>
       </div>
 
-      {/* Room Filters */}
-      <div className="sidebar-filters">
-        <span className="sidebar-section-label">ROOM FILTERS</span>
-        <div className="filter-group">
-          <label>Type:</label>
-          <select className="sidebar-select" defaultValue="All">
-            <option value="All">All</option>
-            <option value="Lab">Lab</option>
-            <option value="Lecture">Lecture</option>
-          </select>
-        </div>
-        <div className="filter-group">
-          <label>Cap:</label>
-          <select className="sidebar-select" defaultValue="20">
-            <option value="10">Min 10</option>
-            <option value="20">Min 20</option>
-            <option value="50">Min 50</option>
-          </select>
-        </div>
-      </div>
-
       {/* Footer / Logout */}
       <div className="sidebar-footer">
-        <Link to="/login" className="logout-btn">
+        <button onClick={handleLogout} className="logout-btn">
           <div className="nav-icon"><LogoutIcon /></div>
           <span className="nav-text">Logout</span>
-        </Link>
+        </button>
       </div>
 
     </div>

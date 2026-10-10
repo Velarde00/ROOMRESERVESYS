@@ -13,6 +13,24 @@ const defaultProps = {
     strokeLinejoin: "round"
 };
 
+// Menu Icon (Hamburger)
+export const MenuIcon = ({ size = 20 }) => (
+    <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+    >
+        <line x1="4" x2="20" y1="12" y2="12" />
+        <line x1="4" x2="20" y1="6" y2="6" />
+        <line x1="4" x2="20" y1="18" y2="18" />
+    </svg>
+);
+
 // 1. Campus Reservation Logo Icon
 export const ReservationLogoIcon = ({ size = 28, className = "" }) => (
     <svg {...defaultProps} width={size} height={size} className={className}>
