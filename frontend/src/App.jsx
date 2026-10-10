@@ -9,6 +9,11 @@ import {
 import Login from "./pages/login";
 import Register from "./pages/register";
 import "./App.css";
+import UserDashboard from "./user/user-dashboard";
+import UserRoom from "./user/user-rooms";
+import UserReservation from "./user/userReservation";
+import UserHistory from "./user/userHistory";
+
 
 function App() {
   return (
@@ -22,6 +27,10 @@ function App() {
 
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/userDash" element={<UserDashboard/>} />
+          <Route path="/userRoom" element={<UserRoom/>} />
+          <Route path="/userReserve" element={<UserReservation/>} />
+          <Route path="/userHistory" element={<UserHistory/>} />
         </Routes>
       </div>
     </BrowserRouter>

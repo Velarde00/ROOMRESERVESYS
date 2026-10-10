@@ -1,9 +1,10 @@
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useNavigate} from "react-router-dom";
 
 function Login() {
   const [role, setRole] = useState("student");
+  const navigate = useNavigate();
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -19,6 +20,8 @@ function Login() {
       email,
       role,
     });
+
+    navigate("/userDash");
   }
 
   return (

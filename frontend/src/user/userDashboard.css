@@ -1,0 +1,22 @@
+.dash-layout{
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.dash-sidebar-container {
+  width: 260px;
+  min-width: 240px;
+  height: 100vh;
+}
+
+.dash-navbar-container {
+  height: 10vh;
+  flex: 1;
+}
+
+.dash-main-content{
+    flex: 1;
+}

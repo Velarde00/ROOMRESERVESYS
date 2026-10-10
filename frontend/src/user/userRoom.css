@@ -1,0 +1,22 @@
+.room-layout{
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.room-sidebar-container {
+  width: 260px;
+  min-width: 240px;
+  height: 100vh;
+}
+
+.room-navbar-container {
+  height: 10vh;
+  flex: 1;
+}
+
+.room-main-content{
+    flex: 1;
+}

@@ -1,0 +1,131 @@
+/* inter fonts */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+/* sidebar components */
+.sidebar-box {
+  width: 260px;
+  min-width: 220px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: white;
+  background-color: #17365d;
+  box-shadow: 5px 0 2px rgba(0, 0, 0, 0.1);
+}
+
+.sidebar-logo {
+  width: 100%;
+  padding: 25px 16px;
+  gap: 12px;
+  display: flex;
+  align-items: center;
+  background-color: #17365d;
+  font-size: 1.1rem;
+  font-family: "Inter", sans-serif;
+}
+
+.sidebar-logo-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-school-icon {
+  width: 62px;
+  height: 62px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #17365d;
+  background-color: #ffffff;
+  border-radius: 10px;
+}
+
+.sidebar-title {
+  margin: 0;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.sidebar-nav-item {
+  width: 100%;
+  padding: 18px 16px 0;
+}
+
+.sidebar-nav-item ul {
+  width: 100%;
+  margin: 20px 0 0;
+  padding: 0;
+  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+}
+
+.sidebar-nav-item li {
+  width: 100%;
+}
+
+.nav-link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 14px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 1rem;
+  font-weight: 500;
+  font-family: "Inter", sans-serif;
+  border-radius: 10px;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nav-icon{
+  padding-left: 5px;
+}
+.nav-text {
+  flex: 1;
+}
+
+.nav-link:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  transform: translateX(2px);
+}
+
+/* navbar components */
+
+.navbar-box {
+  min-height: 10vh;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 0 24px;
+  background-color: white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.notification-wrapper {
+  height: 20px;
+  width: 20px;
+  background-color: blue;
+  border-radius: 50%;
+}
+
+.settings-wrapper {
+  height: 20px;
+  width: 20px;
+  background-color: aqua;
+  border-radius: 50%;
+}
