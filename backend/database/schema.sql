@@ -67,9 +67,10 @@ CREATE TABLE
 CREATE TABLE IF NOT EXISTS email_verifications (
     verification_id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    token_hash VARCHAR(64) NOT NULL,
+    verification_code VARCHAR(64) NOT NULL,
     expires_at TIMESTAMP NOT NULL,
-    verified_at TIMESTAMP NULL
+    verified_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Stores faculty applications for administrator approval.
