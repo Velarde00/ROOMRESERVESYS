@@ -24,7 +24,7 @@ function Login() {
     if(role == "student"){
       navigate("/userDash");
     }else{
-      navigate("/");
+      navigate("/adminDash");
     }
   }
 

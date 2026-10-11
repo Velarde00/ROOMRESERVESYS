@@ -13,6 +13,7 @@ import UserDashboard from "./user/user-dashboard";
 import UserRoom from "./user/user-rooms";
 import UserReservation from "./user/userReservation";
 import UserHistory from "./user/userHistory";
+import AdminDashboard from "./admin/admindashboard";
 
 
 function App() {
@@ -31,6 +32,7 @@ function App() {
           <Route path="/userRoom" element={<UserRoom/>} />
           <Route path="/userReserve" element={<UserReservation/>} />
           <Route path="/userHistory" element={<UserHistory/>} />
+          <Route path="/adminDash" element={<AdminDashboard/>} />
         </Routes>
       </div>
     </BrowserRouter>
