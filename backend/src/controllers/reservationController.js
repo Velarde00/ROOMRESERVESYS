@@ -65,6 +65,8 @@ const createReservation = async (req, res) => {
       });
     }
 
+    // Only APPROVED reservations block a room.
+    // PENDING requests can overlap so the admin can decide which request to approve.
     const conflictResult = await pool.query(
       `SELECT reservation_id
      FROM reservations
@@ -223,7 +225,8 @@ const approveReservation = async (req, res) => {
             FROM reservations
             WHERE reservation_id = $1
             FOR UPDATE
-            `,
+            `, // Lock this reservation while it is being processed to prevent
+      // concurrent approval operations from modifying it at the same time.
       [reservationId],
     );
 
@@ -270,6 +273,8 @@ const approveReservation = async (req, res) => {
       });
     }
 
+    // Re-check for conflicts before approval because another reservation
+    // may have been approved after this request was created.
     const conflictResult = await client.query(
       `
             SELECT reservation_id
@@ -299,7 +304,7 @@ const approveReservation = async (req, res) => {
           "Cannot approve reservation because the room is already reserved for that time",
       });
     }
-   await client.query(
+    await client.query(
       `
     UPDATE reservations
     SET
