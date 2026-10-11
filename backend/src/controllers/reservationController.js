@@ -65,6 +65,8 @@ const createReservation = async (req, res) => {
       });
     }
 
+    // Only APPROVED reservations block a room.
+    // PENDING requests can overlap so the admin can decide which request to approve.
     const conflictResult = await pool.query(
       `SELECT reservation_id
      FROM reservations
@@ -223,7 +225,8 @@ const approveReservation = async (req, res) => {
             FROM reservations
             WHERE reservation_id = $1
             FOR UPDATE
-            `,
+            `, // Lock this reservation while it is being processed to prevent
+      // concurrent approval operations from modifying it at the same time.
       [reservationId],
     );
 
@@ -270,6 +273,8 @@ const approveReservation = async (req, res) => {
       });
     }
 
+    // Re-check for conflicts before approval because another reservation
+    // may have been approved after this request was created.
     const conflictResult = await client.query(
       `
             SELECT reservation_id
@@ -299,7 +304,7 @@ const approveReservation = async (req, res) => {
           "Cannot approve reservation because the room is already reserved for that time",
       });
     }
-   await client.query(
+    await client.query(
       `
     UPDATE reservations
     SET
@@ -356,9 +361,91 @@ const approveReservation = async (req, res) => {
   }
 };
 
+const rejectReservation = async (req, res) => {
+  const reservationId = req.params.id;
+
+  if (!req.session.user) {
+    return res.status(401).json({
+      error: "Authentication required",
+    });
+  }
+
+  if (req.session.user.role !== "ADMIN") {
+    return res.status(403).json({
+      error: "Admin access required",
+    });
+  }
+
+  try {
+    const reservationResult = await pool.query(
+      `
+      SELECT
+          reservation_id,
+          status
+      FROM reservations
+      WHERE reservation_id = $1
+      `,
+      [reservationId],
+    );
+
+    if (reservationResult.rows.length === 0) {
+      return res.status(404).json({
+        error: "Reservation not found",
+      });
+    }
+
+    const reservation = reservationResult.rows[0];
+
+    if (reservation.status !== "PENDING") {
+      return res.status(400).json({
+        error: `Reservation cannot be rejected because its status is ${reservation.status}`,
+      });
+    }
+
+    const result = await pool.query(
+      `
+      UPDATE reservations
+      SET
+          status = 'REJECTED',
+          updated_at = CURRENT_TIMESTAMP
+      WHERE reservation_id = $1
+      RETURNING
+          reservation_id,
+          user_id,
+          room_id,
+          TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
+          start_time,
+          end_time,
+          purpose,
+          status,
+          created_at,
+          updated_at,
+          approved_by,
+          approved_at,
+          cancelled_by,
+          cancelled_at,
+          cancellation_reason
+      `,
+      [reservationId],
+    );
+
+    return res.status(200).json({
+      message: "Reservation rejected successfully",
+      reservation: result.rows[0],
+    });
+  } catch (error) {
+    console.error("Error rejecting reservation:", error);
+
+    return res.status(500).json({
+      error: "Failed to reject reservation",
+    });
+  }
+};
+
 module.exports = {
   createReservation,
   getReservations,
   getReservationById,
   approveReservation,
+  rejectReservation,
 };
