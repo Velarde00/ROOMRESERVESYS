@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import "./components.css";
-import { NotificationIcon } from "./Icons";
+import { NotificationIcon } from "./icons";
 import CustomLogo from "../assets/room_reserve_logo.png";
 
 function NavBar() {

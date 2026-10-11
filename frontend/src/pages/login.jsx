@@ -21,7 +21,11 @@ function Login() {
       role,
     });
 
-    navigate("/userDash");
+    if(role == "student"){
+      navigate("/userDash");
+    }else{
+      navigate("/");
+    }
   }
 
   return (

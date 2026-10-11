@@ -8,7 +8,7 @@ import {
   HistoryIcon,
   LogoutIcon,
   PlusIcon
-} from "./Icons";
+} from "./icons";
 
 function SideBar() {
   const navigate = useNavigate();
