@@ -4,12 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-<<<<<<< HEAD
     "dev": "nodemon server.js"
-=======
-    "dev": "nodemon server.js",
-    "start": "node server.js"
->>>>>>> 4a12a2314a2a7b539b3beb2f28172cbe464c78e3
   },
   "keywords": [],
   "author": "",
