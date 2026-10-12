@@ -1,0 +1,42 @@
+import { useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import NavBar from "./NavBar";
+import SideBar from "./SideBar";
+import "./components.css";
+
+function UserLayout() {
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const location = useLocation();
+
+    // Close the drawer whenever the route changes
+    useEffect(() => {
+        setSidebarOpen(false);
+    }, [location.pathname]);
+
+    return (
+        <div className="user-layout">
+            <NavBar
+                isMenuOpen={sidebarOpen}
+                onMenuClick={() => setSidebarOpen((open) => !open)}
+            />
+
+            <div className="user-layout-body">
+                <SideBar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+
+                {sidebarOpen && (
+                    <div
+                        className="sidebar-backdrop"
+                        onClick={() => setSidebarOpen(false)}
+                        aria-hidden="true"
+                    />
+                )}
+
+                <main className="user-layout-content">
+                    <Outlet />
+                </main>
+            </div>
+        </div>
+    );
+}
+
+export default UserLayout;

@@ -10,63 +10,64 @@ import {
   PlusIcon
 } from "./icons";
 
-function SideBar() {
+// isOpen / onClose control the slide-in drawer on small screens.
+// pendingCount: number of PENDING reservations (badge hidden when 0).
+function SideBar({ isOpen = false, onClose = () => { }, pendingCount = 0 }) {
   const navigate = useNavigate();
 
+  const linkClass = ({ isActive }) => (isActive ? "nav-link active" : "nav-link");
+
   const handleLogout = () => {
-    navigate('/login');
+    onClose();
+    navigate("/login");
   };
 
   return (
-    <div className="sidebar-box">
-
-      {/* Quick Reserve CTA */}
+    <aside className={`sidebar-box ${isOpen ? "open" : ""}`}>
       <div className="sidebar-cta">
-        <Link to="/userReserve" className="quick-reserve-btn">
+        <Link to="/userReserve" className="quick-reserve-btn" onClick={onClose}>
           <PlusIcon size={18} /> Quick Reserve
         </Link>
       </div>
 
-      {/* Navigation Links */}
-      <div className="sidebar-nav-item">
+      <nav className="sidebar-nav-item" aria-label="Main menu">
         <span className="sidebar-section-label">MAIN MENU</span>
         <ul>
           <li className="nav-item">
-            <NavLink to="/userDash" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+            <NavLink to="/userDash" className={linkClass} onClick={onClose}>
               <div className="nav-icon"><DashboardIcon /></div>
               <span className="nav-text">Dashboard</span>
             </NavLink>
           </li>
           <li className="nav-item">
-            <NavLink to="/userRoom" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+            <NavLink to="/userRoom" className={linkClass} onClick={onClose}>
               <div className="nav-icon"><RoomsCatalogIcon /></div>
               <span className="nav-text">Rooms Catalog</span>
             </NavLink>
           </li>
           <li className="nav-item">
-            <NavLink to="/userReserve" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+            {/* Was /userReserve (same as Quick Reserve). Rename to match your router. */}
+            <NavLink to="/userMyReservation" className={linkClass} onClick={onClose}>
               <div className="nav-icon"><MyReservationIcon /></div>
-              <span className="nav-text">My Reservation</span>
+              <span className="nav-text">My Reservations</span>
             </NavLink>
           </li>
           <li className="nav-item">
-            <NavLink to="/userHistory" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+            <NavLink to="/userHistory" className={linkClass} onClick={onClose}>
               <div className="nav-icon"><HistoryIcon /></div>
               <span className="nav-text">History</span>
             </NavLink>
           </li>
         </ul>
-      </div>
+      </nav>
 
-      {/* Footer / Logout */}
       <div className="sidebar-footer">
-        <button onClick={handleLogout} className="logout-btn">
+        <button type="button" onClick={handleLogout} className="logout-btn">
           <div className="nav-icon"><LogoutIcon /></div>
           <span className="nav-text">Logout</span>
         </button>
       </div>
-
-    </div>
+    </aside>
   );
 }
 

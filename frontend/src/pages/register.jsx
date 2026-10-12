@@ -1,6 +1,7 @@
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import "./auth.css";
 
 function Register() {
   const [error, setError] = useState("");

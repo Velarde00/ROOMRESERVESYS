@@ -5,14 +5,45 @@
   box-sizing: border-box;
 }
 
+:root {
+  --navbar-height: 64px;
+  --sidebar-width: 230px;
+}
+
+/* ==========================================================================
+   LAYOUT SHELL (NEW)
+   ========================================================================== */
+
+.user-layout {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.user-layout-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.user-layout-content {
+  flex: 1;
+  min-width: 0;
+  /* prevents wide content from causing horizontal scroll */
+  padding: 1.5rem;
+  background-color: #f4f7fb;
+  min-height: calc(100vh - var(--navbar-height));
+}
+
 /* ==========================================================================
    SIDEBAR COMPONENTS
    ========================================================================== */
 
 .sidebar-box {
-  width: 230px;
+  width: var(--sidebar-width);
   min-width: 60px;
-  height: calc(100vh - 64px);
+  flex-shrink: 0;
+  height: calc(100vh - var(--navbar-height));
   display: flex;
   flex-direction: column;
   color: white;
@@ -20,6 +51,11 @@
   box-shadow: 4px 0 10px rgba(0, 0, 0, 0.08);
   font-family: "Inter", sans-serif;
   overflow-y: auto;
+
+  /* NEW: stays in place while the page content scrolls (desktop) */
+  position: sticky;
+  top: var(--navbar-height);
+  align-self: flex-start;
 }
 
 /* Sidebar Logo */
@@ -157,13 +193,40 @@
   color: black;
 }
 
+/* CHANGED: the old white hover was invisible on the light sidebar */
 .nav-link:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background-color: rgba(23, 54, 93, 0.08);
   transform: translateX(3px);
 }
 
+/* NEW: active page (NavLink adds the "active" class) */
+.nav-link.active {
+  background-color: #dbe7ff;
+}
 
+.nav-link.active .nav-text,
+.nav-link.active .nav-icon {
+  color: #1d4ed8;
+}
+
+.nav-link.active .nav-text {
+  font-weight: 600;
+}
+
+/* NEW: pending count badge */
+.nav-badge {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background-color: #f59e0b;
+  color: #1a2433;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
 
 /* Sidebar Footer / Logout */
 .sidebar-footer {
@@ -185,6 +248,12 @@
   text-decoration: none;
   border-radius: 8px;
   transition: all 0.2s ease;
+
+  /* NEW: it's a <button>, so set these explicitly */
+  background: transparent;
+  border: 1px solid #cbd5e1;
+  font-family: "Inter", sans-serif;
+  cursor: pointer;
 }
 
 .logout-btn:hover {
@@ -192,12 +261,17 @@
   color: #ef4444;
 }
 
+/* NEW: backdrop behind the mobile drawer (hidden on desktop) */
+.sidebar-backdrop {
+  display: none;
+}
+
 /* ==========================================================================
    NAVBAR COMPONENTS
    ========================================================================== */
 
 .navbar-box {
-  height: 64px;
+  height: var(--navbar-height);
   width: 100%;
   display: flex;
   align-items: center;
@@ -207,11 +281,27 @@
   border-bottom: 1px solid #e2e8f0;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   font-family: "Inter", sans-serif;
+
+  /* NEW: navbar stays visible while scrolling */
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+/* NEW */
+.navbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .navbar-brand {
   display: flex;
   align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  /* it's a <Link> now */
+  color: inherit;
 }
 
 .system-title {
@@ -219,11 +309,23 @@
   font-size: 1.1rem;
   font-weight: 700;
   color: #ffffff;
-  /* Matches dark navy theme */
   letter-spacing: -0.01em;
 }
 
+/* NEW: hamburger button (shown only on small screens) */
+.menu-toggle {
+  display: none;
+  background: none;
+  border: none;
+  color: #ffffff;
+  padding: 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
 
+.menu-toggle:hover {
+  background-color: #1e4972;
+}
 
 /* Navbar Right Controls */
 .navbar-controls {
@@ -231,8 +333,6 @@
   align-items: center;
   gap: 18px;
 }
-
-
 
 /* Notification Button */
 .notification-wrapper {
@@ -267,13 +367,16 @@
   height: 8px;
   background-color: #ef4444;
   border-radius: 50%;
-  border: 2px solid #ffffff;
+  border: 2px solid #17365d;
+  /* CHANGED: matches the navy navbar (was white) */
 }
 
 /* User Profile Badge */
 .settings-wrapper {
   display: flex;
   align-items: center;
+  position: relative;
+  /* NEW: anchors the dropdown */
 }
 
 .user-profile {
@@ -284,6 +387,12 @@
   border-radius: 6px;
   cursor: pointer;
   transition: background-color 0.2s ease;
+
+  /* NEW: it's a <button> now, so reset the defaults */
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
 }
 
 .user-profile:hover {
@@ -307,4 +416,125 @@
   font-size: 0.85rem;
   font-weight: 600;
   color: #ffffff;
+}
+
+/* NEW: profile dropdown */
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 220px;
+  background: #ffffff;
+  color: #1a2433;
+  border: 1px solid #e3e8ef;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  overflow: hidden;
+  z-index: 200;
+}
+
+.profile-dropdown-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid #eef1f5;
+}
+
+.profile-dropdown-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.profile-dropdown-email {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.profile-dropdown-item {
+  display: block;
+  width: 100%;
+  padding: 10px 16px;
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.profile-dropdown-item:hover {
+  background: #f3f6fb;
+}
+
+.profile-dropdown-logout {
+  color: #b42318;
+}
+
+/* ==========================================================================
+   KEYBOARD FOCUS (NEW)
+   ========================================================================== */
+
+.menu-toggle:focus-visible,
+.icon-btn:focus-visible,
+.user-profile:focus-visible,
+.nav-link:focus-visible,
+.quick-reserve-btn:focus-visible,
+.logout-btn:focus-visible,
+.profile-dropdown-item:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   RESPONSIVE (NEW): sidebar becomes a slide-in drawer under 992px
+   ========================================================================== */
+
+@media (max-width: 992px) {
+  .menu-toggle {
+    display: inline-flex;
+  }
+
+  .navbar-box {
+    padding: 0 16px;
+  }
+
+  .sidebar-box {
+    position: fixed;
+    top: var(--navbar-height);
+    left: 0;
+    bottom: 0;
+    z-index: 150;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+  }
+
+  .sidebar-box.open {
+    transform: translateX(0);
+    box-shadow: 4px 0 16px rgba(15, 23, 42, 0.25);
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: var(--navbar-height) 0 0 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 140;
+  }
+
+  .user-layout-content {
+    padding: 1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .system-title {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-box {
+    transition: none;
+  }
 }
