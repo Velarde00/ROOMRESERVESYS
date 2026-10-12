@@ -14,6 +14,9 @@ import UserRoom from "./user/userRoom";
 import UserReservation from "./user/userReservation";
 import UserHistory from "./user/userHistory";
 import AdminDashboard from "./admin/admindashboard";
+import AdminRoom from "./admin/managerooms";
+import AdminReservation from "./admin/managereversations";
+import AdminUsermanage from "./admin/manageusers";
 
 function App() {
   return (
@@ -25,8 +28,6 @@ function App() {
           {/* Pages without the navbar/sidebar */}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/adminDash" element={<AdminDashboard />} />
-
           {/* User pages: NavBar + SideBar come from UserLayout */}
           <Route element={<UserLayout />}>
             <Route path="/userDash" element={<UserDashboard />} />
@@ -38,6 +39,14 @@ function App() {
               element={<h2>My Reservations (coming soon)</h2>}
             />
             <Route path="/userHistory" element={<UserHistory />} />
+          </Route>
+
+          {/* Admin pages use the same responsive shell with admin navigation. */}
+          <Route element={<UserLayout isAdmin />}>
+            <Route path="/adminDash" element={<AdminDashboard />} />
+            <Route path="/adminRooms" element={<AdminRoom />} />
+            <Route path="/adminReservations" element={<AdminReservation />} />
+            <Route path="/adminUsers" element={<AdminUsermanage />} />
           </Route>
         </Routes>
       </div>

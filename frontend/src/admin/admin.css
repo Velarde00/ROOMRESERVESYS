@@ -1,10 +1,9 @@
 /* admindashboard */
 
 .main-admin-layout{
-    height: 100vh;
+    min-height: calc(100vh - var(--navbar-height) - 3rem);
     width: 100%;
     display: flex;
-    overflow: hidden;
     background-color: #f3f6fa;
 }
 

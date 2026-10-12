@@ -4,7 +4,7 @@ import NavBar from "./navbar";
 import SideBar from "./sidebar";
 import "./components.css";
 
-function UserLayout() {
+function UserLayout({ isAdmin = false }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const location = useLocation();
     // If you are using a function helper:
@@ -18,12 +18,13 @@ function UserLayout() {
     return (
         <div className="user-layout">
             <NavBar
+                isAdmin={isAdmin}
                 isMenuOpen={sidebarOpen}
                 onMenuClick={() => setSidebarOpen((open) => !open)}
             />
 
             <div className="user-layout-body">
-                <SideBar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+                <SideBar isAdmin={isAdmin} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
                 {sidebarOpen && (
                     <div
