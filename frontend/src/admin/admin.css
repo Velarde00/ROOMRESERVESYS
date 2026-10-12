@@ -1,13 +1,231 @@
-/* admindashboard */
-
-.main-admin-layout{
-    min-height: calc(100vh - var(--navbar-height) - 3rem);
-    width: 100%;
-    display: flex;
-    background-color: #f3f6fa;
+.admin-dashboard {
+    width: min(100%, 1120px);
+    margin: 0 auto;
+    padding: 12px 0 40px;
+    color: #172b3a;
 }
 
-.admin-main-content {
-    flex: 1;
-    min-width: 0;
+.admin-page-heading,
+.admin-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.admin-eyebrow,
+.admin-priority-label,
+.admin-section-note {
+    color: #627583;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+
+.admin-page-heading h1 {
+    margin: 8px 0 5px;
+    color: #102c3b;
+    font-size: 2rem;
+    line-height: 1.2;
+}
+
+.admin-page-summary {
+    margin: 0;
+    color: #5f6f7b;
+}
+
+.admin-heading-mark {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+    place-items: center;
+    color: #176c62;
+    background: #e1f0ea;
+    border-radius: 8px;
+}
+
+.admin-priority {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 30px;
+    padding: 24px 28px;
+    color: #fff;
+    background: #173b4b;
+    border-left: 5px solid #e8a34a;
+}
+
+.admin-priority-label {
+    color: #f0c98e;
+}
+
+.admin-priority h2 {
+    margin: 7px 0 4px;
+    font-size: 1.25rem;
+}
+
+.admin-priority p {
+    margin: 0;
+    color: #d1dfe3;
+    font-size: 0.9rem;
+}
+
+.admin-priority-link {
+    display: inline-flex;
+    min-height: 42px;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 0 16px;
+    color: #173b4b;
+    background: #fff;
+    border-radius: 4px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.admin-priority-link:hover {
+    background: #f2f7f6;
+}
+
+.admin-workspace {
+    margin-top: 36px;
+}
+
+.admin-section-heading {
+    margin-bottom: 12px;
+}
+
+.admin-section-heading h2 {
+    margin: 5px 0 0;
+    color: #173b4b;
+    font-size: 1.2rem;
+}
+
+.admin-section-note {
+    padding: 6px 9px;
+    background: #e8edef;
+    border-radius: 3px;
+}
+
+.admin-management-list {
+    border-top: 1px solid #d9e1e4;
+}
+
+.admin-management-row {
+    display: grid;
+    grid-template-columns: 36px 42px minmax(0, 1fr) auto 20px;
+    min-height: 86px;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 10px;
+    border-bottom: 1px solid #d9e1e4;
+    transition: background-color 150ms ease;
+}
+
+.admin-management-row:hover {
+    background: #edf3f2;
+}
+
+.admin-row-index {
+    color: #85949d;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-row-icon {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    color: #176c62;
+    background: #e1f0ea;
+    border-radius: 5px;
+}
+
+.admin-row-copy {
+    display: grid;
+    gap: 3px;
+}
+
+.admin-row-title {
+    color: #1a3544;
+    font-size: 0.96rem;
+    font-weight: 700;
+}
+
+.admin-row-detail {
+    color: #667681;
+    font-size: 0.84rem;
+}
+
+.admin-row-action {
+    color: #176c62;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.admin-row-arrow {
+    color: #176c62;
+    font-size: 1.1rem;
+}
+
+.admin-management-row:focus-visible,
+.admin-priority-link:focus-visible {
+    outline: 3px solid #e8a34a;
+    outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+    .admin-dashboard {
+        padding-top: 4px;
+    }
+
+    .admin-page-heading h1 {
+        font-size: 1.65rem;
+    }
+
+    .admin-priority {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 16px;
+        margin-top: 22px;
+        padding: 20px;
+    }
+
+    .admin-priority-link {
+        width: 100%;
+    }
+
+    .admin-workspace {
+        margin-top: 28px;
+    }
+
+    .admin-management-row {
+        grid-template-columns: 28px 38px minmax(0, 1fr) 18px;
+        gap: 10px;
+        padding: 12px 4px;
+    }
+
+    .admin-row-icon {
+        width: 36px;
+        height: 36px;
+    }
+
+    .admin-row-action {
+        display: none;
+    }
+
+    .admin-row-detail {
+        line-height: 1.4;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-management-row {
+        transition: none;
+    }
 }
