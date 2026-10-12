@@ -185,7 +185,7 @@
   align-items: center;
   justify-content: center;
   font-size: 1.05rem;
-  color: black;
+  color: rgb(0, 0, 0);
 }
 
 .nav-text {
@@ -312,19 +312,62 @@
   letter-spacing: -0.01em;
 }
 
-/* NEW: hamburger button (shown only on small screens) */
+/* Hamburger menu toggle button (shown on small screens) */
+.hamburger-menu,
 .menu-toggle {
   display: none;
   background: none;
   border: none;
   color: #ffffff;
-  padding: 6px;
+  padding: 6px 8px;
   border-radius: 8px;
   cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  line-height: 1;
 }
 
+.hamburger-menu:hover,
 .menu-toggle:hover {
   background-color: #1e4972;
+}
+
+.hamburger-icon {
+  display: inline-block;
+  line-height: 1;
+  font-size: 1.3rem;
+}
+
+/* Main Navbar Navigation Links */
+.navbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 0 20px;
+}
+
+.navbar-nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.navbar-nav-link:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.navbar-nav-link.active {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.2);
+  font-weight: 600;
 }
 
 /* Navbar Right Controls */
@@ -332,6 +375,7 @@
   display: flex;
   align-items: center;
   gap: 18px;
+  margin-left: auto;
 }
 
 /* Notification Button */
@@ -491,8 +535,13 @@
    ========================================================================== */
 
 @media (max-width: 992px) {
+  .hamburger-menu,
   .menu-toggle {
     display: inline-flex;
+  }
+
+  .navbar-nav {
+    display: none;
   }
 
   .navbar-box {

@@ -7,6 +7,8 @@ import "./components.css";
 function UserLayout() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const location = useLocation();
+    // If you are using a function helper:
+    
 
     // Close the drawer whenever the route changes
     useEffect(() => {
