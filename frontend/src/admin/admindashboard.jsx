@@ -1,6 +1,12 @@
+import AdminSidebar from "../components/adminSidebar";
+import "./admin.css";
+
 function AdminDashboard(){
     return(
-        <h1>admindashboard</h1>
+        <div className="main-admin-layout">
+            <AdminSidebar/>
+            <div className="admin-main-content"></div>
+        </div>
     );
 }
 
