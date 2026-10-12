@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
-import NavBar from "./NavBar";
-import SideBar from "./SideBar";
+import NavBar from "./navbar";
+import SideBar from "./sidebar";
 import "./components.css";
 
 function UserLayout() {
