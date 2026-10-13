@@ -64,29 +64,140 @@ async function register(req, res) {
 
     const roleId = roleResult.rows[0].role_id;
 
-    // Check whether the email is already registered.
+    // Check whether the email already exists.
     const existingUser = await client.query(
-      `SELECT user_id
-       FROM public.users
-       WHERE LOWER(email) = $1`,
+      `SELECT
+         u.user_id,
+         u.password_hash,
+         r.role_name
+       FROM public.users u
+       JOIN public.roles r ON r.role_id = u.role_id
+       WHERE LOWER(u.email) = $1`,
       [normalizedEmail]
     );
 
+    // If the account exists, check whether verification can be resent.
     if (existingUser.rows.length > 0) {
-      await client.query("ROLLBACK");
+      const existing = existingUser.rows[0];
 
-      return res.status(409).json({
-        message: "This email address is already registered.",
-      });
+      // Do not allow the same email to use a different role.
+      if (existing.role_name.toUpperCase() !== normalizedRole) {
+        await client.query("ROLLBACK");
+
+        return res.status(409).json({
+          message: "This email address is already registered.",
+        });
+      }
+
+      // Require the original password.
+      const passwordMatches = await bcrypt.compare(
+        password,
+        existing.password_hash
+      );
+
+      if (!passwordMatches) {
+        await client.query("ROLLBACK");
+
+        return res.status(409).json({
+          message:
+            "This email is already registered. Please use the original password to request verification.",
+        });
+      }
+
+      // This resend process applies only to student accounts.
+      if (normalizedRole !== "STUDENT") {
+        await client.query("ROLLBACK");
+
+        return res.status(409).json({
+          message:
+            "This faculty account is already registered. Please contact the administrator if you need assistance.",
+        });
+      }
+
+      // Check whether the student's email has already been verified.
+      const verificationStatus = await client.query(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM public.email_verifications
+           WHERE user_id = $1
+             AND verified_at IS NOT NULL
+         ) AS is_verified`,
+        [existing.user_id]
+      );
+
+      if (verificationStatus.rows[0].is_verified) {
+        await client.query("ROLLBACK");
+
+        return res.status(409).json({
+          message: "This email is already verified. Please log in.",
+        });
+      }
+
+      // Generate a fresh verification token.
+      const newToken = crypto.randomBytes(32).toString("hex");
+
+      // Store only the token hash in the database.
+      const newTokenHash = crypto
+        .createHash("sha256")
+        .update(newToken)
+        .digest("hex");
+
+      await client.query(
+        `INSERT INTO public.email_verifications
+           (user_id, verification_code, expires_at)
+         VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
+        [existing.user_id, newTokenHash]
+      );
+
+      await client.query("COMMIT");
+
+      // Send a new verification email.
+      try {
+        const verificationUrl =
+          `${process.env.APP_BASE_URL}/api/auth/verify-email` +
+          `?token=${encodeURIComponent(newToken)}`;
+
+        await transporter.sendMail({
+          from: process.env.EMAIL_USER,
+          to: normalizedEmail,
+          subject: "Verify your RoomReserve account",
+          text:
+            `Hello ${firstName},\n\n` +
+            "Please verify your email address using this link:\n" +
+            `${verificationUrl}\n\n` +
+            "This link expires in 30 minutes.",
+          html: `
+            <p>Hello ${firstName},</p>
+            <p>Please verify your email address using the link below:</p>
+            <p><a href="${verificationUrl}">Verify My Email</a></p>
+            <p>This link expires in 30 minutes.</p>
+          `,
+        });
+
+        return res.status(200).json({
+          message:
+            "A new verification email has been sent. Please check your inbox.",
+        });
+      } catch (emailError) {
+        console.error(
+          "Resend verification email error:",
+          emailError
+        );
+
+        return res.status(503).json({
+          message:
+            "Your account already exists, but the verification email could not be sent. Please try again later.",
+        });
+      }
     }
 
-    // Hash the password before saving it.
+    // Hash the password before saving a new account.
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // Create the account.
+    // Create the new account.
     const userResult = await client.query(
       `INSERT INTO public.users
-        (first_name, middle_name, last_name, email, password_hash, role_id)
+         (first_name, middle_name, last_name, email, password_hash, role_id)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING user_id`,
       [
@@ -105,7 +216,6 @@ async function register(req, res) {
     if (normalizedRole === "STUDENT") {
       verificationToken = crypto.randomBytes(32).toString("hex");
 
-      // Store the hash, not the original token.
       const tokenHash = crypto
         .createHash("sha256")
         .update(verificationToken)
@@ -113,7 +223,7 @@ async function register(req, res) {
 
       await client.query(
         `INSERT INTO public.email_verifications
-          (user_id, verification_code, expires_at)
+           (user_id, verification_code, expires_at)
          VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
         [userId, tokenHash]
       );
@@ -163,7 +273,7 @@ async function register(req, res) {
     }
   }
 
-  // Send the student verification email after committing the account.
+  // Send the verification email for a new student account.
   if (verificationToken) {
     try {
       const verificationUrl =
@@ -176,15 +286,13 @@ async function register(req, res) {
         subject: "Verify your RoomReserve account",
         text:
           `Hello ${firstName},\n\n` +
-          `Please verify your email address by opening this link:\n` +
+          "Please verify your email address by opening this link:\n" +
           `${verificationUrl}\n\n` +
-          `This link expires in 30 minutes.`,
+          "This link expires in 30 minutes.",
         html: `
           <p>Hello ${firstName},</p>
           <p>Please verify your email address by clicking the link below:</p>
-          <p>
-            <a href="${verificationUrl}">Verify My Email</a>
-          </p>
+          <p><a href="${verificationUrl}">Verify My Email</a></p>
           <p>This link expires in 30 minutes.</p>
         `,
       });
@@ -203,6 +311,7 @@ async function register(req, res) {
     }
   }
 
+  // Faculty accounts must be approved by an administrator.
   return res.status(201).json({
     message:
       "Faculty registration submitted successfully. Your account is awaiting approval.",
@@ -222,14 +331,14 @@ async function login(req, res) {
   try {
     const result = await pool.query(
       `SELECT
-          u.user_id,
-          u.first_name,
-          u.middle_name,
-          u.last_name,
-          u.email,
-          u.password_hash,
-          u.role_id,
-          r.role_name
+         u.user_id,
+         u.first_name,
+         u.middle_name,
+         u.last_name,
+         u.email,
+         u.password_hash,
+         u.role_id,
+         r.role_name
        FROM public.users u
        JOIN public.roles r ON r.role_id = u.role_id
        WHERE LOWER(u.email) = $1`,
@@ -257,13 +366,13 @@ async function login(req, res) {
 
     const roleName = user.role_name.toUpperCase();
 
-    // Require student email verification.
+    // Students must verify their email before logging in.
     if (roleName === "STUDENT") {
       const verificationResult = await pool.query(
         `SELECT verified_at
          FROM public.email_verifications
          WHERE user_id = $1
-         ORDER BY created_at DESC
+         ORDER BY created_at DESC, verification_id DESC
          LIMIT 1`,
         [user.user_id]
       );
@@ -278,7 +387,7 @@ async function login(req, res) {
       }
     }
 
-    // Check faculty approval.
+    // Faculty accounts must be approved.
     if (roleName === "FACULTY") {
       const facultyResult = await pool.query(
         `SELECT status

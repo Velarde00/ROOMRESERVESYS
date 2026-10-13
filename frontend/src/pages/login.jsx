@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+const API_URL = "http://192.168.1.29:5000/api/auth/login";
+
 function Login() {
   const [role, setRole] = useState("student");
   const [error, setError] = useState("");
@@ -18,29 +20,31 @@ function Login() {
     }
 
     const formData = new FormData(event.currentTarget);
-    const email = formData.get("email");
-    const password = formData.get("password");
+    const email = String(formData.get("email") || "").trim();
+    const password = String(formData.get("password") || "");
+
+    if (!email || !password) {
+      setError("Please enter your email and password.");
+      return;
+    }
 
     setLoading(true);
 
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/auth/login",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            email,
-            password,
-          }),
-        }
-      );
+      console.log("Login API:", API_URL);
 
-      // Read the response as text first so HTML responses
-      // do not cause a JSON parsing error.
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
+
       const responseText = await response.text();
 
       console.log("Login response status:", response.status);
@@ -51,38 +55,39 @@ function Login() {
       try {
         data = JSON.parse(responseText);
       } catch {
-        console.error(
-          "The server returned a response that is not JSON."
-        );
+        console.error("Server returned a non-JSON response.");
 
         setError(
-          "The server returned an unexpected response. Check the browser Console."
+          `Unexpected server response (HTTP ${response.status}). Check the backend terminal.`
         );
         return;
       }
 
-      // Handle unsuccessful login responses.
       if (!response.ok) {
-        setError(data.message || "Login failed. Please try again.");
+        setError(data.message || `Login failed (HTTP ${response.status}).`);
         return;
       }
 
-      // Confirm that the account matches the selected role.
-      if (
-        !data.user ||
-        !data.user.role ||
-        data.user.role.toLowerCase() !== role
-      ) {
+      if (!data.user || !data.user.role) {
+        console.error("Login response is missing user information:", data);
+
+        setError(
+          "Login response did not include account information. Check your backend login controller."
+        );
+        return;
+      }
+
+      const returnedRole = String(data.user.role).toLowerCase();
+
+      if (returnedRole !== role) {
         setError(
           "Your selected account type does not match your account."
         );
         return;
       }
 
-      // Save user information for frontend convenience.
       sessionStorage.setItem("user", JSON.stringify(data.user));
 
-      // Redirect to the appropriate dashboard.
       if (role === "student") {
         navigate("/student-dashboard");
       } else if (role === "faculty") {
@@ -92,7 +97,7 @@ function Login() {
       console.error("Login request failed:", err);
 
       setError(
-        "Cannot connect to the server. Check your backend and browser Console."
+        "Cannot connect to the server. Make sure the backend is running and your phone and laptop are connected to the same Wi-Fi."
       );
     } finally {
       setLoading(false);

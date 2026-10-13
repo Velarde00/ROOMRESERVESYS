@@ -2,73 +2,121 @@
 const express = require("express");
 const cors = require("cors");
 const session = require("express-session");
-const path = require("path");
+require("dotenv").config();
 
-// Load environment variables from backend/.env
-require("dotenv").config({
-  path: path.join(__dirname, ".env"),
-});
+console.log("Starting RoomReserve backend...");
 
-// Check that the session secret exists
-if (!process.env.SESSION_SECRET) {
-  throw new Error(
-    "SESSION_SECRET is missing. Check that backend/.env exists and contains SESSION_SECRET."
-  );
-}
-
-// Import routes
-const authRoutes = require("./src/routes/authRoutes");
 const roomRoutes = require("./src/routes/roomRoutes");
 const reservationRoutes = require("./src/routes/reservationRoutes");
+const authRoutes = require("./src/routes/authRoutes");
 
 const app = express();
+const PORT = Number(process.env.PORT) || 5000;
 
-// Allow requests from your React frontend
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
+  "http://192.168.1.29:5173",
+  "http://192.168.1.29:5174",
+];
+
 app.use(
   cors({
-    origin: "http://localhost:5174",
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      console.warn("Blocked CORS origin:", origin);
+      return callback(null, false);
+    },
     credentials: true,
   })
 );
 
-// Parse JSON request bodies
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-// Configure login sessions
+app.use((req, res, next) => {
+  console.log(
+    new Date().toISOString(),
+    req.method,
+    req.url,
+    "Origin:",
+    req.headers.origin || "none"
+  );
+  next();
+});
+
 app.use(
   session({
-    secret: process.env.SESSION_SECRET,
+    name: "connect.sid",
+    secret:
+      process.env.SESSION_SECRET ||
+      "temporary-development-secret-change-me",
     resave: false,
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
+      secure: false,
       sameSite: "lax",
-      secure: false, // For local development only
-      maxAge: 60 * 60 * 1000, // 1 hour
+      maxAge: 24 * 60 * 60 * 1000,
     },
   })
 );
 
-// Test route
 app.get("/", (req, res) => {
-  res.json({
+  res.status(200).json({
     message: "RoomReserve backend is running!",
   });
 });
 
-// Authentication routes
+app.use("/api/rooms", roomRoutes);
+app.use("/api/reservations", reservationRoutes);
 app.use("/api/auth", authRoutes);
 
-// Room routes
-app.use("/api/rooms", roomRoutes);
+app.use((req, res) => {
+  res.status(404).json({
+    message: "API route not found.",
+  });
+});
 
-// Reservation routes
-app.use("/api/reservations", reservationRoutes);
+app.use((err, req, res, next) => {
+  console.error("Request error:", err.stack || err.message);
 
-// Start the backend server
-const PORT = process.env.PORT || 5000;
+  if (res.headersSent) {
+    return next(err);
+  }
 
-app.listen(PORT, () => {
-  console.log("Session secret loaded:", Boolean(process.env.SESSION_SECRET));
-  console.log(`Server running on port ${PORT}`);
+  res.status(500).json({
+    message: "An unexpected server error occurred.",
+  });
+});
+
+const server = app.listen(PORT, "0.0.0.0", () => {
+  console.log("Server running on port", PORT);
+  console.log("Local URL: http://localhost:" + PORT);
+  console.log("Network URL: http://192.168.1.29:" + PORT);
+});
+
+server.on("error", (err) => {
+  console.error("SERVER LISTEN ERROR:", err.code, err.message);
+});
+
+server.on("close", () => {
+  console.error("HTTP SERVER CLOSED.");
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("UNCAUGHT EXCEPTION:", err.stack || err);
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("UNHANDLED REJECTION:", reason);
+});
+
+process.on("exit", (code) => {
+  console.error("Node.js process exiting with code:", code);
 });
