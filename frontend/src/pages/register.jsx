@@ -2,53 +2,123 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+const API_BASE_URL = "http://192.168.1.29:5000";
+const API_URL = `${API_BASE_URL}/api/auth/register`;
+
 function Register() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     setError("");
     setSuccess("");
 
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
 
-    const firstName = formData.get("firstName").trim();
-    const middleName = formData.get("middleName").trim();
-    const lastName = formData.get("lastName").trim();
-    const email = formData.get("email").trim();
-    const role = formData.get("role");
-    const password = formData.get("password");
-    const confirmPassword = formData.get("confirmPassword");
+    const firstName = String(formData.get("firstName") || "").trim();
+    const middleName = String(formData.get("middleName") || "").trim();
+    const lastName = String(formData.get("lastName") || "").trim();
+    const email = String(formData.get("email") || "").trim();
+    const role = String(formData.get("role") || "").toUpperCase();
+    const password = String(formData.get("password") || "");
+    const confirmPassword = String(
+      formData.get("confirmPassword") || ""
+    );
 
-    // Check whether the passwords match.
+    if (!firstName || !lastName || !email || !password) {
+      setError("Please complete all required fields.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
+
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
 
-    // Create the complete name.
-    const fullName = [firstName, middleName, lastName]
-      .filter((name) => name !== "")
-      .join(" ");
+    setLoading(true);
 
-    // Frontend demonstration only.
-    // Connect this form to your backend API later.
-    console.log("Registration details:", {
-      firstName,
-      middleName,
-      lastName,
-      fullName,
-      email,
-      role,
-    });
+    try {
+      console.log("Registration started.");
+      console.log("Frontend address:", window.location.origin);
+      console.log("Registration API:", API_URL);
 
-    setSuccess(
-      "Registration form validated! Backend connection is still needed."
-    );
+      // First, test whether the backend can be reached.
+      console.log("Testing backend connection...");
 
-    event.currentTarget.reset();
+      const connectionResponse = await fetch(API_BASE_URL, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      if (!connectionResponse.ok) {
+        throw new Error(
+          `Backend connection test returned HTTP ${connectionResponse.status}.`
+        );
+      }
+
+      console.log("Backend connection test succeeded.");
+
+      // Submit the registration information.
+      console.log("Sending registration request...");
+
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          firstName,
+          middleName,
+          lastName,
+          email,
+          password,
+          role,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      console.log("Registration HTTP status:", response.status);
+      console.log("Registration response:", data);
+
+      if (!response.ok) {
+        throw new Error(
+          data.message ||
+            `Registration failed with HTTP status ${response.status}.`
+        );
+      }
+
+      setSuccess(
+        data.message ||
+          "Registration successful! Please check your email for verification."
+      );
+
+      form.reset();
+    } catch (err) {
+      console.error("Registration error:", err);
+
+      if (err.name === "TypeError") {
+        setError(
+          "The browser could not complete the connection. Check the backend terminal for a CORS error. If the backend shows no request, check the browser connection and network."
+        );
+      } else if (err.name === "AbortError") {
+        setError("The request was interrupted. Please try again.");
+      } else {
+        setError(err.message || "Registration failed. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -99,9 +169,7 @@ function Register() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="middleName">
-                Middle Name (Optional)
-              </label>
+              <label htmlFor="middleName">Middle Name (Optional)</label>
               <input
                 className="form-input"
                 id="middleName"
@@ -167,9 +235,7 @@ function Register() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="confirmPassword">
-                Confirm Password
-              </label>
+              <label htmlFor="confirmPassword">Confirm Password</label>
               <input
                 className="form-input"
                 id="confirmPassword"
@@ -189,10 +255,7 @@ function Register() {
             )}
 
             {success && (
-              <p
-                className="form-message success-message"
-                role="status"
-              >
+              <p className="form-message success-message" role="status">
                 {success}
               </p>
             )}
@@ -200,15 +263,15 @@ function Register() {
             <button
               className="primary-button login-button"
               type="submit"
+              disabled={loading}
             >
-              Create Account
+              {loading ? "Creating Account..." : "Create Account"}
             </button>
           </form>
 
           <div className="register-section">
             <p>
-              Already have an account?{" "}
-              <Link to="/login">Sign in</Link>
+              Already have an account? <Link to="/login">Sign in</Link>
             </p>
           </div>
 

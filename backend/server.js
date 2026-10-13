@@ -1,26 +1,122 @@
+
 const express = require("express");
 const cors = require("cors");
+const session = require("express-session");
 require("dotenv").config();
+
+console.log("Starting RoomReserve backend...");
 
 const roomRoutes = require("./src/routes/roomRoutes");
 const reservationRoutes = require("./src/routes/reservationRoutes");
+const authRoutes = require("./src/routes/authRoutes");
 
 const app = express();
+const PORT = Number(process.env.PORT) || 5000;
 
-app.use(cors());
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
+  "http://192.168.1.29:5173",
+  "http://192.168.1.29:5174",
+];
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      console.warn("Blocked CORS origin:", origin);
+      return callback(null, false);
+    },
+    credentials: true,
+  })
+);
+
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+app.use((req, res, next) => {
+  console.log(
+    new Date().toISOString(),
+    req.method,
+    req.url,
+    "Origin:",
+    req.headers.origin || "none"
+  );
+  next();
+});
+
+app.use(
+  session({
+    name: "connect.sid",
+    secret:
+      process.env.SESSION_SECRET ||
+      "temporary-development-secret-change-me",
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+      maxAge: 24 * 60 * 60 * 1000,
+    },
+  })
+);
 
 app.get("/", (req, res) => {
-    res.json({
-        message: "RoomReserve backend is running!"
-    });
+  res.status(200).json({
+    message: "RoomReserve backend is running!",
+  });
 });
 
 app.use("/api/rooms", roomRoutes);
 app.use("/api/reservations", reservationRoutes);
+app.use("/api/auth", authRoutes);
 
-const PORT = process.env.PORT || 5000;
+app.use((req, res) => {
+  res.status(404).json({
+    message: "API route not found.",
+  });
+});
 
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+app.use((err, req, res, next) => {
+  console.error("Request error:", err.stack || err.message);
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  res.status(500).json({
+    message: "An unexpected server error occurred.",
+  });
+});
+
+const server = app.listen(PORT, "0.0.0.0", () => {
+  console.log("Server running on port", PORT);
+  console.log("Local URL: http://localhost:" + PORT);
+  console.log("Network URL: http://192.168.1.29:" + PORT);
+});
+
+server.on("error", (err) => {
+  console.error("SERVER LISTEN ERROR:", err.code, err.message);
+});
+
+server.on("close", () => {
+  console.error("HTTP SERVER CLOSED.");
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("UNCAUGHT EXCEPTION:", err.stack || err);
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("UNHANDLED REJECTION:", reason);
+});
+
+process.on("exit", (code) => {
+  console.error("Node.js process exiting with code:", code);
 });
