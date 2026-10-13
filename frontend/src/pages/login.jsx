@@ -1,6 +1,6 @@
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.jsx";
 
 const API_URL = "http://192.168.1.29:5000/api/auth/login";
 
@@ -8,7 +8,9 @@ function Login() {
   const [role, setRole] = useState("student");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
   const navigate = useNavigate();
+  const { login } = useAuth();
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -48,7 +50,6 @@ function Login() {
       const responseText = await response.text();
 
       console.log("Login response status:", response.status);
-      console.log("Login response content:", responseText);
 
       let data;
 
@@ -64,12 +65,14 @@ function Login() {
       }
 
       if (!response.ok) {
-        setError(data.message || `Login failed (HTTP ${response.status}).`);
+        setError(
+          data.message || `Login failed (HTTP ${response.status}).`
+        );
         return;
       }
 
       if (!data.user || !data.user.role) {
-        console.error("Login response is missing user information:", data);
+        console.error("Login response is missing user information.");
 
         setError(
           "Login response did not include account information. Check your backend login controller."
@@ -86,18 +89,22 @@ function Login() {
         return;
       }
 
-      sessionStorage.setItem("user", JSON.stringify(data.user));
+      // Save the user and update AuthContext.
+      login(data.user);
 
-      if (role === "student") {
+      // Redirect according to the authenticated user's role.
+      if (returnedRole === "student") {
         navigate("/student-dashboard");
-      } else if (role === "faculty") {
+      } else if (returnedRole === "faculty") {
         navigate("/faculty-dashboard");
+      } else {
+        setError("This account type is not supported yet.");
       }
     } catch (err) {
       console.error("Login request failed:", err);
 
       setError(
-        "Cannot connect to the server. Make sure the backend is running and your phone and laptop are connected to the same Wi-Fi."
+        "Cannot connect to the server. Check that the backend is running and that the API URL is correct."
       );
     } finally {
       setLoading(false);
