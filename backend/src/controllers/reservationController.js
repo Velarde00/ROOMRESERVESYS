@@ -442,10 +442,147 @@ const rejectReservation = async (req, res) => {
   }
 };
 
+const cancelReservation = async (req, res) => {
+  const reservationId = req.params.id;
+  const user = req.session?.user;
+  const { cancellation_reason } = req.body || {};
+
+  if (!user) {
+    return res.status(401).json({
+      error: "Authentication required",
+    });
+  }
+
+  if (!/^[1-9]\d*$/.test(reservationId)) {
+    return res.status(400).json({
+      error: "Invalid reservation ID",
+    });
+  }
+
+  if (
+    cancellation_reason !== undefined &&
+    cancellation_reason !== null &&
+    typeof cancellation_reason !== "string"
+  ) {
+    return res.status(400).json({
+      error: "Cancellation reason must be a string",
+    });
+  }
+
+  let client;
+  let transactionStarted = false;
+
+  try {
+    client = await pool.connect();
+
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    const reservationResult = await client.query(
+      `
+            SELECT reservation_id, user_id, status
+            FROM reservations
+            WHERE reservation_id = $1
+            FOR UPDATE
+            `,
+      [Number(reservationId)],
+    );
+
+    if (reservationResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(404).json({
+        error: "Reservation not found",
+      });
+    }
+
+    const reservation = reservationResult.rows[0];
+
+    const isAdmin = user.role === "ADMIN";
+    const isOwner = Number(reservation.user_id) === Number(user.userId);
+
+    if (!isAdmin && !isOwner) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(403).json({
+        error: "You can only cancel your own reservations",
+      });
+    }
+
+    if (!["PENDING", "APPROVED"].includes(reservation.status)) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(400).json({
+        error: `Reservation cannot be cancelled because its status is ${reservation.status}`,
+      });
+    }
+
+    const result = await client.query(
+      `
+            UPDATE reservations
+            SET
+                status = 'CANCELLED',
+                cancelled_by = $1,
+                cancelled_at = CURRENT_TIMESTAMP,
+                cancellation_reason = $2,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE reservation_id = $3
+            RETURNING
+                reservation_id,
+                user_id,
+                room_id,
+                TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
+                start_time,
+                end_time,
+                purpose,
+                status,
+                created_at,
+                updated_at,
+                approved_by,
+                approved_at,
+                cancelled_by,
+                cancelled_at,
+                cancellation_reason
+            `,
+      [Number(user.userId), cancellation_reason || null, Number(reservationId)],
+    );
+
+    await client.query("COMMIT");
+    transactionStarted = false;
+
+    return res.status(200).json({
+      message: "Reservation cancelled successfully",
+      reservation: result.rows[0],
+    });
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Cancellation rollback failed:", rollbackError);
+      }
+    }
+
+    console.error("Error cancelling reservation:", error);
+
+    return res.status(500).json({
+      error: "Failed to cancel reservation",
+    });
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
+};
+
 module.exports = {
   createReservation,
   getReservations,
   getReservationById,
   approveReservation,
   rejectReservation,
+  cancelReservation,
 };
