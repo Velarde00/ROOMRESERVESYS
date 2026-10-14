@@ -24,6 +24,7 @@ const createReservation = async (req, res) => {
       });
     }
 
+    // Verify the request references a real user before checking room availability.
     const userResult = await pool.query(
       "SELECT user_id FROM users WHERE user_id = $1",
       [user_id],
@@ -54,6 +55,7 @@ const createReservation = async (req, res) => {
       });
     }
 
+    // Ensure the end time is later than the start time.
     const timeResult = await pool.query(`SELECT $1::time < $2::time AS valid`, [
       start_time,
       end_time,
@@ -207,6 +209,7 @@ const approveReservation = async (req, res) => {
     });
   }
 
+  // Lock this reservation while processing approval to prevent concurrent updates.
   const client = await pool.connect();
 
   try {
@@ -469,6 +472,7 @@ const cancelReservation = async (req, res) => {
     });
   }
 
+  // Update the reservation and audit fields atomically so the cancellation cannot partially apply.
   let client;
   let transactionStarted = false;
 
