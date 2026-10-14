@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext.jsx";
+import { useAuth } from "../context/Authcontext.jsx";
 
 const API_URL = "http://192.168.1.29:5000/api/auth/login";
 
