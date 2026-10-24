@@ -1,20 +1,46 @@
+import { useState } from "react";
 import {
   BrowserRouter,
   Routes,
   Route,
   Navigate,
+  Outlet,
 } from "react-router-dom";
 
 import Login from "./pages/login";
 import Register from "./pages/register";
 import "./App.css";
+import UserRoom from "./user/user-room.jsx";
+import UserReservations from "./user/user-reservations";
+import Reservation from "./user/reservation.jsx";
+import AdminDash from "./admin/admindashboard";
+import AdminAnalytics from "./admin/adminanalytics";
+import ManageReservation from "./admin/managereversations";
+import RoomControl from "./admin/managerooms";
+import UserControl from "./admin/manageusers";
+import SideBar from "./components/sidebar.jsx";
 
-function StudentDashboard() {
+// Shows the navbar + sidebar around every page placed inside it.
+// Same layout for user and admin pages: the sidebar picks its links itself.
+function Layout() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
   return (
-    <main className="dashboard-page">
-      <h1>Student Dashboard</h1>
-      <p>Welcome to RoomReserve!</p>
-      <p>You are logged in as a student.</p>
+    <div className="app-shell">
+      <SideBar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <div className="app-main">
+        <Outlet /> {/* the current page appears here */}
+      </div>
+    </div>
+  );
+}
+
+// Temporary page. Replace it with the real page when it's ready.
+function Soon({ title }) {
+  return (
+    <main className="dashboard">
+      <h1>{title}</h1>
+      <p>This page is not built yet.</p>
     </main>
   );
 }
@@ -34,30 +60,30 @@ function App() {
     <BrowserRouter>
       <div className="app">
         <Routes>
-          <Route
-            path="/"
-            element={<Navigate to="/login" replace />}
-          />
-
+          <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
 
-          {/* Temporary dashboard pages for testing */}
-          <Route
-            path="/student-dashboard"
-            element={<StudentDashboard />}
-          />
+          {/* Every page gets the navbar and sidebar from Layout */}
+          <Route element={<Layout />}>
+            <Route path="/userRoom" element={<UserRoom />} />
+            <Route path="/reservation" element={<Reservation title="Make a reservation" />} />
+            <Route path="/my-reservations" element={<UserReservations />} />
+            <Route path="/history" element={<Soon title="History" />} />
+            <Route path="/profile" element={<Soon title="Profile" />} />
+            <Route path="/help" element={<Soon title="Help" />} />
+            <Route path="/settings" element={<Soon title="Settings" />} />
 
-          <Route
-            path="/faculty-dashboard"
-            element={<FacultyDashboard />}
-          />
+            <Route path="/AdminDash" element={<AdminDash />} />
+            <Route path="/admin-analytics" element={<AdminAnalytics />} />
+            <Route path="/manage-reservations" element={<ManageReservation />} />
+            <Route path="/room-control" element={<RoomControl />} />
+            <Route path="/user-control" element={<UserControl />} />
+          </Route>
 
-          {/* Redirect unknown URLs to login */}
-          <Route
-            path="*"
-            element={<Navigate to="/login" replace />}
-          />
+          <Route path="/faculty-dashboard" element={<FacultyDashboard />} />
+
+          <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </div>
     </BrowserRouter>
