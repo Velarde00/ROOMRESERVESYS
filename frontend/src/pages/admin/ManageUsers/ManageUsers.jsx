@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentUser } from "@/services/authService.js";
-import { Icon } from "@/components/Sidebar.jsx";
+import { Icon } from "@/components/sidebar.jsx";
 import "./ManageUsers.css";
 import "@/pages/admin/Components/Buttons.css";
 

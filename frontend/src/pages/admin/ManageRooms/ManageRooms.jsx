@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { reservations, roomList } from "../Dashboard/adminDashboardData.js";
-import { Icon } from "@/components/Sidebar.jsx";
+import { Icon } from "@/components/sidebar.jsx";
 import "./ManageRooms.css";
 import "@/pages/admin/Components/Buttons.css";
 import "@/pages/admin/Components/Status.css";

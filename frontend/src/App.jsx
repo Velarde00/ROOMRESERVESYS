@@ -18,7 +18,7 @@ import AdminAnalytics from "@/pages/admin/Analytics/Analytics";
 import ManageReservation from "@/pages/admin/ManageReservation/ManageReservation";
 import RoomControl from "@/pages/admin/ManageRooms/ManageRooms";
 import UserControl from "@/pages/admin/ManageUsers/ManageUsers";
-import SideBar from "@/components/Sidebar";
+import SideBar from "@/components/sidebar";
 
 
 // Shows the navbar + sidebar around every page placed inside it.

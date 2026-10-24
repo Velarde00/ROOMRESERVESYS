@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "@/context/AuthContext.jsx";
+import { useAuth } from "@/context/Authcontext.jsx";
 import AuthHero, { Field, PasswordField, Alert, Submit } from "./AuthHero.jsx";
 import "./auth.css";
 
-const API_URL = "http://192.168.1.29:5000/api/auth/login";
-const HOME = { student: "/student-dashboard", faculty: "/faculty-dashboard" };
+const API_URL = "http://localhost:5000/api/auth/login";
+const HOME = { student: "/userRoom", faculty: "/faculty-dashboard" };
 const saved = () => { try { return localStorage.getItem("roomly_email") || ""; } catch { return ""; } };
 
 export default function Login() {

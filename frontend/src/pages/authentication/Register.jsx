@@ -2,7 +2,7 @@ import { useState } from "react";
 import AuthHero, { Field, PasswordField, Alert, Submit } from "./AuthHero.jsx";
 import "./auth.css";
 
-const API_URL = "http://192.168.1.29:5000/api/auth/register";
+const API_URL = "http://localhost:5000/api/auth/register";
 
 // Role is detected from the email domain first, then the ID pattern.
 // Adjust these rules to match your school's real formats.
