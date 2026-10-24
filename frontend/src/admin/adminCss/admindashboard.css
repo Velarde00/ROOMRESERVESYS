@@ -1,0 +1,304 @@
+.admin-dashboard {
+	min-height: 100vh;
+	padding: 30px 34px;
+	box-sizing: border-box;
+	background: #f4f5f2;
+	color: #202923;
+}
+
+.dashboard-section-heading,
+.dashboard-tools {
+	display: flex;
+	justify-content: space-between;
+}
+
+.dashboard-eyebrow {
+	margin: 0 0 6px;
+	color: #6b766f;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+}
+
+.dashboard-section-heading > span {
+	margin: 0;
+	color: #56635b;
+	font-size: 13px;
+}
+
+.dashboard-content {
+	display: grid;
+	grid-template-columns: minmax(0, 1.7fr) minmax(250px, 0.85fr);
+	gap: 24px;
+	align-items: stretch;
+}
+
+.dashboard-reservations {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.dashboard-section-heading {
+	align-items: flex-end;
+	margin-bottom: 14px;
+}
+
+.dashboard-section-heading h2 {
+	margin: 0;
+	font-size: 17px;
+}
+
+.dashboard-section-heading .dashboard-eyebrow {
+	margin-bottom: 5px;
+}
+
+.dashboard-tools {
+	align-items: center;
+	gap: 14px;
+	flex-wrap: wrap;
+	margin-bottom: 12px;
+}
+
+.dashboard-search {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	color: #56635b;
+	font-size: 12px;
+}
+
+.dashboard-search input {
+	width: min(270px, 40vw);
+	height: 36px;
+	padding: 0 10px;
+	box-sizing: border-box;
+	border: 1px solid #d7ddd8;
+	background: #fff;
+	color: #202923;
+	font: inherit;
+}
+
+.dashboard-search input:focus {
+	outline: 2px solid #8aa493;
+	outline-offset: 1px;
+}
+
+.dashboard-filters {
+	display: flex;
+	gap: 4px;
+	overflow-x: auto;
+}
+
+.dashboard-filters button {
+	padding: 8px 10px;
+	width: 100px;
+	box-sizing: border-box;
+	text-align: center;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: transparent;
+	color: #56635b;
+	font: inherit;
+	font-size: 12px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.dashboard-filters button[aria-pressed="true"] {
+	border-bottom-color: #24563c;
+	color: #24563c;
+	font-weight: 600;
+}
+
+.dashboard-table-wrap {
+	flex: 1;
+	overflow-x: auto;
+	border: 1px solid #d7ddd8;
+	background: #fff;
+}
+
+.dashboard-table {
+	width: 100%;
+	min-width: 660px;
+	table-layout: fixed;
+	border-collapse: collapse;
+	text-align: left;
+}
+
+.dashboard-table th,
+.dashboard-table td {
+	padding: 14px 16px;
+	border-bottom: 1px solid #e3e7e3;
+}
+
+.dashboard-table th {
+	background: #e9ede9;
+	font-size: 13px;
+}
+
+.dashboard-table td {
+	font-size: 13px;
+}
+
+/* Both tables use the same fixed box size: every row, filled or empty, is 72px. */
+.dashboard-table tbody tr,
+.dashboard-room-table tbody tr {
+	height: 72px;
+}
+
+.dashboard-empty-row td,
+.dashboard-room-empty-row td {
+	background: #fbfcfb; /* height comes from the row rule above, so slots match data rows */
+}
+
+.dashboard-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.dashboard-request-id {
+	color: #24563c;
+	font-weight: 600;
+}
+
+.dashboard-request-id small {
+	display: block;
+	margin-top: 4px;
+	color: #6b766f;
+	font-size: 11px;
+	font-weight: 400;
+}
+
+.dashboard-empty {
+	text-align: center;
+	color: #6b766f;
+}
+
+/* Same pagination design as User Control. */
+.dashboard-pagination {
+	display: flex;
+	min-height: 36px;
+	justify-content: center;
+	gap: 6px;
+	margin-top: 16px;
+}
+
+.dashboard-pagination button {
+	min-width: 36px;
+	height: 36px;
+	border: 1px solid #d7ddd8;
+	background: #fff;
+	color: #202923;
+	cursor: pointer;
+}
+
+.dashboard-pagination button[aria-current="page"] {
+	border-color: #24563c;
+	background: #24563c;
+	color: #fff;
+}
+
+.dashboard-pagination button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.dashboard-rooms {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	padding-left: 22px;
+	border-left: 1px solid #d7ddd8;
+}
+
+/* Search bar spanning the full width of the room table. */
+.dashboard-room-search {
+	margin-bottom: 12px;
+}
+
+.dashboard-room-search input {
+	flex: 1;
+	width: auto;
+}
+
+/* Same table look as the reservations panel, with blank slots for new rooms. */
+.dashboard-room-table-wrap {
+	overflow-x: auto;
+	border: 1px solid #d7ddd8;
+	background: #fff;
+}
+
+.dashboard-room-table {
+	width: 100%;
+	min-width: 300px;
+	table-layout: fixed;
+	border-collapse: collapse;
+	text-align: left;
+}
+
+.dashboard-room-table th,
+.dashboard-room-table td {
+	padding: 14px;
+	border-bottom: 1px solid #e3e7e3;
+}
+
+.dashboard-room-table th {
+	background: #e9ede9;
+	font-size: 13px;
+}
+
+.dashboard-room-table td {
+	font-size: 12px;
+}
+
+.dashboard-room-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.dashboard-room-name {
+	color: #24563c;
+	font-weight: 600;
+}
+
+.dashboard-room-name small {
+	display: block;
+	margin-top: 4px;
+	color: #6b766f;
+	font-size: 11px;
+	font-weight: 400;
+}
+
+.dashboard-room-next {
+	color: #6b766f;
+}
+
+@media (max-width: 1150px) {
+	.dashboard-content {
+		grid-template-columns: 1fr;
+	}
+
+	.dashboard-rooms {
+		padding: 22px 0 0;
+		border-top: 1px solid #d7ddd8;
+		border-left: 0;
+	}
+}
+
+@media (max-width: 600px) {
+	.admin-dashboard {
+		padding: 20px 14px;
+	}
+
+	.dashboard-tools {
+		align-items: stretch;
+	}
+
+	.dashboard-search {
+		justify-content: space-between;
+	}
+
+	.dashboard-search input {
+		width: 100%;
+		max-width: 270px;
+	}
+}

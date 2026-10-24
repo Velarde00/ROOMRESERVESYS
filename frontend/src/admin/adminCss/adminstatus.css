@@ -1,0 +1,36 @@
+/* Shared status label used by every admin page, copied from the dashboard's
+   room availability list: a colored dot followed by plain text. */
+.admin-status {
+	color: #56635b;
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.admin-status::before {
+	content: "";
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	margin-right: 6px;
+	border-radius: 50%;
+	background: #85928a; /* gray fallback for any status without a color */
+}
+
+.admin-status.available::before,
+.admin-status.approved::before {
+	background: #397c53;
+}
+
+.admin-status.in-use::before {
+	background: #ce8a27;
+}
+
+.admin-status.pending::before,
+.admin-status.reserved::before {
+	background: #7186a0;
+}
+
+.admin-status.declined::before,
+.admin-status.unavailable::before {
+	background: #853f34;
+}

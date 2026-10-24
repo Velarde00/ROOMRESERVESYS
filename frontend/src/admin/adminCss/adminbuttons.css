@@ -1,0 +1,146 @@
+/* Shared primary action button for the admin pages. */
+.admin-add-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex: 0 0 auto;
+	height: 40px;
+	padding: 0 16px;
+	border: 1px solid #1c4530;
+	border-radius: 8px;
+	background: linear-gradient(180deg, #2a6347 0%, #24563c 100%);
+	color: #fff;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	white-space: nowrap;
+	box-shadow: 0 1px 2px rgba(6, 39, 31, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+	cursor: pointer;
+	transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.admin-add-button:hover {
+	background: linear-gradient(180deg, #2f6d4f 0%, #1c4530 100%);
+	box-shadow: 0 6px 16px rgba(6, 39, 31, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+	transform: translateY(-1px);
+}
+
+.admin-add-button:active {
+	transform: translateY(0);
+	box-shadow: inset 0 2px 4px rgba(6, 39, 31, 0.3);
+}
+
+.admin-add-button:focus-visible {
+	outline: 2px solid #8aa493;
+	outline-offset: 2px;
+}
+
+.admin-add-button svg {
+	width: 16px;
+	height: 16px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* Search and the primary button sit together on the right side of a page heading. */
+.admin-heading-tools {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+/* Icon-only row actions: the logs/settings pair sits evenly in its column. */
+.table-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-evenly;
+	width: 100%;
+}
+
+.table-action {
+	width: 36px;
+	height: 36px;
+	display: grid;
+	place-items: center;
+	border: 0;
+	background: transparent;
+	color: #24563c;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.table-action:hover {
+	background: #e9ede9;
+}
+
+.table-action:focus-visible {
+	outline: 2px solid #8aa493;
+	outline-offset: 2px;
+}
+
+.table-action svg {
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* Action column headers line up with the centered icon buttons below them. */
+.action-col {
+	text-align: center;
+}
+
+/* Same page-control for every admin table: < 1 >, < 1 2 >, or max < 1 2 3 >. */
+.table-pagination {
+	display: flex;
+	min-height: 36px;
+	justify-content: center;
+	gap: 6px;
+	margin-top: 16px;
+}
+
+.table-pagination button {
+	min-width: 36px;
+	height: 36px;
+	border: 1px solid #d7ddd8;
+	background: #fff;
+	color: #202923;
+	cursor: pointer;
+}
+
+.table-pagination button[aria-current="page"] {
+	border-color: #24563c;
+	background: #24563c;
+	color: #fff;
+}
+
+.table-pagination button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+@media (max-width: 700px) {
+	.admin-heading-tools {
+		width: 100%;
+		flex-wrap: wrap;
+	}
+
+	.admin-heading-tools label,
+	.admin-heading-tools input {
+		width: 100%;
+	}
+}
+
+@media (max-width: 600px) {
+	.admin-add-button {
+		height: 38px;
+		padding: 0 13px;
+	}
+}

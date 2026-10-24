@@ -1,11 +1,38 @@
-
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import AuthHero from "./AuthHero.jsx";
+import "./auth.css";
 
 const API_BASE_URL = "http://192.168.1.29:5000";
 const API_URL = `${API_BASE_URL}/api/auth/register`;
 
+const REGISTER_ROLES = [
+  {
+    id: "student",
+    title: "Student",
+    desc: "Request rooms & track status",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+        <path d="M6 12v5c3 3 9 3 12 0v-5" />
+      </svg>
+    ),
+  },
+  {
+    id: "faculty",
+    title: "Faculty",
+    desc: "Book for classes & meetings",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+      </svg>
+    ),
+  },
+];
+
 function Register() {
+  const [role, setRole] = useState("student");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,7 +50,7 @@ function Register() {
     const middleName = String(formData.get("middleName") || "").trim();
     const lastName = String(formData.get("lastName") || "").trim();
     const email = String(formData.get("email") || "").trim();
-    const role = String(formData.get("role") || "").toUpperCase();
+    const roleValue = String(formData.get("role") || role).toUpperCase();
     const password = String(formData.get("password") || "");
     const confirmPassword = String(
       formData.get("confirmPassword") || ""
@@ -51,9 +78,7 @@ function Register() {
       console.log("Frontend address:", window.location.origin);
       console.log("Registration API:", API_URL);
 
-      // First, test whether the backend can be reached.
       console.log("Testing backend connection...");
-
       const connectionResponse = await fetch(API_BASE_URL, {
         method: "GET",
         cache: "no-store",
@@ -66,8 +91,6 @@ function Register() {
       }
 
       console.log("Backend connection test succeeded.");
-
-      // Submit the registration information.
       console.log("Sending registration request...");
 
       const response = await fetch(API_URL, {
@@ -82,7 +105,7 @@ function Register() {
           lastName,
           email,
           password,
-          role,
+          role: roleValue,
         }),
       });
 
@@ -122,161 +145,144 @@ function Register() {
   }
 
   return (
-    <main className="login-page">
-      <section className="login-card">
-        <header className="login-header">
-          <div className="school-icon" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              width="32"
-              height="32"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M2 10 12 4l10 6-10 6-10-6Z" />
-              <path d="M6 12.5V17c3.5 2.8 8.5 2.8 12 0v-4.5" />
-              <path d="M22 10v6" />
-            </svg>
+    <main className="auth-page">
+      <AuthHero />
+
+      <section className="auth-main">
+        <div className="auth-form-card">
+          <header className="auth-header">
+            <h2>Create account</h2>
+            <p className="auth-subtitle">Register to access campus room reservations.</p>
+          </header>
+
+          <div className="auth-role-group">
+            {REGISTER_ROLES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className={`auth-role-card ${role === r.id ? "active" : ""}`}
+                onClick={() => setRole(r.id)}
+                aria-pressed={role === r.id}
+              >
+                <div className="auth-role-icon">{r.icon}</div>
+                <div className="auth-role-info">
+                  <span className="auth-role-title">{r.title}</span>
+                  <span className="auth-role-desc">{r.desc}</span>
+                </div>
+              </button>
+            ))}
           </div>
 
-          <h1>Campus Room Reserve</h1>
-          <p>Campus Room Reservation Portal</p>
-        </header>
+          <form onSubmit={handleSubmit} className="auth-form">
+            <input type="hidden" name="role" value={role} />
 
-        <div className="login-content">
-          <div className="welcome-section">
-            <h2>Create an Account</h2>
-            <p className="login-description">
-              Register to access campus room reservations.
-            </p>
-          </div>
+            <div className="auth-field-row">
+              <div className="auth-field">
+                <label htmlFor="firstName">First Name</label>
+                <input
+                  className="auth-input"
+                  id="firstName"
+                  name="firstName"
+                  type="text"
+                  placeholder="First name"
+                  autoComplete="given-name"
+                  required
+                />
+              </div>
 
-          <form onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label htmlFor="firstName">First Name</label>
-              <input
-                className="form-input"
-                id="firstName"
-                name="firstName"
-                type="text"
-                placeholder="Enter your first name"
-                autoComplete="given-name"
-                required
-              />
+              <div className="auth-field">
+                <label htmlFor="lastName">Last Name</label>
+                <input
+                  className="auth-input"
+                  id="lastName"
+                  name="lastName"
+                  type="text"
+                  placeholder="Last name"
+                  autoComplete="family-name"
+                  required
+                />
+              </div>
             </div>
 
-            <div className="form-group">
+            <div className="auth-field">
               <label htmlFor="middleName">Middle Name (Optional)</label>
               <input
-                className="form-input"
+                className="auth-input"
                 id="middleName"
                 name="middleName"
                 type="text"
-                placeholder="Enter your middle name"
+                placeholder="Middle name"
                 autoComplete="additional-name"
               />
             </div>
 
-            <div className="form-group">
-              <label htmlFor="lastName">Last Name</label>
-              <input
-                className="form-input"
-                id="lastName"
-                name="lastName"
-                type="text"
-                placeholder="Enter your last name"
-                autoComplete="family-name"
-                required
-              />
-            </div>
-
-            <div className="form-group">
+            <div className="auth-field">
               <label htmlFor="email">School Email Address</label>
               <input
-                className="form-input"
+                className="auth-input"
                 id="email"
                 name="email"
                 type="email"
-                placeholder="Enter your school email"
+                placeholder="name@school.edu"
                 autoComplete="email"
                 required
               />
             </div>
 
-            <div className="form-group">
-              <label htmlFor="role">Account Type</label>
-              <select
-                className="form-input"
-                id="role"
-                name="role"
-                defaultValue="student"
-                required
-              >
-                <option value="student">Student</option>
-                <option value="faculty">Faculty</option>
-              </select>
-            </div>
+            <div className="auth-field-row">
+              <div className="auth-field">
+                <label htmlFor="password">Password</label>
+                <input
+                  className="auth-input"
+                  id="password"
+                  name="password"
+                  type="password"
+                  placeholder="At least 8 chars"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                />
+              </div>
 
-            <div className="form-group">
-              <label htmlFor="password">Password</label>
-              <input
-                className="form-input"
-                id="password"
-                name="password"
-                type="password"
-                placeholder="Create a password"
-                autoComplete="new-password"
-                minLength={8}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="confirmPassword">Confirm Password</label>
-              <input
-                className="form-input"
-                id="confirmPassword"
-                name="confirmPassword"
-                type="password"
-                placeholder="Re-enter your password"
-                autoComplete="new-password"
-                minLength={8}
-                required
-              />
+              <div className="auth-field">
+                <label htmlFor="confirmPassword">Confirm Password</label>
+                <input
+                  className="auth-input"
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  placeholder="Re-enter password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                />
+              </div>
             </div>
 
             {error && (
-              <p className="form-message error-message" role="alert">
+              <p className="auth-alert auth-alert-error" role="alert">
                 {error}
               </p>
             )}
 
             {success && (
-              <p className="form-message success-message" role="status">
+              <p className="auth-alert auth-alert-success" role="status">
                 {success}
               </p>
             )}
 
             <button
-              className="primary-button login-button"
+              className="auth-submit-btn"
               type="submit"
               disabled={loading}
             >
-              {loading ? "Creating Account..." : "Create Account"}
+              <span>{loading ? "Creating Account..." : "Create Account"}</span>
+              <span className="btn-arrow">→</span>
             </button>
           </form>
 
-          <div className="register-section">
-            <p>
-              Already have an account? <Link to="/login">Sign in</Link>
-            </p>
-          </div>
-
-          <p className="login-footer">
-            Campus Room Reservation and Management System
+          <p className="auth-switch-link">
+            Already have an account? <Link to="/login">Sign in</Link>
           </p>
         </div>
       </section>
