@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { getCurrentUser } from "../services/authservices.jsx";
-import { Icon } from "../components/sidebar.jsx";
-import "./adminCss/manageusers.css";
-import "./adminCss/adminbuttons.css";
+import { getCurrentUser } from "@/services/authService.js";
+import { Icon } from "@/components/Sidebar.jsx";
+import "./ManageUsers.css";
+import "@/pages/admin/Components/Buttons.css";
 
 const pageSize = 5;
 const PlusIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;

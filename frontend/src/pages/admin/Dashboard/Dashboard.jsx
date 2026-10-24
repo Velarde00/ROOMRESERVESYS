@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { reservations, roomList } from "./adminDashboardData.js";
-import "./admindashboard.css";
-import "./adminstatus.css";
+import "./Dashboard.css";
+import "@/pages/admin/Components/Status.css";
 
 const pageSize = 5;
 const roomPageSize = 5;
@@ -156,7 +156,7 @@ function AdminDash() {
                         </div>
                         <Pager page={roomPage} pageCount={roomPageCount} onChange={setRoomPage} label="Room list pages" />
                     </aside>
-                    </div>
+                </div>
             </main>
         </>
     );

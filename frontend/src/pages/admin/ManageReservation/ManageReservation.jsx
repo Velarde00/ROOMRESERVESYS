@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { reservations } from "./adminDashboardData.js";
-import "./managereservations.css";
-import "./adminstatus.css";
-import "./adminbuttons.css";
+import { reservations } from "../Dashboard/adminDashboardData.js";
+import "@/pages/admin/Components/Status.css";
+import "@/pages/admin/Components/Buttons.css";
 
 const pageSize = 5;
 const filters = ["Pending", "Approved", "In use", "Declined"];

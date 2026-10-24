@@ -1,5 +1,5 @@
-import { reservations } from "./adminDashboardData.js";
-import "./adminanalytics.css";
+import { reservations } from "../Dashboard/adminDashboardData.js";
+import "./Analytics.css";
 
 const uniqueRooms = [...new Set(reservations.map((item) => item.room))];
 const roomBookings = uniqueRooms.map((room) => ({

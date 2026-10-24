@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/Authcontext.jsx";
+import { useAuth } from "@/context/AuthContext.jsx";
 import AuthHero from "./AuthHero.jsx";
 import "./auth.css";
 

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { reservations, roomList } from "./adminDashboardData.js";
-import { Icon } from "../components/sidebar.jsx";
-import "./managerooms.css";
-import "./adminbuttons.css";
-import "./adminstatus.css";
+import { reservations, roomList } from "../Dashboard/adminDashboardData.js";
+import { Icon } from "@/components/Sidebar.jsx";
+import "./ManageRooms.css";
+import "@/pages/admin/Components/Buttons.css";
+import "@/pages/admin/Components/Status.css";
 
 const filters = ["All", "Available", "Reserved", "In use", "Unavailable"];
 

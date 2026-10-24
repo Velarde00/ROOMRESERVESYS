@@ -117,13 +117,13 @@ function Register() {
       if (!response.ok) {
         throw new Error(
           data.message ||
-            `Registration failed with HTTP status ${response.status}.`
+          `Registration failed with HTTP status ${response.status}.`
         );
       }
 
       setSuccess(
         data.message ||
-          "Registration successful! Please check your email for verification."
+        "Registration successful! Please check your email for verification."
       );
 
       form.reset();

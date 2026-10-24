@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../context/Authcontext.jsx";
-import "./componentsCss/sidebar.css";
+import { useAuth } from "@/context/AuthContext.jsx";
+import "./Sidebar.css";
 
 // Named icon set shared by the sidebar and other tables.
 const ICONS = {
