@@ -34,3 +34,7 @@
 .admin-status.unavailable::before {
 	background: #853f34;
 }
+
+.admin-status.cancelled::before {
+	background: #6b766f;
+}

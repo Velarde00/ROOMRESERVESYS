@@ -97,22 +97,33 @@
 	text-align: center;
 }
 
-/* Same page-control for every admin table: < 1 >, < 1 2 >, or max < 1 2 3 >. */
+/* pager */
 .table-pagination {
 	display: flex;
-	min-height: 36px;
 	justify-content: center;
 	gap: 6px;
 	margin-top: 16px;
 }
 
 .table-pagination button {
-	min-width: 36px;
-	height: 36px;
+	display: grid;
+	place-items: center;
+	min-width: 34px;
+	height: 34px;
+	padding: 0;
 	border: 1px solid #d7ddd8;
+	border-radius: 8px;
 	background: #fff;
 	color: #202923;
+	font-size: 12.5px;
+	line-height: 1;
 	cursor: pointer;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.table-pagination button:hover:not(:disabled) {
+	border-color: #397c53;
+	color: #24563c;
 }
 
 .table-pagination button[aria-current="page"] {
@@ -122,7 +133,7 @@
 }
 
 .table-pagination button:disabled {
-	opacity: 0.45;
+	opacity: 0.4;
 	cursor: default;
 }
 
