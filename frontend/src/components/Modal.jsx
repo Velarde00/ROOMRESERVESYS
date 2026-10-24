@@ -1,9 +1,7 @@
 import { useEffect } from "react";
 import "./Modal.css";
 
-// modal
 export default function Modal({ open, title, onClose, children }) {
-	// esc to close
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (event) => event.key === "Escape" && onClose();
@@ -14,13 +12,13 @@ export default function Modal({ open, title, onClose, children }) {
 	if (!open) return null;
 
 	return (
-		<div className="modal-overlay" onClick={onClose}>
-			<section className="modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+		<div className="modal-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+			<section className="modal" role="dialog" aria-modal="true">
 				<header className="modal-head">
 					<h3>{title}</h3>
-					<button type="button" className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+					<button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
 				</header>
-				<div className="modal-body">{children}</div>
+				{children}
 			</section>
 		</div>
 	);

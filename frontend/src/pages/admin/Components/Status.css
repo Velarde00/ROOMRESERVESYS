@@ -1,5 +1,3 @@
-/* Shared status label used by every admin page, copied from the dashboard's
-   room availability list: a colored dot followed by plain text. */
 .admin-status {
 	color: #56635b;
 	font-size: 12px;
@@ -13,7 +11,7 @@
 	height: 7px;
 	margin-right: 6px;
 	border-radius: 50%;
-	background: #85928a; /* gray fallback for any status without a color */
+	background: #85928a;
 }
 
 .admin-status.available::before,

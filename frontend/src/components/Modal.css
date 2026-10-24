@@ -1,15 +1,13 @@
-/* overlay */
 .modal-overlay {
 	position: fixed;
 	inset: 0;
 	z-index: 50;
 	display: grid;
 	place-items: center;
-	background: rgba(32, 41, 35, 0.45);
 	padding: 20px;
+	background: rgba(32, 41, 35, 0.45);
 }
 
-/* panel */
 .modal {
 	width: 100%;
 	max-width: 420px;
@@ -21,7 +19,6 @@
 	box-shadow: 0 10px 30px rgba(32, 41, 35, 0.2);
 }
 
-/* head */
 .modal-head {
 	display: flex;
 	align-items: center;
@@ -36,18 +33,18 @@
 }
 
 .modal-close {
-	border: 0;
-	background: transparent;
-	color: #6b766f;
 	width: 28px;
 	height: 28px;
+	border: 0;
+	background: none;
+	color: #6b766f;
+	cursor: pointer;
 }
 
 .modal-close:hover {
 	color: #202923;
 }
 
-/* body */
 .modal-field {
 	display: grid;
 	gap: 6px;
@@ -56,8 +53,8 @@
 }
 
 .modal-field textarea {
-	padding: 8px 10px;
 	min-height: 84px;
+	padding: 8px 10px;
 	border: 1px solid #d7ddd8;
 	border-radius: 8px;
 	background: #fff;
@@ -71,7 +68,6 @@
 	border-color: #397c53;
 }
 
-/* reason text */
 .modal-reason-text {
 	margin: 0;
 	padding: 12px 14px;
@@ -82,7 +78,6 @@
 	line-height: 1.5;
 }
 
-/* actions */
 .modal-actions {
 	display: flex;
 	justify-content: flex-end;
@@ -105,7 +100,6 @@
 .modal-cancel {
 	border: 1px solid #d7ddd8;
 	background: #fff;
-	color: #202923;
 }
 
 .modal-cancel:hover {
@@ -119,8 +113,8 @@
 }
 
 .modal-reject:hover:not(:disabled) {
-	background: #6f352c;
 	border-color: #6f352c;
+	background: #6f352c;
 }
 
 .modal-actions button:disabled {
