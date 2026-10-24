@@ -15,14 +15,16 @@ const BOOKINGS = { // only "approved" blocks a slot
     "2026-10-25": [{ from: 13, to: 16, status: "approved" }],
 };
 
-const D0 = 7, D1 = 19, STEP = 0.5, MAXN = 6; // 6 half-hour slots = 3 hours
+const D0 = 7, D1 = 19, MAX = 3, STEP = 0.5;
 const key = (d) => d.toLocaleDateString("en-CA"); // local YYYY-MM-DD
 const fmt = (h) => `${Math.floor(h) % 12 || 12}:${h % 1 ? "30" : "00"} ${h < 12 ? "AM" : "PM"}`;
-const SLOTS = Array.from({ length: (D1 - D0) / STEP }, (_, i) => D0 + i * STEP);
+const pct = (h) => `${((h - D0) / (D1 - D0)) * 100}%`;
+const range = (a, b) => Array.from({ length: Math.round((b - a) / STEP) + 1 }, (_, i) => a + i * STEP);
+const free = (ap, f, t) => !ap.some((b) => f < b.to && t > b.from);
+const startsFor = (ap) => range(D0, D1 - STEP).filter((h) => free(ap, h, h + STEP));
+const endsFor = (ap, s) => { const o = []; for (let e = s + STEP; e <= Math.min(s + MAX, D1) && free(ap, s, e); e += STEP) o.push(e); return o; };
+const fit = (ap, s, e) => { const o = endsFor(ap, s); return o.includes(e) ? e : o.includes(s + 1) ? s + 1 : o[0]; };
 const approvedFor = (d) => (BOOKINGS[d] || []).filter((b) => b.status === "approved");
-const isBooked = (ap, h) => ap.some((b) => h < b.to && h + STEP > b.from);
-// [7, 7.5, 8, 10] -> [[7, 8.5], [10, 10.5]] (contiguous slots merge into one range)
-const toRanges = (sel) => sel.reduce((o, h) => (o.length && o[o.length - 1][1] === h ? (o[o.length - 1][1] = h + STEP) : o.push([h, h + STEP]), o), []);
 
 export default function Reservation() {
     const [params] = useSearchParams();
@@ -33,79 +35,103 @@ export default function Reservation() {
     const todayKey = key(new Date());
     const [offset, setOffset] = useState(0);
     const [date, setDate] = useState(todayKey);
-    const [sel, setSel] = useState([]); // selected slot start times
+    const [start, setStart] = useState(10);
+    const [end, setEnd] = useState(11);
+    const [picked, setPicked] = useState(false);
     const [purpose, setPurpose] = useState("");
     const [people, setPeople] = useState(10);
 
     const ap = approvedFor(date);
-    const full = sel.length >= MAXN;
-    const ranges = toRanges(sel);
+    const ends = endsFor(ap, start);
+    const blocked = (h) => !free(ap, h, h + STEP);
     const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + offset + i); return d; });
     const [a, b] = [days[0], days[6]];
     const mo = (d, m) => d.toLocaleDateString([], { month: m });
     const monthLabel = a.getMonth() === b.getMonth() ? `${mo(a, "long")} ${a.getFullYear()}` : `${mo(a, "short")} – ${mo(b, "short")} ${b.getFullYear()}`;
 
-    const pickDate = (d) => { setDate(d); setSel([]); };
-    // Click toggles: selected -> removed, empty -> added (booked slots and a 4th hour beyond the max are blocked)
-    const toggle = (h) => setSel((s) => (s.includes(h) ? s.filter((x) => x !== h) : s.length < MAXN ? [...s, h].sort((x, y) => x - y) : s));
+    const pickDate = (d) => {
+        const ss = startsFor(approvedFor(d));
+        setDate(d);
+        if (!ss.length) return;
+        const ns = ss.includes(start) ? start : ss[0];
+        setStart(ns); setEnd(fit(approvedFor(d), ns, end)); setPicked(false);
+    };
+    const pickStart = (v) => { setStart(+v); setEnd(fit(ap, +v, end)); setPicked(true); };
+    const pickEnd = (v) => { setEnd(+v); setPicked(true); };
 
-    const hours = SLOTS.filter((h) => h % 1 === 0);
+    const snap = (ev) => {
+        const r = ev.currentTarget.getBoundingClientRect();
+        return Math.min(Math.floor((D0 + ((ev.clientX - r.left) / r.width) * (D1 - D0)) / STEP) * STEP, D1 - STEP);
+    };
+    const barClick = (ev) => {
+        const h = snap(ev);
+        if (blocked(h)) return;
+        const o = endsFor(ap, h);
+        setStart(h); setEnd(o.includes(h + 1) ? h + 1 : o[0]); setPicked(true);
+    };
+
+    const axis = range(D0, D1).filter((h) => h % 1 === 0);
     const label = (h) => (h === D0 ? `${h} AM` : h === 12 ? "12 PM" : h > 12 ? h - 12 : h);
 
     return (
-        <div className="bk">
+        <div className="res">
             <section>
-                <Link to="/userRoom" className="bk-back">← All rooms</Link>
-                <p className="bk-code">{code} · {room.type}</p>
-                <h1 className="bk-title">{room.name}</h1>
-                <p className="bk-meta">{room.place} · Up to {room.cap}</p>
-                <p className="bk-desc">{room.desc}</p>
-                <div className="bk-tags">{room.tags.map((t) => <span key={t} className="bk-chip">{t}</span>)}</div>
+                <Link to="/userRoom" className="res-back">← All rooms</Link>
+                <p className="eyebrow">{code} · {room.type}</p>
+                <h1 className="res-title">{room.name}</h1>
+                <p className="res-meta">{room.place} · Up to {room.cap}</p>
+                <p className="res-desc">{room.desc}</p>
+                <div className="res-tags">{room.tags.map((t) => <span key={t} className="chip">{t}</span>)}</div>
 
-                <p className="bk-month">{monthLabel}</p>
-                <div className="bk-strip-wrap">
-                    <button type="button" className="bk-nav" disabled={offset === 0} onClick={() => setOffset(offset - 7)}>‹</button>
-                    <div className="bk-strip">
+                <p className="strip-month">{monthLabel}</p>
+                <div className="strip-wrap">
+                    <button type="button" className="strip-nav" disabled={offset === 0} onClick={() => setOffset(offset - 7)}>‹</button>
+                    <div className="strip">
                         {days.map((d) => (
-                            <button key={key(d)} type="button" className={`bk-day${key(d) === date ? " active" : ""}`} onClick={() => pickDate(key(d))}>
+                            <button key={key(d)} type="button" className={`day${key(d) === date ? " active" : ""}`} onClick={() => pickDate(key(d))}>
                                 <small>{d.toLocaleDateString([], { weekday: "short" })}</small>
                                 <b>{d.getDate() === 1 ? `${mo(d, "short")} 1` : d.getDate()}</b>
                             </button>
                         ))}
                     </div>
-                    <button type="button" className="bk-nav" onClick={() => setOffset(offset + 7)}>›</button>
+                    <button type="button" className="strip-nav" onClick={() => setOffset(offset + 7)}>›</button>
                 </div>
 
-                <div className="bk-card">
-                    <div className="bk-head">
+                <div className="card">
+                    <div className="res-head">
                         <h2>Schedule · {new Date(`${date}T00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</h2>
-                        <small><i className="bk-dot" /> Approved</small>
+                        <small><i className="dot" /> Approved</small>
                     </div>
-                    <div className="bk-cells" role="group" aria-label="Pick time slots">
-                        {SLOTS.map((h) => {
-                            const booked = isBooked(ap, h), on = sel.includes(h);
-                            return <button key={h} type="button" aria-pressed={on} aria-label={fmt(h)} title={booked ? "Booked" : fmt(h)} disabled={booked || (!on && full)} className={`bk-cell${on ? " is-selected" : ""}${booked ? " is-booked" : ""}`} onClick={() => toggle(h)} />;
-                        })}
+                    <div className="bar" onClick={barClick} onMouseMove={(ev) => (ev.currentTarget.style.cursor = blocked(snap(ev)) ? "not-allowed" : "pointer")}>
+                        {ap.map((x) => <div key={x.from} className="slot approved" style={{ left: pct(x.from), width: pct(x.to - x.from + D0) }} />)}
+                        {picked && <div className="slot sel" style={{ left: pct(start), width: pct(end - start + D0) }} />}
                     </div>
-                    <div className="bk-axis">{hours.map((h) => <span key={h} className={(h - D0) % 2 ? "bk-odd" : ""}>{label(h)}</span>)}</div>
-                    <div className="bk-foot">
-                        <p>Open 7 AM – 7 PM · Max 3 hours · Admin approval required</p>
-                        <p>{full ? "Max 3 hours reached" : !ap.length ? "No approved bookings for this day" : "Tap slots to select, tap again to remove"}</p>
-                    </div>
+                    <div className="axis">{axis.map((h) => <span key={h} className={(h - D0) % 2 ? "odd" : ""}>{label(h)}</span>)}</div>
+                    {!ap.length && <p className="res-note">No approved bookings for this day.</p>}
                 </div>
+                <p className="rules">Open 7 AM – 7 PM · Max 3 hours · Admin approval required</p>
             </section>
 
-            <form className="bk-card bk-form" onSubmit={(ev) => { ev.preventDefault(); navigate("/my-reservations"); }}>
+            <form className="card res-form" onSubmit={(ev) => { ev.preventDefault(); navigate("/my-reservations"); }}>
                 <h2>Request reservation</h2>
                 <label>Date<input type="date" min={todayKey} value={date} onChange={(ev) => ev.target.value >= todayKey && pickDate(ev.target.value)} required /></label>
-                <p className={`bk-status${ranges.length ? "" : " is-empty"}`}>
-                    {ranges.length ? `${ranges.map(([s, e]) => `${fmt(s)}–${fmt(e)}`).join(", ")} · ${sel.length * STEP} hr${sel.length * STEP === 1 ? "" : "s"}` : "No time selected yet"}
-                </p>
-                {sel.length > 0 && <button type="button" className="bk-clear" onClick={() => setSel([])}>Clear selection</button>}
+                <div className="row">
+                    <label>Start<select value={start} onChange={(ev) => pickStart(ev.target.value)}>{startsFor(ap).map((h) => <option key={h} value={h}>{fmt(h)}</option>)}</select></label>
+                    <label>End<select value={end} onChange={(ev) => pickEnd(ev.target.value)}>{ends.map((h) => <option key={h} value={h}>{fmt(h)}</option>)}</select></label>
+                </div>
+                <div className="dur-row">
+                    <span>Duration:</span>
+                    {[1, 2, 3].map((d) => <button key={d} type="button" className="dur-btn" disabled={!ends.includes(start + d)} onClick={() => pickEnd(start + d)}>{d} hr{d > 1 && "s"}</button>)}
+                    {picked && <>
+                        <button type="button" className="dur-btn" disabled={end - start <= STEP} onClick={() => setEnd(end - STEP)}>−</button>
+                        <button type="button" className="dur-btn" disabled={!ends.includes(end + STEP)} onClick={() => setEnd(end + STEP)}>+</button>
+                    </>}
+                </div>
+                <p className="status">Available for {fmt(start)}–{fmt(end)}</p>
                 <label>Purpose<textarea rows="2" placeholder="e.g. Thesis defense rehearsal" value={purpose} onChange={(ev) => setPurpose(ev.target.value)} required /></label>
                 <label>Number of people (max {room.cap})<input type="number" min="1" max={room.cap} value={people} onChange={(ev) => setPeople(Math.min(room.cap, Math.max(1, +ev.target.value || 1)))} required /></label>
-                <button type="submit" className="bk-submit" disabled={!sel.length}>Submit request</button>
-                <p className="bk-note">Requests stay PENDING until an administrator reviews them.</p>
+                <button type="submit" className="res-submit">Submit request</button>
+                <p className="res-note">Requests stay PENDING until an administrator reviews them.</p>
             </form>
         </div>
     );
