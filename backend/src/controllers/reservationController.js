@@ -1,44 +1,133 @@
 const pool = require("../../db");
 
+const isValidReservationDate = (value) => {
+  if (typeof value !== "string") return false;
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  if (year < 1 || month < 1 || month > 12) return false;
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() + 1 === month &&
+    date.getUTCDate() === day
+  );
+};
+
+const isValidReservationTime = (value) => {
+  if (typeof value !== "string") return false;
+
+  return /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.test(value);
+};
+
 const createReservation = async (req, res) => {
+  const user = req.session?.user;
+
+  // A reservation request must come from a logged-in account.
+  if (!user) {
+    return res.status(401).json({
+      error: "Authentication required",
+    });
+  }
+
+  // Admin reservation creation is pending the team's policy decision.
+  if (user.role === "ADMIN") {
+    return res.status(403).json({
+      error: "Admin reservation creation is not currently allowed",
+    });
+  }
+
+  // Only student and approved faculty accounts may submit requests.
+  if (!["STUDENT", "FACULTY"].includes(user.role)) {
+    return res.status(403).json({
+      error: "You are not allowed to create reservations",
+    });
+  }
+
   try {
-    const {
-      user_id,
-      room_id,
-      reservation_date,
-      start_time,
-      end_time,
-      purpose,
-    } = req.body;
+    const body = req.body;
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({
+        error: "A valid JSON request body is required",
+      });
+    }
+
+    const { room_id, reservation_date, start_time, end_time, purpose } = body;
 
     if (
-      !user_id ||
-      !room_id ||
-      !reservation_date ||
-      !start_time ||
-      !end_time ||
-      !purpose
+      room_id === undefined ||
+      room_id === null ||
+      room_id === "" ||
+      reservation_date === undefined ||
+      start_time === undefined ||
+      end_time === undefined ||
+      purpose === undefined
     ) {
       return res.status(400).json({
         error: "All reservation fields are required",
       });
     }
 
-    // Verify the request references a real user before checking room availability.
+    const roomId =
+      typeof room_id === "number"
+        ? room_id
+        : typeof room_id === "string" && /^[1-9]\d*$/.test(room_id)
+          ? Number(room_id)
+          : NaN;
+
+    if (!Number.isSafeInteger(roomId) || roomId <= 0) {
+      return res.status(400).json({
+        error: "Invalid room ID",
+      });
+    }
+
+    if (!isValidReservationDate(reservation_date)) {
+      return res.status(400).json({
+        error: "Invalid reservation date",
+      });
+    }
+
+    if (
+      !isValidReservationTime(start_time) ||
+      !isValidReservationTime(end_time)
+    ) {
+      return res.status(400).json({
+        error: "Invalid time. Use HH:MM or HH:MM:SS",
+      });
+    }
+
+    if (typeof purpose !== "string" || !purpose.trim()) {
+      return res.status(400).json({
+        error: "Purpose must not be empty",
+      });
+    }
+    // The owner comes from the authenticated session, never req.body.
+    const userId = Number(user.userId);
+
     const userResult = await pool.query(
       "SELECT user_id FROM users WHERE user_id = $1",
-      [user_id],
+      [userId],
     );
 
     if (userResult.rows.length === 0) {
-      return res.status(404).json({
-        error: "User not found",
+      return res.status(401).json({
+        error: "User account no longer exists",
       });
     }
 
     const roomResult = await pool.query(
       "SELECT room_id, status FROM rooms WHERE room_id = $1",
-      [room_id],
+      [roomId],
     );
 
     if (roomResult.rows.length === 0) {
@@ -47,16 +136,13 @@ const createReservation = async (req, res) => {
       });
     }
 
-    const room = roomResult.rows[0];
-
-    if (room.status !== "ACTIVE") {
+    if (roomResult.rows[0].status !== "ACTIVE") {
       return res.status(400).json({
         error: "Room is not available for reservation",
       });
     }
 
-    // Ensure the end time is later than the start time.
-    const timeResult = await pool.query(`SELECT $1::time < $2::time AS valid`, [
+    const timeResult = await pool.query("SELECT $1::time < $2::time AS valid", [
       start_time,
       end_time,
     ]);
@@ -67,17 +153,16 @@ const createReservation = async (req, res) => {
       });
     }
 
-    // Only APPROVED reservations block a room.
-    // PENDING requests can overlap so the admin can decide which request to approve.
+    // Only approved reservations block a requested time slot.
     const conflictResult = await pool.query(
       `SELECT reservation_id
-     FROM reservations
-     WHERE room_id = $1
-       AND reservation_date = $2
-       AND status = 'APPROVED'
-       AND start_time < $4
-       AND end_time > $3`,
-      [room_id, reservation_date, start_time, end_time],
+       FROM reservations
+       WHERE room_id = $1
+         AND reservation_date = $2
+         AND status = 'APPROVED'
+         AND start_time < $4
+         AND end_time > $3`,
+      [roomId, reservation_date, start_time, end_time],
     );
 
     if (conflictResult.rows.length > 0) {
@@ -88,107 +173,152 @@ const createReservation = async (req, res) => {
 
     const result = await pool.query(
       `INSERT INTO reservations
-      (user_id, room_id, reservation_date, start_time, end_time, purpose)
-      VALUES ($1, $2, $3, $4, $5, $6)
-      RETURNING
-          reservation_id,
-          user_id,
-          room_id,
-          TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
-          start_time,
-          end_time,
-          purpose,
-          status,
-          created_at,
-          updated_at,
-          approved_by,
-          approved_at,
-          cancelled_by,
-          cancelled_at,
-          cancellation_reason`,
-      [user_id, room_id, reservation_date, start_time, end_time, purpose],
+        (user_id, room_id, reservation_date, start_time, end_time, purpose)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING
+         reservation_id,
+         user_id,
+         room_id,
+         TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
+         start_time,
+         end_time,
+         purpose,
+         status,
+         created_at,
+         updated_at,
+         approved_by,
+         approved_at,
+         cancelled_by,
+         cancelled_at,
+         cancellation_reason`,
+      [userId, roomId, reservation_date, start_time, end_time, purpose.trim()],
     );
 
-    res.status(201).json(result.rows[0]);
+    return res.status(201).json(result.rows[0]);
   } catch (error) {
     console.error("Error creating reservation:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       error: "Failed to create reservation",
     });
   }
 };
 
 const getReservations = async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT
-      reservation_id,
-      user_id,
-      room_id,
-      TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
-      start_time,
-      end_time,
-      purpose,
-      status,
-      created_at,
-      updated_at,
-      approved_by,
-      approved_at,
-      cancelled_by,
-      cancelled_at,
-      cancellation_reason
-   FROM reservations
-   ORDER BY reservation_date, start_time`,
-    );
+  const user = req.session?.user;
 
-    res.json(result.rows);
+  if (!user) {
+    return res.status(401).json({
+      error: "Authentication required",
+    });
+  }
+
+  try {
+    let query = `
+      SELECT
+        reservation_id,
+        user_id,
+        room_id,
+        TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
+        start_time,
+        end_time,
+        purpose,
+        status,
+        created_at,
+        updated_at,
+        approved_by,
+        approved_at,
+        cancelled_by,
+        cancelled_at,
+        cancellation_reason
+      FROM reservations
+    `;
+
+    const params = [];
+
+    // Admins can see every reservation.
+    // Other authenticated users can see only their own.
+    if (user.role !== "ADMIN") {
+      query += " WHERE user_id = $1";
+      params.push(user.userId);
+    }
+
+    query += " ORDER BY reservation_date, start_time";
+
+    const result = await pool.query(query, params);
+
+    return res.json(result.rows);
   } catch (error) {
     console.error("Error fetching reservations:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       error: "Failed to fetch reservations",
     });
   }
 };
 
 const getReservationById = async (req, res) => {
-  try {
-    const { id } = req.params;
+  const user = req.session?.user;
 
-    const result = await pool.query(
-      `SELECT
-      reservation_id,
-      user_id,
-      room_id,
-      TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
-      start_time,
-      end_time,
-      purpose,
-      status,
-      created_at,
-      updated_at,
-      approved_by,
-      approved_at,
-      cancelled_by,
-      cancelled_at,
-      cancellation_reason
-   FROM reservations
-   WHERE reservation_id = $1`,
-      [id],
-    );
+  if (!user) {
+    return res.status(401).json({
+      error: "Authentication required",
+    });
+  }
+
+  const { id } = req.params;
+
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({
+      error: "Invalid reservation ID",
+    });
+  }
+
+  try {
+    let query = `
+      SELECT
+        reservation_id,
+        user_id,
+        room_id,
+        TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
+        start_time,
+        end_time,
+        purpose,
+        status,
+        created_at,
+        updated_at,
+        approved_by,
+        approved_at,
+        cancelled_by,
+        cancelled_at,
+        cancellation_reason
+      FROM reservations
+      WHERE reservation_id = $1
+    `;
+
+    const params = [Number(id)];
+
+    // Non-admin users must own the requested reservation.
+    if (user.role !== "ADMIN") {
+      query += " AND user_id = $2";
+      params.push(user.userId);
+    }
+
+    const result = await pool.query(query, params);
 
     if (result.rows.length === 0) {
+      // Same response for missing and other users' reservations,
+      // so the endpoint does not reveal whether another record exists.
       return res.status(404).json({
         error: "Reservation not found",
       });
     }
 
-    res.json(result.rows[0]);
+    return res.json(result.rows[0]);
   } catch (error) {
     console.error("Error fetching reservation:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       error: "Failed to fetch reservation",
     });
   }
@@ -197,7 +327,7 @@ const getReservationById = async (req, res) => {
 const approveReservation = async (req, res) => {
   const reservationId = req.params.id;
 
-  if (!req.session.user) {
+  if (!req.session?.user) {
     return res.status(401).json({
       error: "Authentication required",
     });
@@ -208,12 +338,20 @@ const approveReservation = async (req, res) => {
       error: "Admin access required",
     });
   }
+  if (!/^[1-9]\d*$/.test(reservationId)) {
+    return res.status(400).json({
+      error: "Invalid reservation ID",
+    });
+  }
 
   // Lock this reservation while processing approval to prevent concurrent updates.
-  const client = await pool.connect();
+  let client;
+  let transactionStarted = false;
 
   try {
+    client = await pool.connect();
     await client.query("BEGIN");
+    transactionStarted = true;
     const reservationResult = await client.query(
       `
             SELECT
@@ -235,6 +373,7 @@ const approveReservation = async (req, res) => {
 
     if (reservationResult.rows.length === 0) {
       await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(404).json({
         error: "Reservation not found",
@@ -245,6 +384,7 @@ const approveReservation = async (req, res) => {
 
     if (reservation.status !== "PENDING") {
       await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(400).json({
         error: `Reservation cannot be approved because its status is ${reservation.status}`,
@@ -253,15 +393,17 @@ const approveReservation = async (req, res) => {
 
     const roomResult = await client.query(
       `
-            SELECT status
-            FROM rooms
-            WHERE room_id = $1
-            `,
+    SELECT status
+    FROM rooms
+    WHERE room_id = $1
+    FOR UPDATE
+  `,
       [reservation.room_id],
     );
 
     if (roomResult.rows.length === 0) {
       await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(404).json({
         error: "Room not found",
@@ -270,6 +412,7 @@ const approveReservation = async (req, res) => {
 
     if (roomResult.rows[0].status !== "ACTIVE") {
       await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(400).json({
         error: "Room is no longer active",
@@ -301,6 +444,7 @@ const approveReservation = async (req, res) => {
 
     if (conflictResult.rows.length > 0) {
       await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(409).json({
         error:
@@ -346,13 +490,20 @@ const approveReservation = async (req, res) => {
     );
 
     await client.query("COMMIT");
+    transactionStarted = false;
 
     return res.status(200).json({
       message: "Reservation approved successfully",
       reservation: approvedReservationResult.rows[0],
     });
   } catch (error) {
-    await client.query("ROLLBACK");
+    if (client && transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Approval rollback failed:", rollbackError);
+      }
+    }
 
     console.error("Error approving reservation:", error);
 
@@ -360,38 +511,57 @@ const approveReservation = async (req, res) => {
       error: "Failed to approve reservation",
     });
   } finally {
-    client.release();
+    if (client) {
+      client.release();
+    }
   }
 };
 
 const rejectReservation = async (req, res) => {
   const reservationId = req.params.id;
+  const user = req.session?.user;
 
-  if (!req.session.user) {
+  if (!user) {
     return res.status(401).json({
       error: "Authentication required",
     });
   }
 
-  if (req.session.user.role !== "ADMIN") {
+  if (user.role !== "ADMIN") {
     return res.status(403).json({
       error: "Admin access required",
     });
   }
 
+  if (!/^[1-9]\d*$/.test(reservationId)) {
+    return res.status(400).json({
+      error: "Invalid reservation ID",
+    });
+  }
+
+  let client;
+  let transactionStarted = false;
+
   try {
-    const reservationResult = await pool.query(
+    client = await pool.connect();
+
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    const reservationResult = await client.query(
       `
-      SELECT
-          reservation_id,
-          status
-      FROM reservations
-      WHERE reservation_id = $1
+        SELECT reservation_id, status
+        FROM reservations
+        WHERE reservation_id = $1
+        FOR UPDATE
       `,
-      [reservationId],
+      [Number(reservationId)],
     );
 
     if (reservationResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
       return res.status(404).json({
         error: "Reservation not found",
       });
@@ -400,19 +570,22 @@ const rejectReservation = async (req, res) => {
     const reservation = reservationResult.rows[0];
 
     if (reservation.status !== "PENDING") {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
       return res.status(400).json({
         error: `Reservation cannot be rejected because its status is ${reservation.status}`,
       });
     }
 
-    const result = await pool.query(
+    const result = await client.query(
       `
-      UPDATE reservations
-      SET
+        UPDATE reservations
+        SET
           status = 'REJECTED',
           updated_at = CURRENT_TIMESTAMP
-      WHERE reservation_id = $1
-      RETURNING
+        WHERE reservation_id = $1
+        RETURNING
           reservation_id,
           user_id,
           room_id,
@@ -429,19 +602,34 @@ const rejectReservation = async (req, res) => {
           cancelled_at,
           cancellation_reason
       `,
-      [reservationId],
+      [Number(reservationId)],
     );
+
+    await client.query("COMMIT");
+    transactionStarted = false;
 
     return res.status(200).json({
       message: "Reservation rejected successfully",
       reservation: result.rows[0],
     });
   } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Rollback failed:", rollbackError);
+      }
+    }
+
     console.error("Error rejecting reservation:", error);
 
     return res.status(500).json({
       error: "Failed to reject reservation",
     });
+  } finally {
+    if (client) {
+      client.release();
+    }
   }
 };
 
