@@ -1,8 +1,12 @@
 const express = require("express");
-const { getRooms } = require("../controllers/roomController");
+const {
+  getRooms,
+  createRoom,
+} = require("../controllers/roomController");
 
 const router = express.Router();
 
 router.get("/", getRooms);
+router.post("/", createRoom);
 
 module.exports = router;
