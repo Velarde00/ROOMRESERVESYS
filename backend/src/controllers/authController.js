@@ -363,18 +363,16 @@ async function login(req, res) {
     // Students must verify their email before logging in.
     if (roleName === "STUDENT") {
       const verificationResult = await pool.query(
-        `SELECT verified_at
-         FROM public.email_verifications
-         WHERE user_id = $1
-         ORDER BY created_at DESC, verification_id DESC
-         LIMIT 1`,
+        `SELECT EXISTS (
+           SELECT 1
+           FROM public.email_verifications
+           WHERE user_id = $1
+             AND verified_at IS NOT NULL
+         ) AS is_verified`,
         [user.user_id],
       );
 
-      if (
-        verificationResult.rows.length === 0 ||
-        !verificationResult.rows[0].verified_at
-      ) {
+      if (!verificationResult.rows[0].is_verified) {
         return res.status(403).json({
           message: "Please verify your email before logging in.",
         });
