@@ -25,11 +25,12 @@ async function register(req, res) {
     });
   }
 
-  if (!["STUDENT", "FACULTY"].includes(normalizedRole)) {
-    return res.status(400).json({
-      message: "Invalid account type.",
-    });
-  }
+ if (normalizedRole !== "STUDENT") {
+  return res.status(403).json({
+    message:
+      "Faculty accounts must be created or approved through an administrator.",
+  });
+}
 
   if (password.length < 8) {
     return res.status(400).json({

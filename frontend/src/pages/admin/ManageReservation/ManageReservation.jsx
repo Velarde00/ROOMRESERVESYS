@@ -27,6 +27,11 @@ function Pager({ current, pageCount, onChange }) {
 function ManageReservation() {
 	// TODO(api)
 	const [requests, setRequests] = useState([]);
+
+	const [loading, setLoading] = useState(true);
+const [error, setError] = useState("");
+const [refreshKey, setRefreshKey] = useState(0);
+
 	const [filter, setFilter] = useState("Pending");
 	const [search, setSearch] = useState("");
 	const [page, setPage] = useState(1);
@@ -35,6 +40,52 @@ function ManageReservation() {
 	const [detailsId, setDetailsId] = useState(null);
 	const [reason, setReason] = useState("");
 	const [toast, setToast] = useState("");
+
+	useEffect(() => {
+    const fetchReservations = async () => {
+		
+        try {
+            setLoading(true);
+            setError("");
+
+            const response = await fetch(
+                "http://localhost:5000/api/reservations",
+                { credentials: "include" }
+            );
+
+            if (!response.ok) {
+                throw new Error("Failed to load reservations.");
+            }
+
+            const data = await response.json();
+
+            const mappedRequests = data.map((r) => ({
+                id: String(r.reservation_id),
+                requester: `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() || "Unknown user",
+room: r.room_name || `Room ${r.room_id}`,
+                date: String(r.reservation_date).slice(0, 10),
+                time: `${String(r.start_time).slice(0, 5)} - ${String(r.end_time).slice(0, 5)}`,
+                purpose: r.purpose,
+                status: ({
+                    PENDING: "Pending",
+                    APPROVED: "Approved",
+                    REJECTED: "Declined",
+                    CANCELLED: "Cancelled",
+                })[r.status] ?? r.status,
+                reason: r.rejection_reason ?? "",
+                attendeeCount: r.attendee_count,
+            }));
+
+            setRequests(mappedRequests);
+        } catch (err) {
+            setError(err.message || "Unable to load reservations.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    fetchReservations();
+}, [refreshKey]);
 
 	useEffect(() => {
 		if (!toast) return;
@@ -54,12 +105,59 @@ function ManageReservation() {
 	const fillerRows = visible.length ? pageSize - visible.length : 0;
 	const details = requests.find((request) => request.id === detailsId);
 
-	function decide(id, status, note) {
-		setRequests((list) => list.map((request) => (request.id === id ? { ...request, status, reason: note } : request)));
-		setToast(`${id} ${status.toLowerCase()}.`);
-		setDeclineId(null);
-		setReason("");
-	}
+
+async function decide(id, status, note = "") {
+    try {
+        const endpoint =
+            status === "Approved" ? "approve" : "reject";
+
+        const response = await fetch(
+            `http://localhost:5000/api/reservations/${id}/${endpoint}`,
+            {
+                method: "POST",
+                credentials: "include",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body:
+                    status === "Declined"
+                        ? JSON.stringify({ reason: note })
+                        : undefined,
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error || `Failed to ${endpoint} reservation.`
+            );
+        }
+
+        setRequests((list) =>
+            list.map((request) =>
+                request.id === id
+                    ? {
+                          ...request,
+                          status,
+                          reason: note,
+                      }
+                    : request
+            )
+        );
+
+		setRefreshKey((key) => key + 1);
+
+        setToast(
+            `Reservation ${id} ${status.toLowerCase()} successfully.`
+        );
+        setDeclineId(null);
+        setReason("");
+    } catch (err) {
+        setToast(err.message || "Something went wrong.");
+    }
+}
+
 
 	function openDetails(request) {
 		request.status === "Declined" ? setViewId(request.id) : setDetailsId(request.id);
@@ -72,6 +170,14 @@ function ManageReservation() {
 					<p>REVIEW QUEUE</p>
 					<h2>Reservation requests</h2>
 				</div>
+
+				{loading && <p>Loading reservations...</p>}
+
+{error && (
+    <p role="alert" style={{ color: "red" }}>
+        {error}
+    </p>
+)}
 
 				<div className="reservation-toolbar">
 					<nav className="reservation-filters" aria-label="Filter reservation requests">
@@ -90,31 +196,39 @@ function ManageReservation() {
 				<div className="reservation-table-wrap">
 					<table className="reservation-table">
 						<colgroup>
-							<col style={{ width: "15%" }} />
-							<col style={{ width: "13%" }} />
-							<col style={{ width: "13%" }} />
-							<col style={{ width: "20%" }} />
-							<col style={{ width: "12%" }} />
-							<col style={{ width: "27%" }} />
+							<col style={{ width: "10%" }} />
+<col style={{ width: "14%" }} />
+<col style={{ width: "12%" }} />
+<col style={{ width: "18%" }} />
+<col style={{ width: "16%" }} />
+<col style={{ width: "10%" }} />
+<col style={{ width: "20%" }} />
 						</colgroup>
 						<thead>
 							<tr>
-								<th>Request ID</th>
-								<th>User</th>
-								<th>Room</th>
-								<th>Date &amp; time</th>
-								<th className="reservation-status-header">Status</th>
-								<th className="reservation-action-header">Action</th>
-							</tr>
+    <th>Request ID</th>
+    <th>User</th>
+    <th>Room</th>
+    <th>Date &amp; time</th>
+    <th>Purpose</th>
+    <th className="reservation-status-header">Status</th>
+    <th className="reservation-action-header">Action</th>
+</tr>
 						</thead>
 						<tbody>
 							{visible.length ? visible.map((request) => (
 								<tr key={request.id}>
 									<td><span className="reservation-id-code">{request.id}</span></td>
 									<td title={request.requester}>{request.requester}</td>
-									<td title={request.room}>{request.room}</td>
-									<td>{formatDate(request.date)} {request.time}</td>
-									<td className="reservation-status-cell">
+<td title={request.room}>{request.room}</td>
+<td>{formatDate(request.date)} {request.time}</td>
+<td
+    className="reservation-purpose-cell"
+    title={request.purpose || "No purpose provided"}
+>
+    {request.purpose || "No purpose provided"}
+</td>
+<td className="reservation-status-cell">
 										<span className={`admin-status ${request.status.toLowerCase().replaceAll(" ", "-")}`}>{request.status}</span>
 									</td>
 									<td className="reservation-action-cell">
@@ -136,12 +250,12 @@ function ManageReservation() {
 								</tr>
 							)) : (
 								<tr className="reservation-empty-row">
-									<td className="reservation-empty" colSpan="6">No {filter === "All" ? "" : filter.toLowerCase()} requests found.</td>
+									<td className="reservation-empty" colSpan="7">No {filter === "All" ? "" : filter.toLowerCase()} requests found.</td>
 								</tr>
 							)}
 							{Array.from({ length: fillerRows }, (_, index) => (
 								<tr className="reservation-filler" aria-hidden="true" key={`filler-${index}`}>
-									<td /><td /><td /><td /><td /><td />
+									<td /><td /><td /><td /><td /><td /><td />
 								</tr>
 							))}
 						</tbody>

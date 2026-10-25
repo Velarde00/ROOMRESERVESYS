@@ -103,7 +103,57 @@ const createRoom = async (req, res) => {
   }
 };
 
+
+const updateRoomStatus = async (req, res) => {
+  if (!req.session?.user) {
+    return res.status(401).json({
+      error: "Authentication required",
+    });
+  }
+
+  if (req.session.user.role !== "ADMIN") {
+    return res.status(403).json({
+      error: "Admin access required",
+    });
+  }
+
+  const { status } = req.body || {};
+  const allowedStatuses = ["ACTIVE", "INACTIVE"];
+
+  if (!allowedStatuses.includes(status)) {
+    return res.status(400).json({
+      error: "Status must be ACTIVE or INACTIVE",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE rooms
+       SET status = $1
+       WHERE room_id = $2
+       RETURNING *`,
+      [status, req.params.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: "Room not found",
+      });
+    }
+
+    return res.json(result.rows[0]);
+  } catch (error) {
+    console.error("Error updating room status:", error);
+
+    return res.status(500).json({
+      error: "Failed to update room status",
+    });
+  }
+};
+
+
 module.exports = {
   getRooms,
   createRoom,
+  updateRoomStatus,
 };
