@@ -1,165 +1,259 @@
-import { useState } from "react";
-import { reservations, roomList } from "./adminDashboardData.js";
+import { Fragment, useState } from "react";
+import { reservations, rooms as roomData } from "./adminDashboardData.js";
 import "./Dashboard.css";
-import "@/pages/admin/Components/Status.css";
 
-const pageSize = 5;
-const roomPageSize = 5;
+const NOW = new Date();
+const TODAY = NOW.toLocaleDateString("en-CA");
+const NOW_H = NOW.getHours() + NOW.getMinutes() / 60;
+const PAGE = 5;
+const FILTERS = ["all", "pending", "approved", "in use", "rejected", "completed", "cancelled"];
+const SCOPES = [["upcoming", "Today & upcoming"], ["today", "Today only"], ["all", "All dates"]];
 
-// Shared pagination control used by both tables: < 1 >, < 1 2 >, or max < 1 2 3 >.
-function Pager({ page, pageCount, onChange, label }) {
-    const current = Math.min(page, pageCount);
-    const first = Math.max(1, Math.min(current, pageCount - 2));
-    const pages = Array.from({ length: Math.min(3, pageCount) }, (_, index) => first + index);
+const fmt = (h) => `${Math.floor(h) % 12 || 12}:${h % 1 ? "30" : "00"} ${h < 12 ? "AM" : "PM"}`;
+const dateLabel = (d) => new Date(`${d}T00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+const ended = (r) => r.date < TODAY || (r.date === TODAY && r.end <= NOW_H);
+const live = (r) => r.status !== "approved" ? r.status : ended(r) ? "completed" : r.date === TODAY && r.start <= NOW_H ? "in use" : "approved";
+const Badge = ({ s }) => <span className={`dash-badge ${s.replace(" ", "-")}`}><span className="dash-dot" />{s}</span>;
+const has = (text, q) => text.toLowerCase().includes(q.trim().toLowerCase());
 
-    return (
-        <nav className="dashboard-pagination" aria-label={label}>
-            <button onClick={() => onChange(current - 1)} disabled={current === 1} aria-label="Previous page">{"<"}</button>
-            {pages.map((pageNumber) => (
-                <button key={pageNumber} onClick={() => onChange(pageNumber)} aria-current={current === pageNumber ? "page" : undefined}>
-                    {pageNumber}
-                </button>
-            ))}
-            <button onClick={() => onChange(current + 1)} disabled={current === pageCount} aria-label="Next page">{">"}</button>
-        </nav>
-    );
+function Pager({ page, count, onChange, label }) {
+	const cur = Math.min(page, count);
+	const first = Math.max(1, Math.min(cur, count - 2));
+	return (
+		<nav className="dash-pager" aria-label={label}>
+			<button type="button" onClick={() => onChange(cur - 1)} disabled={cur === 1} aria-label="Previous page">‹</button>
+			{Array.from({ length: Math.min(3, count) }, (_, i) => first + i).map((n) => (
+				<button key={n} type="button" onClick={() => onChange(n)} aria-current={cur === n ? "page" : undefined}>{n}</button>
+			))}
+			<button type="button" onClick={() => onChange(cur + 1)} disabled={cur === count} aria-label="Next page">›</button>
+		</nav>
+	);
 }
 
+export default function AdminDash() {
+	const [items, setItems] = useState(reservations);
+	const [rooms, setRooms] = useState(roomData);
+	const [f, setF] = useState({ q: "", status: "all", scope: "upcoming", page: 1, rq: "", rpage: 1 });
+	const [rejecting, setRejecting] = useState(null);
+	const [note, setNote] = useState("");
+	const [feedback, setFeedback] = useState("");
+	const set = (p) => setF({ ...f, page: 1, rpage: 1, ...p });
 
-function AdminDash() {
-    const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState(""); // "" = no filter, so everything shows
-    const [page, setPage] = useState(1);
-    const [roomPage, setRoomPage] = useState(1);
-    const [roomSearch, setRoomSearch] = useState("");
-    const rooms = roomList.map((room) => {
-        const bookings = reservations.filter((item) => item.room === room.name);
-        const active = bookings.find((item) => item.status === "In use");
-        const approved = bookings.find((item) => item.status === "Approved");
-        const pending = bookings.find((item) => item.status === "Pending");
-        const status = active ? "In use" : approved ? "Reserved" : "Available";
-        const next = active
-            ? "Currently occupied"
-            : approved
-                ? `Reserved at ${approved.time}`
-                : pending
-                    ? `Pending request at ${pending.time}`
-                    : "Open all day";
+	const notify = (msg) => { setFeedback(msg); setTimeout(() => setFeedback(""), 3500); };
+	const patch = (id, p) => { setItems((list) => list.map((r) => (r.id === id ? { ...r, ...p } : r))); notify(`Request ${id} updated.`); };
+	const reject = (id) => { patch(id, { status: "rejected", note: note.trim() }); setRejecting(null); setNote(""); };
+	const clash = (r) => items.find((o) => o.id !== r.id && o.status === "approved" && o.code === r.code && o.date === r.date && r.start < o.end && r.end > o.start);
 
-        return { ...room, status, next };
-    });
-    const availableCount = rooms.filter((room) => room.status === "Available").length;
-    const filteredReservations = reservations.filter(
-        (item) =>
-            (!statusFilter || item.status === statusFilter) &&
-            `${item.id} ${item.requester} ${item.room} ${item.purpose}`.toLowerCase().includes(search.toLowerCase())
-    );
-    // Same paging method as User Control: 5 rows per page.
-    const pageCount = Math.ceil(filteredReservations.length / pageSize) || 1;
-    const currentPage = Math.min(page, pageCount);
-    const visibleReservations = filteredReservations.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    const emptyRows = pageSize - Math.max(visibleReservations.length, 1); // keeps the table height steady
+	const byCode = Object.fromEntries(rooms.map((r) => [r.code, r]));
+	const scoped = items
+		.map((r) => ({ ...r, s: live(r), room: byCode[r.code] }))
+		.filter((r) => (f.scope === "all" || (f.scope === "today" ? r.date === TODAY : r.date >= TODAY)) && has(`${r.id} ${r.requester} ${r.purpose} ${r.code} ${r.room?.name || ""}`, f.q))
+		.sort((a, b) => (a.date + String(a.start).padStart(5, "0")).localeCompare(b.date + String(b.start).padStart(5, "0")));
+	const rows = scoped.filter((r) => f.status === "all" || r.s === f.status);
+	const count = (s) => (s === "all" ? scoped : scoped.filter((r) => r.s === s)).length;
+	const pages = Math.ceil(rows.length / PAGE) || 1;
+	const page = Math.min(f.page, pages);
+	const visible = rows.slice((page - 1) * PAGE, page * PAGE);
 
-    const filteredRooms = rooms.filter((room) =>
-        `${room.name} ${room.location} ${room.status}`.toLowerCase().includes(roomSearch.toLowerCase())
-    );
-    const roomPageCount = Math.ceil(filteredRooms.length / roomPageSize) || 1;
-    const currentRoomPage = Math.min(roomPage, roomPageCount);
-    const visibleRooms = filteredRooms.slice((currentRoomPage - 1) * roomPageSize, currentRoomPage * roomPageSize);
-    const emptyRoomRows = roomPageSize - Math.max(visibleRooms.length, 1); // keeps the room table height steady
+	const todays = items.filter((r) => r.date === TODAY && r.status === "approved");
+	const roomRows = rooms.map((r) => {
+		const mine = todays.filter((b) => b.code === r.code).sort((a, b) => a.start - b.start);
+		const cur = mine.find((b) => b.start <= NOW_H && NOW_H < b.end);
+		const nxt = mine.find((b) => b.start > NOW_H);
+		return {
+			...r,
+			s: !r.active ? "inactive" : cur ? "in use" : nxt ? "reserved" : "available",
+			next: !r.active ? "Closed for booking" : cur ? `Until ${fmt(cur.end)}` : nxt ? `Next at ${fmt(nxt.start)}` : "Free rest of today",
+		};
+	});
+	const shownRooms = roomRows.filter((r) => has(`${r.name} ${r.code} ${r.building} ${r.s}`, f.rq));
+	const rPages = Math.ceil(shownRooms.length / PAGE) || 1;
+	const rPage = Math.min(f.rpage, rPages);
+	const open = roomRows.filter((r) => r.s !== "in use" && r.s !== "inactive").length;
+	const pendingCount = items.filter((r) => r.status === "pending" && !ended(r)).length;
+	const activeCount = roomRows.filter((r) => r.s === "in use").length;
 
-    return (
-        <>
-            <main className="admin-dashboard">
-                <div className="dashboard-content">
-                    <section className="dashboard-reservations">
-                        <div className="dashboard-section-heading">
-                            <div><p className="dashboard-eyebrow">REQUESTS</p><h2>Today's Reservations</h2></div>
-                            <span>{filteredReservations.length} results</span>
-                        </div>
-                        <div className="dashboard-tools">
-                            <label className="dashboard-search">
-                                <span>Search</span>
-                                <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Name, room, or request ID" />
-                            </label>
-                            <div className="dashboard-filters" aria-label="Filter reservations by status">
-                                {["Pending", "Approved", "In use"].map((status) => (
-                                    <button key={status} type="button" aria-pressed={statusFilter === status} onClick={() => { setStatusFilter(statusFilter === status ? "" : status); setPage(1); }}>{status}</button>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="dashboard-table-wrap">
-                            <table className="dashboard-table">
-                                {/* Fixed column widths so the text never shifts when rows change. */}
-                                <colgroup>
-                                    <col style={{ width: "22%" }} />
-                                    <col style={{ width: "24%" }} />
-                                    <col style={{ width: "18%" }} />
-                                    <col style={{ width: "18%" }} />
-                                    <col />
-                                </colgroup>
-                                <thead><tr><th>Request</th><th>Requester</th><th>Room</th><th>Time</th><th>Status</th></tr></thead>
-                                <tbody>
-                                    {visibleReservations.length ? visibleReservations.map((item) => (
-                                        <tr key={item.id}>
-                                            <td className="dashboard-request-id">{item.id}<small>{item.purpose}</small></td>
-                                            <td>{item.requester}</td><td>{item.room}</td><td>{item.time}</td>
-                                            <td><span className={`admin-status ${item.status.toLowerCase().replaceAll(" ", "-")}`}>{item.status}</span></td>
-                                        </tr>
-                                    )) : <tr><td className="dashboard-empty" colSpan="5">No reservations match this search.</td></tr>}
-                                    {/* Invisible rows fill the page so the table keeps the same height. */}
-                                    {Array.from({ length: emptyRows }, (_, index) => (
-                                        <tr className="dashboard-empty-row" aria-hidden="true" key={`empty-${index}`}>
-                                            <td /><td /><td /><td /><td />
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        {/* Always shown so the position stays the same. */}
-                        <Pager page={page} pageCount={pageCount} onChange={setPage} label="Reservation table pages" />
-                    </section>
+	const stats = [
+		{
+			label: "Pending Requests",
+			v: pendingCount,
+			sub: pendingCount > 0 ? "Requires review" : "All cleared",
+			flag: pendingCount > 0 ? "alert" : "ok",
+			icon: <svg viewBox="0 0 24 24" className="dash-stat-icon"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>,
+			onClick: () => set({ status: "pending" })
+		},
+		{
+			label: "Bookings Today",
+			v: todays.length,
+			sub: `${activeCount} currently in use`,
+			flag: "info",
+			icon: <svg viewBox="0 0 24 24" className="dash-stat-icon"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18" /></svg>,
+			onClick: () => set({ scope: "today", status: "all" })
+		},
+		{
+			label: "Rooms Open Now",
+			v: `${open}/${rooms.length}`,
+			sub: `${rooms.length - open} in use / closed`,
+			flag: "neutral",
+			icon: <svg viewBox="0 0 24 24" className="dash-stat-icon"><path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M9 9h1M14 9h1M9 13h1M14 13h1" /></svg>,
+			onClick: () => set({ rq: "" })
+		},
+	];
 
-                    <aside className="dashboard-rooms">
-                        <div className="dashboard-section-heading">
-                            <div><p className="dashboard-eyebrow">CAPACITY</p><h2>Room availability</h2></div>
-                            <span>{availableCount} open</span>
-                        </div>
-                        <label className="dashboard-search dashboard-room-search">
-                            <span>Search</span>
-                            <input value={roomSearch} onChange={(event) => { setRoomSearch(event.target.value); setRoomPage(1); }} placeholder="Room name or location" />
-                        </label>
-                        <div className="dashboard-room-table-wrap">
-                            <table className="dashboard-room-table">
-                                <colgroup>
-                                    <col style={{ width: "40%" }} />
-                                    <col style={{ width: "28%" }} />
-                                    <col />
-                                </colgroup>
-                                <thead><tr><th>Room</th><th>Status</th><th>Next</th></tr></thead>
-                                <tbody>
-                                    {visibleRooms.map((room) => (
-                                        <tr key={room.name}>
-                                            <td className="dashboard-room-name">{room.name}<small>{room.location}</small></td>
-                                            <td><span className={`admin-status ${room.status.toLowerCase().replaceAll(" ", "-")}`}>{room.status}</span></td>
-                                            <td className="dashboard-room-next">{room.next}</td>
-                                        </tr>
-                                    ))}
-                                    {/* Blank rows fill the page so new rooms drop into a ready slot. */}
-                                    {Array.from({ length: emptyRoomRows }, (_, index) => (
-                                        <tr className="dashboard-room-empty-row" aria-hidden="true" key={`room-empty-${index}`}>
-                                            <td /><td /><td />
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        <Pager page={roomPage} pageCount={roomPageCount} onChange={setRoomPage} label="Room list pages" />
-                    </aside>
-                </div>
-            </main>
-        </>
-    );
+	return (
+		<main className="dash">
+			<header className="dash-topbar">
+				<div>
+					<p className="dash-eyebrow">Facility Admin Portal</p>
+					<h1 className="dash-title">Dashboard</h1>
+				</div>
+				<div className="dash-time-tag">
+					<span className="dash-pulse" />
+					<span>Live · {NOW.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+				</div>
+			</header>
+
+			{feedback && <div className="dash-toast" role="status">{feedback}</div>}
+
+			<div className="dash-stats">
+				{stats.map((s, idx) => (
+					<button key={s.label} type="button" className={`dash-stat is-${s.flag}`} style={{ "--i": idx }} onClick={s.onClick}>
+						<div className="dash-stat-top">
+							<div className="dash-stat-meta">
+								<span className="dash-stat-title">{s.label}</span>
+								<b className="dash-stat-val">{s.v}</b>
+							</div>
+							<div className="dash-stat-badge">{s.icon}</div>
+						</div>
+						<small className="dash-stat-sub">{s.sub} →</small>
+					</button>
+				))}
+			</div>
+
+			<div className="dash-content">
+				<section className="dash-panel">
+					<div className="dash-head">
+						<h2>Reservation Oversight</h2>
+						<span className="dash-count-tag">{rows.length} records</span>
+					</div>
+					<div className="dash-tools">
+						<div className="dash-search-wrap">
+							<svg className="dash-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+							<input className="dash-input" type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Search requester, room, purpose, or ID..." aria-label="Search reservations" />
+						</div>
+						<select className="dash-input dash-select" value={f.scope} onChange={(e) => set({ scope: e.target.value })} aria-label="Date range">
+							{SCOPES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+						</select>
+					</div>
+
+					<div className="dash-filters" role="group" aria-label="Filter by status">
+						{FILTERS.map((s) => (
+							<button key={s} type="button" aria-pressed={f.status === s} onClick={() => set({ status: s })}>
+								{s} <i>{count(s)}</i>
+							</button>
+						))}
+					</div>
+
+					<div className="dash-wrap">
+						<table className="dash-table">
+							<thead>
+								<tr><th>Request ID & Purpose</th><th>Requester</th><th>Room</th><th>Schedule</th><th>Status</th><th>Review Action</th></tr>
+							</thead>
+							<tbody>
+								{visible.length === 0 && (
+									<tr>
+										<td className="dash-none" colSpan="6">
+											<div className="dash-empty-content">
+												<p>No reservations found matching current criteria.</p>
+												{(f.q || f.status !== "all" || f.scope !== "upcoming") && (
+													<button type="button" className="dash-link-btn" onClick={() => set({ q: "", status: "all", scope: "upcoming" })}>Reset filters</button>
+												)}
+											</div>
+										</td>
+									</tr>
+								)}
+								{visible.map((r) => {
+									const hit = r.status === "pending" && clash(r);
+									return (
+										<Fragment key={r.id}>
+											<tr className={r.status === "pending" && hit ? "has-clash" : ""}>
+												<td className="dash-id" title={`Group ${r.group}`}>
+													<strong>{r.id}</strong>
+													<small>{r.purpose} · {r.people} pax</small>
+													{r.note && <small className="dash-note">Note: {r.note}</small>}
+												</td>
+												<td className="dash-user"><b>{r.requester}</b></td>
+												<td><b>{r.room?.name || r.code}</b><small>{r.code}</small></td>
+												<td><b>{dateLabel(r.date)}</b><small>{fmt(r.start)} – {fmt(r.end)}</small></td>
+												<td><Badge s={r.s} /></td>
+												<td>
+													{r.status === "pending" ? (
+														<div className="dash-actions">
+															<button type="button" className="dash-btn" disabled={Boolean(hit) || ended(r)} title={ended(r) ? "Time passed" : hit ? "Clash detected" : undefined} onClick={() => patch(r.id, { status: "approved" })}>Approve</button>
+															<button type="button" className="dash-btn ghost" onClick={() => { setRejecting(r.id); setNote(""); }}>Reject</button>
+															{hit && <span className="dash-warn" title={`Overlaps with approved booking ${hit.id}`}>⚠️ Clash w/ {hit.id}</span>}
+														</div>
+													) : <span className="dash-done">—</span>}
+												</td>
+											</tr>
+											{rejecting === r.id && (
+												<tr className="dash-reject">
+													<td colSpan="6">
+														<div className="dash-reject-box">
+															<input className="dash-input" autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Provide rejection explanation for requester..." aria-label="Rejection reason" />
+															<button type="button" className="dash-btn danger" disabled={note.trim().length < 5} onClick={() => reject(r.id)}>Confirm Reject</button>
+															<button type="button" className="dash-btn ghost" onClick={() => setRejecting(null)}>Cancel</button>
+														</div>
+													</td>
+												</tr>
+											)}
+										</Fragment>
+									);
+								})}
+							</tbody>
+						</table>
+					</div>
+					<Pager page={page} count={pages} onChange={(n) => setF({ ...f, page: n })} label="Reservation pages" />
+				</section>
+
+				<aside className="dash-panel dash-rooms">
+					<div className="dash-head">
+						<h2>Facility Live Status</h2>
+						<span className="dash-count-tag">{open} available</span>
+					</div>
+					<div className="dash-search-wrap">
+						<svg className="dash-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+						<input className="dash-input" type="search" value={f.rq} onChange={(e) => set({ rq: e.target.value })} placeholder="Filter by room, code or building..." aria-label="Search rooms" />
+					</div>
+					<div className="dash-wrap">
+						<table className="dash-table">
+							<thead><tr><th>Facility</th><th>Status</th><th>Utilization</th></tr></thead>
+							<tbody>
+								{shownRooms.length === 0 && <tr><td className="dash-none" colSpan="3">No rooms match filter.</td></tr>}
+								{shownRooms.slice((rPage - 1) * PAGE, rPage * PAGE).map((r) => (
+									<tr key={r.code}>
+										<td className="dash-id">
+											<strong>{r.name}</strong>
+											<small>{r.code} · {r.building}</small>
+										</td>
+										<td><Badge s={r.s} /></td>
+										<td>
+											<span className="dash-next-text">{r.next}</span>
+											<button type="button" className={`dash-toggle-btn ${r.active ? "is-off" : "is-on"}`} onClick={() => {
+												setRooms(rooms.map((o) => (o.code === r.code ? { ...o, active: !o.active } : o)));
+												notify(`${r.name} marked ${r.active ? "Inactive" : "Active"}.`);
+											}}>
+												{r.active ? "Deactivate" : "Activate"}
+											</button>
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+					<Pager page={rPage} count={rPages} onChange={(n) => setF({ ...f, rpage: n })} label="Room pages" />
+				</aside>
+			</div>
+		</main>
+	);
 }
-
-export default AdminDash;

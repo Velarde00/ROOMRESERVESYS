@@ -1,17 +1,24 @@
-// `hours` is how long the booking lasts; the analytics page sums these per room.
-export const reservations = [
-	{ id: "RR-1048", requester: "Maria Santos", purpose: "Department meeting", room: "Conference A", date: "2026-10-25", time: "9:00 AM", hours: 1.5, status: "Approved" },
-	{ id: "RR-1049", requester: "Jose Reyes", purpose: "Project consultation", room: "Room 204", date: "2026-10-25", time: "10:30 AM", hours: 1, status: "Pending" },
-	{ id: "RR-1050", requester: "Andrea Dela Cruz", purpose: "Computer class", room: "Computer Lab", date: "2026-10-26", time: "11:00 AM", hours: 2, status: "In use" },
-	{ id: "RR-1051", requester: "Gabriel Mendoza", purpose: "Faculty meeting", room: "Conference B", date: "2026-10-26", time: "1:00 PM", hours: 1, status: "Approved" },
-	{ id: "RR-1052", requester: "Sofia Bautista", purpose: "Study group", room: "Room 105", date: "2026-10-27", time: "2:30 PM", hours: 1.5, status: "Pending" },
-	{ id: "RR-1053", requester: "Paolo Garcia", purpose: "Thesis defense", room: "Conference A", date: "2026-10-27", time: "3:30 PM", hours: 2, status: "Approved" },
+// TODO: replace with API data. Same shapes the user pages use: rooms keyed by `code`,
+// times as numbers (9.5 = 9:30 AM), lowercase statuses, and ISO dates (relative to today so the demo always works).
+const iso = (n = 0) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA");
+
+export const rooms = [
+	{ code: "CL-101", name: "Computer Lab 1", building: "Main Building", floor: 1, capacity: 40, type: "Laboratory", active: true },
+	{ code: "CL-102", name: "Computer Lab 2", building: "Main Building", floor: 1, capacity: 30, type: "Laboratory", active: true },
+	{ code: "LH-201", name: "Lecture Room 1", building: "Main Building", floor: 2, capacity: 80, type: "Lecture", active: true },
+	{ code: "MR-305", name: "Lecture Room 2", building: "Main Building", floor: 2, capacity: 12, type: "Meeting", active: true },
+	{ code: "AUD-01", name: "Lecture Room 3", building: "Old High School Building", floor: 2, capacity: 300, type: "Auditorium", active: true },
+	{ code: "LH-204", name: "Lecture Room 4", building: "Old High School Building", floor: 2, capacity: 45, type: "Lecture", active: false },
 ];
 
-export const roomList = [
-	{ name: "Conference A", location: "Main building, 2F" },
-	{ name: "Conference B", location: "Main building, 2F" },
-	{ name: "Computer Lab", location: "East wing, 3F" },
-	{ name: "Room 204", location: "Main building, 2F" },
-	{ name: "Room 105", location: "West wing, 1F" },
+// status: pending | approved | rejected | cancelled (completed and in use are worked out from the time)
+export const reservations = [
+	{ id: "RR-1048", group: "GRP-2026-4821", requester: "Maria Santos", purpose: "Department meeting", code: "MR-305", date: iso(), start: 9, end: 10.5, people: 8, status: "approved" },
+	{ id: "RR-1049", group: "GRP-2026-4821", requester: "Maria Santos", purpose: "Department meeting follow-up", code: "MR-305", date: iso(), start: 10, end: 11, people: 8, status: "pending" },
+	{ id: "RR-1050", group: "GRP-2026-5110", requester: "Andrea Dela Cruz", purpose: "Computer class", code: "CL-101", date: iso(), start: 11, end: 13, people: 35, status: "approved" },
+	{ id: "RR-1051", group: "GRP-2026-5120", requester: "Gabriel Mendoza", purpose: "Faculty meeting", code: "MR-305", date: iso(1), start: 13, end: 14, people: 10, status: "approved" },
+	{ id: "RR-1052", group: "GRP-2026-5133", requester: "Sofia Bautista", purpose: "Study group", code: "CL-102", date: iso(1), start: 14.5, end: 16, people: 8, status: "pending" },
+	{ id: "RR-1053", group: "GRP-2026-5140", requester: "Paolo Garcia", purpose: "Thesis defense", code: "LH-201", date: iso(2), start: 15.5, end: 17.5, people: 40, status: "pending" },
+	{ id: "RR-1054", group: "GRP-2026-5141", requester: "Jose Reyes", purpose: "Club concert rehearsal", code: "AUD-01", date: iso(2), start: 14, end: 17, people: 40, status: "rejected", note: "Auditorium reserved for university event." },
+	{ id: "RR-1055", group: "GRP-2026-5150", requester: "Liza Ramos", purpose: "Study session", code: "CL-102", date: iso(3), start: 15, end: 17, people: 8, status: "cancelled" },
 ];
