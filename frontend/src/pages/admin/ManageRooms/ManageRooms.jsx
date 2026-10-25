@@ -1,113 +1,355 @@
-import { useState } from "react";
-import { reservations, roomList } from "../Dashboard/adminDashboardData.js";
-import { Icon } from "@/components/sidebar.jsx";
-import "./ManageRooms.css";
+import { useEffect, useState } from "react";
+import Modal from "@/components/Modal.jsx";
 import "@/pages/admin/Components/Buttons.css";
 import "@/pages/admin/Components/Status.css";
+import "./ManageRooms.css";
 
-const filters = ["All", "Available", "Reserved", "In use", "Unavailable"];
+// Sample rooms and reservations.
+const ROOMS = [
+	{ room_id: 1, room_name: "Conference A", capacity: 40, location: "Main Building, 2F", status: "ACTIVE" },
+	{ room_id: 2, room_name: "Conference B", capacity: 30, location: "Main Building, 2F", status: "ACTIVE" },
+	{ room_id: 3, room_name: "Computer Lab", capacity: 35, location: "East Wing, 3F", status: "ACTIVE" },
+	{ room_id: 4, room_name: "Room 204", capacity: 25, location: "Main Building, 2F", status: "MAINTENANCE" },
+	{ room_id: 5, room_name: "Room 105", capacity: 30, location: "West Wing, 1F", status: "ACTIVE" },
+	{ room_id: 6, room_name: "Lecture Hall A", capacity: 80, location: "Annex Building, 1F", status: "ACTIVE" },
+	{ room_id: 7, room_name: "Science Lab", capacity: 28, location: "Science Hall, 1F", status: "INACTIVE" },
+	{ room_id: 8, room_name: "Conference C", capacity: 20, location: "Main Building, 3F", status: "ACTIVE" },
+	{ room_id: 9, room_name: "Room 301", capacity: 45, location: "East Wing, 3F", status: "MAINTENANCE" },
+	{ room_id: 10, room_name: "Auditorium", capacity: 150, location: "Annex Building, 2F", status: "ACTIVE" },
+	{ room_id: 11, room_name: "Study Room 1", capacity: 12, location: "Library, 1F", status: "INACTIVE" },
+];
 
-const pageSize = 5;
+const today = new Date().toISOString().slice(0, 10);
+const RESERVATIONS = [
+	{ reservation_id: 1001, room_id: 1, requester: "Maria Santos", school_id: "2024-1201", reservation_date: today, start_time: "09:00", end_time: "10:30", purpose: "Department meeting", status: "APPROVED" },
+	{ reservation_id: 1002, room_id: 3, requester: "Jose Reyes", school_id: "2024-1042", reservation_date: today, start_time: "10:30", end_time: "12:00", purpose: "Project consultation", status: "PENDING" },
+	{ reservation_id: 1003, room_id: 3, requester: "Andrea Dela Cruz", school_id: "2024-0875", reservation_date: today, start_time: "13:00", end_time: "15:00", purpose: "Computer class", status: "APPROVED" },
+	{ reservation_id: 1004, room_id: 2, requester: "Gabriel Mendoza", school_id: "2024-1193", reservation_date: today, start_time: "08:00", end_time: "09:30", purpose: "Faculty meeting", status: "APPROVED" },
+	{ reservation_id: 1005, room_id: 5, requester: "Sofia Bautista", school_id: "2024-0643", reservation_date: today, start_time: "14:00", end_time: "16:00", purpose: "Study group", status: "PENDING" },
+	{ reservation_id: 1006, room_id: 1, requester: "Paolo Garcia", school_id: "2024-1387", reservation_date: today, start_time: "13:30", end_time: "15:30", purpose: "Thesis defense", status: "APPROVED" },
+	{ reservation_id: 1007, room_id: 6, requester: "Lena Cruz", school_id: "2024-0021", reservation_date: today, start_time: "07:30", end_time: "09:00", purpose: "Morning lecture", status: "CANCELLED" },
+	{ reservation_id: 1008, room_id: 5, requester: "Marco Villanueva", school_id: "2024-0990", reservation_date: today, start_time: "10:00", end_time: "11:00", purpose: "Group study session", status: "REJECTED" },
+];
 
-function RoomControl() {
-    const [search, setSearch] = useState("");
-    const [filter, setFilter] = useState("All");
-    const [page, setPage] = useState(1);
-    // Room status comes straight from today's reservation list.
-    const rooms = roomList.map((room) => {
-        const bookings = reservations.filter((item) => item.room === room.name);
-        const status = bookings.find((item) => item.status === "In use") ? "In use"
-            : bookings.find((item) => item.status === "Approved") ? "Reserved" : "Available";
-        return { ...room, status };
-    });
-    const filteredRooms = rooms.filter((room) => {
-        const matchesFilter = filter === "All" || room.status === filter;
-        const text = `${room.name} ${room.location}`.toLowerCase();
-        return matchesFilter && text.includes(search.toLowerCase());
-    });
-    // Same paging method as User Control: 5 rows per page.
-    const pageCount = Math.max(1, Math.ceil(filteredRooms.length / pageSize));
-    const currentPage = Math.min(page, pageCount);
-    const firstPage = Math.max(1, Math.min(currentPage, pageCount - 2));
-    const visiblePages = Array.from({ length: Math.min(3, pageCount) }, (_, index) => firstPage + index);
-    // Select the current page's rooms and fill empty slots to keep the table height steady.
-    const visibleRooms = filteredRooms.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    const fillerRows = visibleRooms.length ? pageSize - visibleRooms.length : pageSize - 1;
+const PAGE_SIZE = 7;
+const ROOM_STATUSES = ["ACTIVE", "MAINTENANCE", "INACTIVE"];
+const EMPTY_ROOM = { room_name: "", location: "", capacity: 30, status: "ACTIVE" };
+const normalizeRoom = (room) => ({
+	...room,
+	room_name: room.room_name.trim(),
+	location: room.location.trim(),
+	capacity: Number(room.capacity),
+});
 
-    return (
-        <>
-            <main className="room-control">
-                <header className="room-control-heading">
-                    <div><p>ROOMS</p><h2>Room control</h2></div>
-                    <div className="admin-heading-tools">
-                        <label className="room-control-search"><span>Search</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Room or location" /></label>
-                        <button className="admin-add-button" type="button">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-                            Create room
-                        </button>
-                    </div>
-                </header>
+// Display labels and formatting helpers.
+const BADGES = {
+	ACTIVE: ["Active", "approved"],
+	MAINTENANCE: ["Maintenance", "in-use"],
+	INACTIVE: ["Inactive", "declined"],
+	AVAILABLE: ["Available", "available"],
+	RESERVED: ["Reserved", "reserved"],
+	IN_USE: ["In use", "in-use"],
+	PENDING: ["PENDING", "pending"],
+	APPROVED: ["APPROVED", "approved"],
+	REJECTED: ["REJECTED", "declined"],
+	CANCELLED: ["CANCELLED", "declined"],
+};
 
-                <section className="room-control-list">
-                    <nav className="room-control-filters" aria-label="Filter rooms by availability">
-                        {filters.map((item) => (
-                            <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>
-                                {item}<span>{item === "All" ? rooms.length : rooms.filter((room) => room.status === item).length}</span>
-                            </button>
-                        ))}
-                    </nav>
-                    <div className="room-control-table-wrap">
-                        <table className="room-control-table">
-                            {/* Fixed widths so filtering never moves the columns. */}
-                            <colgroup>
-                                <col style={{ width: "20%" }} />
-                                <col style={{ width: "28%" }} />
-                                <col style={{ width: "20%" }} />
-                                <col style={{ width: "16%" }} />
-                                <col style={{ width: "16%" }} />
-                            </colgroup>
-                            <thead><tr><th>Room</th><th>Location</th><th>Status</th><th className="action-col">Logs</th><th className="action-col">Access</th></tr></thead>
-                            <tbody>
-                                {visibleRooms.length ? visibleRooms.map((room) => (
-                                    <tr key={room.name}>
-                                        <td className="room-control-name">{room.name}</td>
-                                        <td>{room.location}</td>
-                                        <td><span className={`admin-status ${room.status.toLowerCase().replaceAll(" ", "-")}`}>{room.status}</span></td>
-                                        <td>
-                                            <div className="table-actions">
-                                                <button className="table-action" type="button" title={`Logs for ${room.name}`} aria-label={`Logs for ${room.name}`}><Icon name="logs" /></button>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div className="table-actions">
-                                                <button className="table-action" type="button" title={`Access for ${room.name}`} aria-label={`Access for ${room.name}`}><Icon name="settings" /></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                )) : <tr><td className="room-control-empty" colSpan="5">No rooms match your search.</td></tr>}
-                                {/* Invisible rows keep the table exactly as tall as the full list. */}
-                                {Array.from({ length: fillerRows }, (_, index) => (
-                                    <tr className="room-control-filler" aria-hidden="true" key={`filler-${index}`}>
-                                        <td /><td /><td /><td /><td />
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    {/* Always shown so the position stays the same; arrows disable at either end. */}
-                    <nav className="table-pagination" aria-label="Room table pages">
-                        <button onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1} aria-label="Previous page">{"<"}</button>
-                        {visiblePages.map((pageNumber) => (
-                            <button key={pageNumber} onClick={() => setPage(pageNumber)} aria-current={currentPage === pageNumber ? "page" : undefined}>
-                                {pageNumber}
-                            </button>
-                        ))}
-                        <button onClick={() => setPage(currentPage + 1)} disabled={currentPage === pageCount} aria-label="Next page">{">"}</button>
-                    </nav>
-                </section>
-            </main>
-        </>
-    );
+const fmtTime = (t) => {
+	if (!t) return "—";
+	const [h, m] = t.split(":");
+	return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`;
+};
+
+const fmtDate = (d) =>
+	d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—";
+
+const Badge = ({ value }) => {
+	const [label, css] = BADGES[value] || [value, ""];
+	return <span className={`admin-status ${css}`}>{label}</span>;
+};
+
+// Keep the page in range and return its rows.
+function paginate(items, page, size) {
+	const pageCount = Math.max(1, Math.ceil(items.length / size));
+	const current = Math.min(Math.max(1, page), pageCount);
+	return { pageCount, current, visible: items.slice((current - 1) * size, current * size) };
 }
 
-export default RoomControl;
+// Calculate occupancy from today's approved reservations.
+function occupancyOf(roomId) {
+	const now = new Date().toTimeString().slice(0, 5);
+	const todayApproved = RESERVATIONS.filter(
+		(r) => r.room_id === roomId && r.reservation_date === today && r.status === "APPROVED"
+	);
+	if (todayApproved.some((r) => r.start_time <= now && r.end_time > now)) return "IN_USE";
+	if (todayApproved.some((r) => r.start_time > now)) return "RESERVED";
+	return "AVAILABLE";
+}
+
+// Reusable pagination and room form.
+function Pager({ page, pageCount, onChange, label }) {
+	const first = Math.max(1, Math.min(page, pageCount - 2));
+	const pages = Array.from({ length: Math.min(3, pageCount) }, (_, i) => first + i);
+	return (
+		<nav className="table-pagination" aria-label={label}>
+			<button type="button" onClick={() => onChange(page - 1)} disabled={page <= 1} aria-label="Previous page">{"<"}</button>
+			{pages.map((n) => (
+				<button key={n} type="button" onClick={() => onChange(n)} aria-current={page === n ? "page" : undefined}>{n}</button>
+			))}
+			<button type="button" onClick={() => onChange(page + 1)} disabled={page >= pageCount} aria-label="Next page">{">"}</button>
+		</nav>
+	);
+}
+
+function RoomForm({ value, onChange, onSubmit, onCancel, submitLabel, isCreate }) {
+	const set = (key) => (e) => onChange({ ...value, [key]: e.target.value });
+	return (
+		<form onSubmit={onSubmit} className="room-form">
+			<label className="modal-field">
+				<span>Room Name</span>
+				<input type="text" required maxLength={100} value={value.room_name} onChange={set("room_name")} placeholder={isCreate ? "e.g. Conference C, Room 301" : undefined} />
+			</label>
+			<label className="modal-field">
+				<span>Location</span>
+				<input type="text" required maxLength={100} value={value.location} onChange={set("location")} placeholder={isCreate ? "e.g. Science Hall, 2F" : undefined} />
+			</label>
+			<div className="form-row-2">
+				<label className="modal-field">
+					<span>Capacity (seats)</span>
+					<input type="number" min="1" required value={value.capacity} onChange={set("capacity")} />
+				</label>
+				<label className="modal-field">
+					<span>Room Status</span>
+					<select value={value.status} onChange={set("status")}>
+						{ROOM_STATUSES.map((s) => <option key={s} value={s}>{BADGES[s][0]}</option>)}
+					</select>
+				</label>
+			</div>
+			<div className="modal-actions">
+				<button type="button" className="modal-cancel" onClick={onCancel}>Cancel</button>
+				<button type="submit" className="modal-submit-create">{submitLabel}</button>
+			</div>
+		</form>
+	);
+}
+
+export default function RoomControl() {
+	const [rooms, setRooms] = useState(ROOMS);
+	const [search, setSearch] = useState("");
+	const [page, setPage] = useState(1);
+	const [resPage, setResPage] = useState(1);
+	const [toast, setToast] = useState("");
+
+	// Selected rooms control which modal is open.
+	const [detailsRoom, setDetailsRoom] = useState(null);
+	const [logRoom, setLogRoom] = useState(null);
+	const [editRoom, setEditRoom] = useState(null);
+	const [editDraft, setEditDraft] = useState(EMPTY_ROOM);
+	const [createOpen, setCreateOpen] = useState(false);
+	const [newRoom, setNewRoom] = useState(EMPTY_ROOM);
+
+	// Clear success messages after four seconds.
+	useEffect(() => {
+		if (!toast) return;
+		const t = setTimeout(() => setToast(""), 4000);
+		return () => clearTimeout(t);
+	}, [toast]);
+
+	// Search and paginate rooms and reservations.
+	const filtered = rooms
+		.map((room) => ({ ...room, occupancy: occupancyOf(room.room_id) }))
+		.filter((r) => `${r.room_name} ${r.location} ${r.room_id}`.toLowerCase().includes(search.toLowerCase()));
+
+	const roomPages = paginate(filtered, page, PAGE_SIZE);
+	const roomReservations = RESERVATIONS.filter((r) => r.room_id === logRoom?.room_id);
+	const resPages = paginate(roomReservations, resPage, PAGE_SIZE);
+
+	const todayBookings = detailsRoom
+		? RESERVATIONS.filter((r) => r.room_id === detailsRoom.room_id && r.reservation_date === today).length
+		: 0;
+
+	// Create or update a room.
+	function handleCreate(e) {
+		e.preventDefault();
+		const created = {
+			...normalizeRoom(newRoom),
+			room_id: Math.max(...rooms.map((r) => r.room_id)) + 1,
+		};
+		setRooms((prev) => [...prev, created]);
+		setNewRoom(EMPTY_ROOM);
+		setCreateOpen(false);
+		setToast(`${created.room_name} created successfully.`);
+	}
+
+	function handleEdit(e) {
+		e.preventDefault();
+		const updated = normalizeRoom(editDraft);
+		setRooms((prev) => prev.map((r) => (r.room_id === editRoom.room_id ? { ...r, ...updated } : r)));
+		setEditRoom(null);
+		setToast(`${updated.room_name} updated.`);
+	}
+
+	return (
+		<main className="room-control">
+			<section className="room-panel">
+				<header className="room-heading-row">
+					<div className="room-heading">
+						<p>ROOMS</p>
+						<h2>Room control</h2>
+					</div>
+					<div className="room-heading-actions">
+						<label className="room-search">
+							<span>Search</span>
+							<input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Room name or location" />
+						</label>
+						<button className="admin-add-button" type="button" onClick={() => setCreateOpen(true)}>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+							Create room
+						</button>
+					</div>
+				</header>
+
+				<div className="room-board">
+					<div className="room-table-wrap">
+						<table className="room-table">
+							<colgroup>
+								{[26, 28, 14, 14, 18].map((w) => <col key={w} style={{ width: `${w}%` }} />)}
+							</colgroup>
+							<thead>
+								<tr>
+									<th>Room</th>
+									<th>Location</th>
+									<th>Occupancy</th>
+									<th>Status</th>
+									<th className="room-action-header">Action</th>
+								</tr>
+							</thead>
+							<tbody>
+								{roomPages.visible.map((room) => (
+									<tr key={room.room_id}>
+										<td className="room-name-cell">
+											<span className="room-name-code">{room.room_name}</span>
+											<small className="room-name-sub">{room.capacity} seats</small>
+										</td>
+										<td title={room.location}>{room.location}</td>
+										<td><Badge value={room.occupancy} /></td>
+										<td><Badge value={room.status} /></td>
+										<td className="room-action-cell">
+											<div className="room-actions">
+												<button type="button" className="room-details-btn" onClick={() => setDetailsRoom(room)} title={`View ${room.room_name}`}>
+													<span className="details-dots">•••</span> View
+												</button>
+												<button
+													type="button"
+													className="room-secondary-btn"
+													onClick={() => {
+														setEditDraft({ room_name: room.room_name, capacity: room.capacity, location: room.location, status: room.status });
+														setEditRoom(room);
+													}}
+													title="Edit room"
+												>
+													Edit
+												</button>
+											</div>
+										</td>
+									</tr>
+								))}
+
+								{!roomPages.visible.length && (
+									<tr className="room-empty-row">
+										<td className="room-empty" colSpan="5">
+											{search ? "No rooms match your search." : "No rooms found."}
+										</td>
+									</tr>
+								)}
+
+								{Array.from({ length: roomPages.visible.length ? PAGE_SIZE - roomPages.visible.length : 0 }, (_, i) => (
+									<tr className="room-filler" aria-hidden="true" key={`filler-${i}`}><td /><td /><td /><td /><td /></tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+					<Pager page={roomPages.current} pageCount={roomPages.pageCount} onChange={setPage} label="Room table pages" />
+				</div>
+			</section>
+
+			{toast && <p className="room-toast" role="status">{toast}</p>}
+
+			<Modal open={!!detailsRoom} title={`Room Details · ${detailsRoom?.room_name ?? ""}`} onClose={() => setDetailsRoom(null)}>
+				{detailsRoom && (
+					<div className="room-detail-modal">
+						<div className="detail-status-banner">
+							<span className="detail-banner-label">Occupancy</span>
+							<Badge value={detailsRoom.occupancy} />
+						</div>
+						<dl className="detail-grid">
+							<div className="detail-item"><dt>Room Name</dt><dd>{detailsRoom.room_name}</dd></div>
+							<div className="detail-item"><dt>Room ID</dt><dd>#{detailsRoom.room_id}</dd></div>
+							<div className="detail-item"><dt>Location</dt><dd>{detailsRoom.location}</dd></div>
+							<div className="detail-item"><dt>Capacity</dt><dd>{detailsRoom.capacity} seats</dd></div>
+							<div className="detail-item"><dt>Room Status</dt><dd><Badge value={detailsRoom.status} /></dd></div>
+							<div className="detail-item"><dt>Today's Bookings</dt><dd>{todayBookings} reservation{todayBookings !== 1 ? "s" : ""}</dd></div>
+						</dl>
+						<div className="modal-actions">
+							<button type="button" className="modal-cancel" onClick={() => setDetailsRoom(null)}>Close</button>
+							<button
+								type="button"
+								className="modal-submit-create"
+								onClick={() => {
+									setLogRoom(detailsRoom);
+									setResPage(1);
+									setDetailsRoom(null);
+								}}
+							>
+								View Reservations
+							</button>
+						</div>
+					</div>
+				)}
+			</Modal>
+
+			<Modal open={!!editRoom} title={`Edit Room · ${editRoom?.room_name ?? ""}`} onClose={() => setEditRoom(null)}>
+				{editRoom && (
+					<RoomForm value={editDraft} onChange={setEditDraft} onSubmit={handleEdit} onCancel={() => setEditRoom(null)} submitLabel="Save Changes" />
+				)}
+			</Modal>
+
+			<Modal open={!!logRoom} title={`Reservations · ${logRoom?.room_name ?? ""}`} onClose={() => setLogRoom(null)}>
+				{logRoom && (
+					<div className="room-detail-modal">
+						<p className="logs-summary-text">
+							All reservations for <strong>{logRoom.room_name}</strong> ({logRoom.location}) · {roomReservations.length} record{roomReservations.length !== 1 ? "s" : ""}.
+						</p>
+						{resPages.visible.length ? (
+							<ul className="logs-list">
+								{resPages.visible.map((r) => (
+									<li className="log-entry" key={r.reservation_id}>
+										<div className="log-entry-head">
+											<span className="log-requester">{r.requester}</span>
+											<Badge value={r.status} />
+										</div>
+										<span className="log-entry-meta">
+											{r.school_id} · {fmtDate(r.reservation_date)} · {fmtTime(r.start_time)} – {fmtTime(r.end_time)}
+										</span>
+										<span className="log-purpose" title={r.purpose}>{r.purpose}</span>
+									</li>
+								))}
+							</ul>
+						) : (
+							<p className="logs-empty">No reservations recorded for this room.</p>
+						)}
+						<Pager page={resPages.current} pageCount={resPages.pageCount} onChange={setResPage} label="Reservation log pages" />
+						<div className="modal-actions">
+							<button type="button" className="modal-cancel" onClick={() => setLogRoom(null)}>Close</button>
+						</div>
+					</div>
+				)}
+			</Modal>
+
+			<Modal open={createOpen} title="Create New Room" onClose={() => setCreateOpen(false)}>
+				<RoomForm value={newRoom} onChange={setNewRoom} onSubmit={handleCreate} onCancel={() => setCreateOpen(false)} submitLabel="Save Room" isCreate />
+			</Modal>
+		</main>
+	);
+}
