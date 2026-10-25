@@ -5,7 +5,11 @@ import AuthHero, { Field, PasswordField, Alert, Submit } from "./AuthHero.jsx";
 import "./auth.css";
 
 const API_URL = "http://localhost:5000/api/auth/login";
-const HOME = { student: "/userRoom", faculty: "/faculty-dashboard" };
+const HOME = {
+  student: "/userRoom",
+  faculty: "/faculty-dashboard",
+  admin: "/AdminDash",
+};
 const saved = () => { try { return localStorage.getItem("roomly_email") || ""; } catch { return ""; } };
 
 export default function Login() {

@@ -62,7 +62,14 @@ const createReservation = async (req, res) => {
       });
     }
 
-    const { room_id, reservation_date, start_time, end_time, purpose } = body;
+    const {
+  room_id,
+  reservation_date,
+  start_time,
+  end_time,
+  purpose,
+  attendee_count,
+} = body;
 
     if (
       room_id === undefined ||
@@ -111,6 +118,16 @@ const createReservation = async (req, res) => {
         error: "Purpose must not be empty",
       });
     }
+
+    if (
+  !Number.isSafeInteger(attendee_count) ||
+  attendee_count <= 0
+) {
+  return res.status(400).json({
+    error: "Attendee count must be a positive whole number",
+  });
+}
+
     // The owner comes from the authenticated session, never req.body.
     const userId = Number(user.userId);
 
@@ -126,9 +143,9 @@ const createReservation = async (req, res) => {
     }
 
     const roomResult = await pool.query(
-      "SELECT room_id, status FROM rooms WHERE room_id = $1",
-      [roomId],
-    );
+  "SELECT room_id, status, capacity FROM rooms WHERE room_id = $1",
+  [roomId],
+);
 
     if (roomResult.rows.length === 0) {
       return res.status(404).json({
@@ -141,6 +158,12 @@ const createReservation = async (req, res) => {
         error: "Room is not available for reservation",
       });
     }
+
+    if (attendee_count > roomResult.rows[0].capacity) {
+  return res.status(400).json({
+    error: `Attendee count exceeds room capacity of ${roomResult.rows[0].capacity}`,
+  });
+}
 
     const timeResult = await pool.query("SELECT $1::time < $2::time AS valid", [
       start_time,
@@ -173,12 +196,13 @@ const createReservation = async (req, res) => {
 
     const result = await pool.query(
       `INSERT INTO reservations
-        (user_id, room_id, reservation_date, start_time, end_time, purpose)
-       VALUES ($1, $2, $3, $4, $5, $6)
+        (user_id, room_id, reservation_date, start_time, end_time, purpose, attendee_count)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING
          reservation_id,
          user_id,
          room_id,
+         attendee_count,
          TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
          start_time,
          end_time,
@@ -191,7 +215,7 @@ const createReservation = async (req, res) => {
          cancelled_by,
          cancelled_at,
          cancellation_reason`,
-      [userId, roomId, reservation_date, start_time, end_time, purpose.trim()],
+      [userId, roomId, reservation_date, start_time, end_time, purpose.trim(), attendee_count,],
     );
 
     return res.status(201).json(result.rows[0]);
@@ -214,36 +238,42 @@ const getReservations = async (req, res) => {
   }
 
   try {
-    let query = `
-      SELECT
-        reservation_id,
-        user_id,
-        room_id,
-        TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
-        start_time,
-        end_time,
-        purpose,
-        status,
-        created_at,
-        updated_at,
-        approved_by,
-        approved_at,
-        cancelled_by,
-        cancelled_at,
-        cancellation_reason
-      FROM reservations
-    `;
-
+   let query = `
+  SELECT
+    r.reservation_id,
+    r.user_id,
+    r.room_id,
+    u.first_name,
+    u.last_name,
+    rm.room_name,
+    r.attendee_count,
+    TO_CHAR(r.reservation_date, 'YYYY-MM-DD') AS reservation_date,
+    r.start_time,
+    r.end_time,
+    r.purpose,
+    r.status,
+    r.created_at,
+    r.updated_at,
+    r.approved_by,
+    r.approved_at,
+    r.cancelled_by,
+    r.cancelled_at,
+    r.cancellation_reason,
+    r.rejection_reason
+  FROM reservations r
+  JOIN users u ON u.user_id = r.user_id
+  JOIN rooms rm ON rm.room_id = r.room_id
+`;
     const params = [];
 
     // Admins can see every reservation.
     // Other authenticated users can see only their own.
-    if (user.role !== "ADMIN") {
-      query += " WHERE user_id = $1";
-      params.push(user.userId);
-    }
+   if (user.role !== "ADMIN") {
+  query += " WHERE r.user_id = $1";
+  params.push(user.userId);
+}
 
-    query += " ORDER BY reservation_date, start_time";
+query += " ORDER BY r.reservation_date, r.start_time";
 
     const result = await pool.query(query, params);
 
@@ -280,6 +310,7 @@ const getReservationById = async (req, res) => {
         reservation_id,
         user_id,
         room_id,
+        attendee_count,
         TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
         start_time,
         end_time,
@@ -358,6 +389,7 @@ const approveReservation = async (req, res) => {
                 reservation_id,
                 user_id,
                 room_id,
+                attendee_count,
                 reservation_date,
                 start_time,
                 end_time,
@@ -471,6 +503,7 @@ const approveReservation = async (req, res) => {
         reservation_id,
         user_id,
         room_id,
+        attendee_count,
         TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
         start_time,
         end_time,
@@ -533,6 +566,14 @@ const rejectReservation = async (req, res) => {
     });
   }
 
+  const reason = req.body?.reason;
+
+if (typeof reason !== "string" || !reason.trim()) {
+  return res.status(400).json({
+    error: "A rejection reason is required",
+  });
+}
+
   if (!/^[1-9]\d*$/.test(reservationId)) {
     return res.status(400).json({
       error: "Invalid reservation ID",
@@ -581,14 +622,16 @@ const rejectReservation = async (req, res) => {
     const result = await client.query(
       `
         UPDATE reservations
-        SET
-          status = 'REJECTED',
-          updated_at = CURRENT_TIMESTAMP
-        WHERE reservation_id = $1
+      SET
+  status = 'REJECTED',
+  rejection_reason = $1,
+  updated_at = CURRENT_TIMESTAMP
+WHERE reservation_id = $2
         RETURNING
           reservation_id,
           user_id,
           room_id,
+          attendee_count,
           TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
           start_time,
           end_time,
@@ -600,9 +643,10 @@ const rejectReservation = async (req, res) => {
           approved_at,
           cancelled_by,
           cancelled_at,
-          cancellation_reason
+          cancellation_reason,
+          rejection_reason
       `,
-      [Number(reservationId)],
+     [reason.trim(), Number(reservationId)],
     );
 
     await client.query("COMMIT");
@@ -726,6 +770,7 @@ const cancelReservation = async (req, res) => {
                 reservation_id,
                 user_id,
                 room_id,
+                  attendee_count,
                 TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
                 start_time,
                 end_time,
@@ -770,6 +815,29 @@ const cancelReservation = async (req, res) => {
   }
 };
 
+const getReservationAvailability = async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        room_id,
+        TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
+        TO_CHAR(start_time, 'HH24:MI') AS start_time,
+        TO_CHAR(end_time, 'HH24:MI') AS end_time
+      FROM reservations
+      WHERE status = 'APPROVED'
+      ORDER BY reservation_date, start_time
+    `);
+
+    return res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching reservation availability:", error);
+
+    return res.status(500).json({
+      error: "Failed to fetch reservation availability",
+    });
+  }
+};
+
 module.exports = {
   createReservation,
   getReservations,
@@ -777,4 +845,5 @@ module.exports = {
   approveReservation,
   rejectReservation,
   cancelReservation,
+  getReservationAvailability,
 };

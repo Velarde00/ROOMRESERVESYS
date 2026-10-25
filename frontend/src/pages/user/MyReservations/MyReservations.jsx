@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import "./MyReservations.css";
 
@@ -80,15 +80,67 @@ function ReservationCard({ item, i, confirming, onAskCancel, onKeep, onCancel })
 }
 
 export default function UserReservations() {
-  // TODO(api)
   const [reservations, setReservations] = useState([]);
+const [loading, setLoading] = useState(true);
+const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [facility, setFacility] = useState("all");
   const [sortBy, setSortBy] = useState("soonest");
   const [filter, setFilter] = useState("all");
   const [confirmingId, setConfirmingId] = useState(null);
-  // TODO(api)
-  const [loading] = useState(false);
+
+  useEffect(() => {
+  const loadReservations = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await fetch(
+        "http://localhost:5000/api/reservations",
+        {
+          credentials: "include",
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error("Please log in to view your reservations.");
+        }
+
+        throw new Error("Failed to load reservations.");
+      }
+
+      const data = await response.json();
+
+      if (!Array.isArray(data)) {
+        throw new Error("Unexpected reservation data received.");
+      }
+
+      const formattedReservations = data.map((r) => ({
+        id: r.reservation_id,
+        room: `Room ${r.room_id}`,
+        code: String(r.room_id),
+        type: "",
+        date: r.reservation_date,
+        start: String(r.start_time).slice(0, 5),
+        end: String(r.end_time).slice(0, 5),
+        purpose: r.purpose,
+        people: r.attendee_count ?? "Not specified",
+        status: String(r.status).toLowerCase(),
+        createdAt: r.created_at,
+        note: "",
+      }));
+
+      setReservations(formattedReservations);
+    } catch (err) {
+      setError(err.message || "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  loadReservations();
+}, []);
 
 
   // Chained search, facility, status pill, and sorting in a single useMemo
@@ -184,7 +236,20 @@ export default function UserReservations() {
         ))}
       </div>
 
-      {loading ? (
+{error && (
+  <div className="mr-empty" role="alert">
+    <h2>Unable to load reservations</h2>
+    <p>{error}</p>
+    <button
+      type="button"
+      className="mr-btn"
+      onClick={() => window.location.reload()}
+    >
+      Try again
+    </button>
+  </div>
+)}
+      {error ? null : loading ? (
         <section className="mr-list" aria-busy="true">
           {[1, 2, 3].map((n) => <div key={n} className="mr-skel" />)}
         </section>
