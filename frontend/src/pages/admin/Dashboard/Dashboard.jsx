@@ -1,5 +1,4 @@
 import { Fragment, useState } from "react";
-import { reservations, rooms as roomData } from "./adminDashboardData.js";
 import "./Dashboard.css";
 
 const NOW = new Date();
@@ -31,8 +30,9 @@ function Pager({ page, count, onChange, label }) {
 }
 
 export default function AdminDash() {
-	const [items, setItems] = useState(reservations);
-	const [rooms, setRooms] = useState(roomData);
+	// TODO(api)
+	const [items, setItems] = useState([]);
+	const [rooms, setRooms] = useState([]);
 	const [f, setF] = useState({ q: "", status: "all", scope: "upcoming", page: 1, rq: "", rpage: 1 });
 	const [rejecting, setRejecting] = useState(null);
 	const [note, setNote] = useState("");

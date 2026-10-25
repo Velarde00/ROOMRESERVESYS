@@ -4,33 +4,7 @@ import "@/pages/admin/Components/Buttons.css";
 import "@/pages/admin/Components/Status.css";
 import "./ManageRooms.css";
 
-// Sample rooms and reservations.
-const ROOMS = [
-	{ room_id: 1, room_name: "Conference A", capacity: 40, location: "Main Building, 2F", status: "ACTIVE" },
-	{ room_id: 2, room_name: "Conference B", capacity: 30, location: "Main Building, 2F", status: "ACTIVE" },
-	{ room_id: 3, room_name: "Computer Lab", capacity: 35, location: "East Wing, 3F", status: "ACTIVE" },
-	{ room_id: 4, room_name: "Room 204", capacity: 25, location: "Main Building, 2F", status: "MAINTENANCE" },
-	{ room_id: 5, room_name: "Room 105", capacity: 30, location: "West Wing, 1F", status: "ACTIVE" },
-	{ room_id: 6, room_name: "Lecture Hall A", capacity: 80, location: "Annex Building, 1F", status: "ACTIVE" },
-	{ room_id: 7, room_name: "Science Lab", capacity: 28, location: "Science Hall, 1F", status: "INACTIVE" },
-	{ room_id: 8, room_name: "Conference C", capacity: 20, location: "Main Building, 3F", status: "ACTIVE" },
-	{ room_id: 9, room_name: "Room 301", capacity: 45, location: "East Wing, 3F", status: "MAINTENANCE" },
-	{ room_id: 10, room_name: "Auditorium", capacity: 150, location: "Annex Building, 2F", status: "ACTIVE" },
-	{ room_id: 11, room_name: "Study Room 1", capacity: 12, location: "Library, 1F", status: "INACTIVE" },
-];
-
 const today = new Date().toISOString().slice(0, 10);
-const RESERVATIONS = [
-	{ reservation_id: 1001, room_id: 1, requester: "Maria Santos", school_id: "2024-1201", reservation_date: today, start_time: "09:00", end_time: "10:30", purpose: "Department meeting", status: "APPROVED" },
-	{ reservation_id: 1002, room_id: 3, requester: "Jose Reyes", school_id: "2024-1042", reservation_date: today, start_time: "10:30", end_time: "12:00", purpose: "Project consultation", status: "PENDING" },
-	{ reservation_id: 1003, room_id: 3, requester: "Andrea Dela Cruz", school_id: "2024-0875", reservation_date: today, start_time: "13:00", end_time: "15:00", purpose: "Computer class", status: "APPROVED" },
-	{ reservation_id: 1004, room_id: 2, requester: "Gabriel Mendoza", school_id: "2024-1193", reservation_date: today, start_time: "08:00", end_time: "09:30", purpose: "Faculty meeting", status: "APPROVED" },
-	{ reservation_id: 1005, room_id: 5, requester: "Sofia Bautista", school_id: "2024-0643", reservation_date: today, start_time: "14:00", end_time: "16:00", purpose: "Study group", status: "PENDING" },
-	{ reservation_id: 1006, room_id: 1, requester: "Paolo Garcia", school_id: "2024-1387", reservation_date: today, start_time: "13:30", end_time: "15:30", purpose: "Thesis defense", status: "APPROVED" },
-	{ reservation_id: 1007, room_id: 6, requester: "Lena Cruz", school_id: "2024-0021", reservation_date: today, start_time: "07:30", end_time: "09:00", purpose: "Morning lecture", status: "CANCELLED" },
-	{ reservation_id: 1008, room_id: 5, requester: "Marco Villanueva", school_id: "2024-0990", reservation_date: today, start_time: "10:00", end_time: "11:00", purpose: "Group study session", status: "REJECTED" },
-];
-
 const PAGE_SIZE = 7;
 const ROOM_STATUSES = ["ACTIVE", "MAINTENANCE", "INACTIVE"];
 const EMPTY_ROOM = { room_name: "", location: "", capacity: 30, status: "ACTIVE" };
@@ -77,9 +51,9 @@ function paginate(items, page, size) {
 }
 
 // Calculate occupancy from today's approved reservations.
-function occupancyOf(roomId) {
+function occupancyOf(roomId, reservations) {
 	const now = new Date().toTimeString().slice(0, 5);
-	const todayApproved = RESERVATIONS.filter(
+	const todayApproved = reservations.filter(
 		(r) => r.room_id === roomId && r.reservation_date === today && r.status === "APPROVED"
 	);
 	if (todayApproved.some((r) => r.start_time <= now && r.end_time > now)) return "IN_USE";
@@ -135,7 +109,9 @@ function RoomForm({ value, onChange, onSubmit, onCancel, submitLabel, isCreate }
 }
 
 export default function RoomControl() {
-	const [rooms, setRooms] = useState(ROOMS);
+	// TODO(api)
+	const [rooms, setRooms] = useState([]);
+	const [reservations] = useState([]);
 	const [search, setSearch] = useState("");
 	const [page, setPage] = useState(1);
 	const [resPage, setResPage] = useState(1);
@@ -158,15 +134,15 @@ export default function RoomControl() {
 
 	// Search and paginate rooms and reservations.
 	const filtered = rooms
-		.map((room) => ({ ...room, occupancy: occupancyOf(room.room_id) }))
+		.map((room) => ({ ...room, occupancy: occupancyOf(room.room_id, reservations) }))
 		.filter((r) => `${r.room_name} ${r.location} ${r.room_id}`.toLowerCase().includes(search.toLowerCase()));
 
 	const roomPages = paginate(filtered, page, PAGE_SIZE);
-	const roomReservations = RESERVATIONS.filter((r) => r.room_id === logRoom?.room_id);
+	const roomReservations = reservations.filter((r) => r.room_id === logRoom?.room_id);
 	const resPages = paginate(roomReservations, resPage, PAGE_SIZE);
 
 	const todayBookings = detailsRoom
-		? RESERVATIONS.filter((r) => r.room_id === detailsRoom.room_id && r.reservation_date === today).length
+		? reservations.filter((r) => r.room_id === detailsRoom.room_id && r.reservation_date === today).length
 		: 0;
 
 	// Create or update a room.
@@ -174,7 +150,7 @@ export default function RoomControl() {
 		e.preventDefault();
 		const created = {
 			...normalizeRoom(newRoom),
-			room_id: Math.max(...rooms.map((r) => r.room_id)) + 1,
+			room_id: rooms.reduce((max, room) => Math.max(max, room.room_id), 0) + 1,
 		};
 		setRooms((prev) => [...prev, created]);
 		setNewRoom(EMPTY_ROOM);
@@ -238,7 +214,7 @@ export default function RoomControl() {
 										<td className="room-action-cell">
 											<div className="room-actions">
 												<button type="button" className="room-details-btn" onClick={() => setDetailsRoom(room)} title={`View ${room.room_name}`}>
-													<span className="details-dots">•••</span> View
+													<span className="details-dots">•••</span>
 												</button>
 												<button
 													type="button"

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { reservations } from "../Dashboard/adminDashboardData.js";
 import Modal from "@/components/Modal.jsx";
 import "@/pages/admin/Components/Status.css";
 import "@/pages/admin/Components/Buttons.css";
@@ -26,7 +25,8 @@ function Pager({ current, pageCount, onChange }) {
 }
 
 function ManageReservation() {
-	const [requests, setRequests] = useState(reservations);
+	// TODO(api)
+	const [requests, setRequests] = useState([]);
 	const [filter, setFilter] = useState("Pending");
 	const [search, setSearch] = useState("");
 	const [page, setPage] = useState(1);
@@ -126,7 +126,7 @@ function ManageReservation() {
 												</>
 											) : viewableStatuses.includes(request.status) ? (
 												<button className="reservation-details-btn" onClick={() => openDetails(request)} title={`View ${request.id}`}>
-													<span className="details-dots">•••</span> View
+													<span className="details-dots">•••</span>
 												</button>
 											) : (
 												<span className="reservation-no-action">—</span>

@@ -6,7 +6,7 @@
 	color: #202923;
 }
 
-/* Page heading and demo notice */
+/* Page heading */
 .user-panel {
 	max-width: 1100px;
 }
@@ -37,17 +37,6 @@
 	color: #6b766f;
 	font-size: 13px;
 	font-weight: 500;
-}
-
-.user-demo-notice {
-	margin-bottom: 14px;
-	padding: 10px 12px;
-	border: 1px solid #d7ddd8;
-	border-radius: 8px;
-	background: #fff;
-	color: #56635b;
-	font-size: 12px;
-	line-height: 1.5;
 }
 
 /* Search and role filters */

@@ -6,26 +6,6 @@ import "./ManageUsers.css";
 const pageSize = 5;
 const roleFilters = ["All", "Student", "Faculty", "Admin"];
 
-// Demo directory records
-const initialUsers = [
-	{ id: "U-1024", name: "Maria Clara Santos", email: "maria.santos@example.com", role: "Student", status: "Active" },
-	{ id: "U-1025", name: "Jose Miguel Reyes", email: "jose.reyes@example.com", role: "Student", status: "Pending verification" },
-	{ id: "U-1026", name: "Andrea Nicole Dela Cruz", email: "andrea.delacruz@example.com", role: "Faculty", status: "Active" },
-	{ id: "U-1027", name: "Gabriel Luis Mendoza", email: "gabriel.mendoza@example.com", role: "Student", status: "Active" },
-	{ id: "U-1028", name: "Sofia Mae Bautista", email: "sofia.bautista@example.com", role: "Student", status: "Active" },
-	{ id: "U-1029", name: "Paolo Andres Garcia", email: "paolo.garcia@example.com", role: "Faculty", status: "Pending" },
-	{ id: "U-1030", name: "Camille Joy Flores", email: "camille.flores@example.com", role: "Student", status: "Active" },
-	{ id: "U-1031", name: "Rafael Miguel Villanueva", email: "rafael.villanueva@example.com", role: "Admin", status: "Active" },
-	{ id: "U-1032", name: "Liana Mae Aquino", email: "liana.aquino@example.com", role: "Faculty", status: "Active" },
-	{ id: "U-1033", name: "Daniel Paolo Ramos", email: "daniel.ramos@example.com", role: "Student", status: "Active" },
-	{ id: "U-1034", name: "Beatriz Anne Lim", email: "beatriz.lim@example.com", role: "Admin", status: "Active" },
-	{ id: "U-1035", name: "Isabella Marie Torres", email: "isabella.torres@example.com", role: "Faculty", status: "Pending" },
-	{ id: "U-1036", name: "Nathaniel Cruz", email: "nathaniel.cruz@example.com", role: "Faculty", status: "Pending" },
-	{ id: "U-1037", name: "Patricia Anne Flores", email: "patricia.flores@example.com", role: "Faculty", status: "Pending" },
-	{ id: "U-1038", name: "Miguel Antonio Ramos", email: "miguel.ramos@example.com", role: "Faculty", status: "Pending" },
-	{ id: "U-1039", name: "Catherine Joy Navarro", email: "catherine.navarro@example.com", role: "Faculty", status: "Pending" },
-];
-
 // Shared table pagination
 function Pager({ current, pageCount, onChange, label }) {
 	const first = Math.max(1, Math.min(current, pageCount - 2));
@@ -44,7 +24,8 @@ function Pager({ current, pageCount, onChange, label }) {
 
 // Directory and faculty-review state
 function UserControl() {
-	const [users, setUsers] = useState(initialUsers);
+	// TODO(api)
+	const [users, setUsers] = useState([]);
 	const [search, setSearch] = useState("");
 	const [filter, setFilter] = useState("All");
 	const [page, setPage] = useState(1);
@@ -79,13 +60,13 @@ function UserControl() {
 	function toggleDemoAccess(user) {
 		const status = user.status === "Suspended" ? "Active" : "Suspended";
 		setUsers((list) => list.map((item) => (item.id === user.id ? { ...item, status } : item)));
-		setToast(`${user.name}'s demo access is now ${status.toLowerCase()}.`);
+		setToast(`${user.name}'s access is now ${status.toLowerCase()}.`);
 	}
 
 	function approveFaculty(user) {
 		setUsers((list) => list.map((item) => (item.id === user.id ? { ...item, status: "Approved" } : item)));
 		setFacultyPage(Math.min(currentFacultyPage, Math.max(1, Math.ceil((pendingFaculty.length - 1) / pageSize))));
-		setToast(`${user.name}'s demo faculty application was approved.`);
+		setToast(`${user.name}'s faculty application was approved.`);
 	}
 
 	return (
@@ -94,10 +75,6 @@ function UserControl() {
 				<div className="user-heading">
 					<p>ACCOUNTS</p>
 					<h2>User directory</h2>
-				</div>
-
-				<div className="user-demo-notice" role="note">
-					Demo directory — changes are local to this page and reset when you reload. The backend does not yet provide user-management endpoints.
 				</div>
 
 				{/* Directory filters and search */}
@@ -152,7 +129,7 @@ function UserControl() {
 									<td>{user.role}</td>
 									<td className="user-action-cell">
 										<button className="user-details-btn" type="button" onClick={() => setSelectedUserId(user.id)} aria-label={`Manage ${user.name}`}>
-											<span className="details-dots" aria-hidden="true">•••</span> View
+											<span className="details-dots" aria-hidden="true">•••</span>
 										</button>
 									</td>
 								</tr>
@@ -205,7 +182,7 @@ function UserControl() {
 									<td><span className="user-status pending">Pending</span></td>
 									<td className="user-action-cell">
 										<button className="user-details-btn" type="button" onClick={() => setSelectedUserId(user.id)} aria-label={`Review ${user.name}`}>
-											<span className="details-dots" aria-hidden="true">•••</span> View
+											<span className="details-dots" aria-hidden="true">•••</span>
 										</button>
 									</td>
 								</tr>
@@ -237,7 +214,7 @@ function UserControl() {
 				{selectedUser && (
 					<div className="user-detail-modal">
 						<div className="detail-status-banner">
-							<span className="detail-banner-label">Demo account status</span>
+							<span className="detail-banner-label">Account status</span>
 							<span className={`user-status ${selectedUser.status.toLowerCase().replaceAll(" ", "-")}`}>{selectedUser.status}</span>
 						</div>
 						<dl className="detail-grid">
@@ -266,7 +243,7 @@ function UserControl() {
 										setSelectedUserId(null);
 									}}
 								>
-									{selectedUser.status === "Active" ? "Suspend demo access" : "Restore demo access"}
+									{selectedUser.status === "Active" ? "Suspend account" : "Restore account"}
 								</button>
 							)}
 						</div>
@@ -278,7 +255,7 @@ function UserControl() {
 			<ConfirmDialog
 				open={!!facultyToApprove}
 				title="Are you sure?"
-				message={facultyToApprove ? `This will approve ${facultyToApprove.name}'s demo faculty application. This demo change will not update a backend account.` : ""}
+				message={facultyToApprove ? `This will approve ${facultyToApprove.name}'s faculty application.` : ""}
 				confirmLabel="Okay"
 				cancelLabel="Cancel"
 				onConfirm={() => {
