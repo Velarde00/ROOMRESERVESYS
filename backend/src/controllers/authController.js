@@ -1,4 +1,3 @@
-
 const pool = require("../../db");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
@@ -6,14 +5,7 @@ const transporter = require("../config/mailer");
 
 // REGISTER
 async function register(req, res) {
-  const {
-    firstName,
-    middleName,
-    lastName,
-    email,
-    password,
-    role,
-  } = req.body;
+  const { firstName, middleName, lastName, email, password, role } = req.body;
 
   // Validate required fields.
   if (!firstName || !lastName || !email || !password || !role) {
@@ -24,6 +16,14 @@ async function register(req, res) {
 
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedRole = role.trim().toUpperCase();
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  if (!emailRegex.test(normalizedEmail)) {
+    return res.status(400).json({
+      message: "Please provide a valid email address.",
+    });
+  }
 
   if (!["STUDENT", "FACULTY"].includes(normalizedRole)) {
     return res.status(400).json({
@@ -51,7 +51,7 @@ async function register(req, res) {
       `SELECT role_id
        FROM public.roles
        WHERE UPPER(role_name) = $1`,
-      [normalizedRole]
+      [normalizedRole],
     );
 
     if (roleResult.rows.length === 0) {
@@ -73,7 +73,7 @@ async function register(req, res) {
        FROM public.users u
        JOIN public.roles r ON r.role_id = u.role_id
        WHERE LOWER(u.email) = $1`,
-      [normalizedEmail]
+      [normalizedEmail],
     );
 
     // If the account exists, check whether verification can be resent.
@@ -92,7 +92,7 @@ async function register(req, res) {
       // Require the original password.
       const passwordMatches = await bcrypt.compare(
         password,
-        existing.password_hash
+        existing.password_hash,
       );
 
       if (!passwordMatches) {
@@ -122,7 +122,7 @@ async function register(req, res) {
            WHERE user_id = $1
              AND verified_at IS NOT NULL
          ) AS is_verified`,
-        [existing.user_id]
+        [existing.user_id],
       );
 
       if (verificationStatus.rows[0].is_verified) {
@@ -146,7 +146,7 @@ async function register(req, res) {
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
          VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
-        [existing.user_id, newTokenHash]
+        [existing.user_id, newTokenHash],
       );
 
       await client.query("COMMIT");
@@ -179,10 +179,7 @@ async function register(req, res) {
             "A new verification email has been sent. Please check your inbox.",
         });
       } catch (emailError) {
-        console.error(
-          "Resend verification email error:",
-          emailError
-        );
+        console.error("Resend verification email error:", emailError);
 
         return res.status(503).json({
           message:
@@ -207,7 +204,7 @@ async function register(req, res) {
         normalizedEmail,
         passwordHash,
         roleId,
-      ]
+      ],
     );
 
     userId = userResult.rows[0].user_id;
@@ -225,7 +222,7 @@ async function register(req, res) {
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
          VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
-        [userId, tokenHash]
+        [userId, tokenHash],
       );
     }
 
@@ -234,7 +231,7 @@ async function register(req, res) {
       await client.query(
         `INSERT INTO public.faculty_requests (user_id)
          VALUES ($1)`,
-        [userId]
+        [userId],
       );
     }
 
@@ -342,7 +339,7 @@ async function login(req, res) {
        FROM public.users u
        JOIN public.roles r ON r.role_id = u.role_id
        WHERE LOWER(u.email) = $1`,
-      [email.trim().toLowerCase()]
+      [email.trim().toLowerCase()],
     );
 
     if (result.rows.length === 0) {
@@ -353,10 +350,7 @@ async function login(req, res) {
 
     const user = result.rows[0];
 
-    const passwordMatches = await bcrypt.compare(
-      password,
-      user.password_hash
-    );
+    const passwordMatches = await bcrypt.compare(password, user.password_hash);
 
     if (!passwordMatches) {
       return res.status(401).json({
@@ -369,18 +363,16 @@ async function login(req, res) {
     // Students must verify their email before logging in.
     if (roleName === "STUDENT") {
       const verificationResult = await pool.query(
-        `SELECT verified_at
-         FROM public.email_verifications
-         WHERE user_id = $1
-         ORDER BY created_at DESC, verification_id DESC
-         LIMIT 1`,
-        [user.user_id]
+        `SELECT EXISTS (
+           SELECT 1
+           FROM public.email_verifications
+           WHERE user_id = $1
+             AND verified_at IS NOT NULL
+         ) AS is_verified`,
+        [user.user_id],
       );
 
-      if (
-        verificationResult.rows.length === 0 ||
-        !verificationResult.rows[0].verified_at
-      ) {
+      if (!verificationResult.rows[0].is_verified) {
         return res.status(403).json({
           message: "Please verify your email before logging in.",
         });
@@ -395,7 +387,7 @@ async function login(req, res) {
          WHERE user_id = $1
          ORDER BY created_at DESC
          LIMIT 1`,
-        [user.user_id]
+        [user.user_id],
       );
 
       if (
@@ -440,10 +432,7 @@ async function verifyEmail(req, res) {
   }
 
   try {
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(token)
-      .digest("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
 
     const result = await pool.query(
       `UPDATE public.email_verifications
@@ -452,7 +441,7 @@ async function verifyEmail(req, res) {
          AND expires_at > NOW()
          AND verified_at IS NULL
        RETURNING user_id`,
-      [tokenHash]
+      [tokenHash],
     );
 
     if (result.rows.length === 0) {
