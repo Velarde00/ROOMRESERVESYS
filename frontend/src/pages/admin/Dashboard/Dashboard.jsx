@@ -104,20 +104,16 @@ export default function AdminDash() {
 		<main className="dash">
 			<header className="dash-topbar">
 				<div>
-					<p className="dash-eyebrow">Facility Admin Portal</p>
 					<h1 className="dash-title">Dashboard</h1>
-				</div>
-				<div className="dash-time-tag">
-					<span className="dash-pulse" />
-					<span>Live · {NOW.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+					<p className="dash-subtitle">Manage reservations and room availability.</p>
 				</div>
 			</header>
 
 			{feedback && <div className="dash-toast" role="status">{feedback}</div>}
 
 			<div className="dash-stats">
-				{stats.map((s, idx) => (
-					<button key={s.label} type="button" className={`dash-stat is-${s.flag}`} style={{ "--i": idx }} onClick={s.onClick}>
+				{stats.map((s) => (
+					<button key={s.label} type="button" className={`dash-stat is-${s.flag}`} onClick={s.onClick}>
 						<div className="dash-stat-top">
 							<div className="dash-stat-meta">
 								<span className="dash-stat-title">{s.label}</span>
@@ -125,7 +121,7 @@ export default function AdminDash() {
 							</div>
 							<div className="dash-stat-badge">{s.icon}</div>
 						</div>
-						<small className="dash-stat-sub">{s.sub} →</small>
+						<small className="dash-stat-sub">{s.sub}</small>
 					</button>
 				))}
 			</div>
@@ -133,8 +129,8 @@ export default function AdminDash() {
 			<div className="dash-content">
 				<section className="dash-panel">
 					<div className="dash-head">
-						<h2>Reservation Oversight</h2>
-						<span className="dash-count-tag">{rows.length} records</span>
+						<h2>Reservations</h2>
+						<span className="dash-count-tag">{rows.length} requests</span>
 					</div>
 					<div className="dash-tools">
 						<div className="dash-search-wrap">
@@ -191,7 +187,7 @@ export default function AdminDash() {
 														<div className="dash-actions">
 															<button type="button" className="dash-btn" disabled={Boolean(hit) || ended(r)} title={ended(r) ? "Time passed" : hit ? "Clash detected" : undefined} onClick={() => patch(r.id, { status: "approved" })}>Approve</button>
 															<button type="button" className="dash-btn ghost" onClick={() => { setRejecting(r.id); setNote(""); }}>Reject</button>
-															{hit && <span className="dash-warn" title={`Overlaps with approved booking ${hit.id}`}>⚠️ Clash w/ {hit.id}</span>}
+															{hit && <span className="dash-warn" title={`Overlaps with approved booking ${hit.id}`}>Clash with {hit.id}</span>}
 														</div>
 													) : <span className="dash-done">—</span>}
 												</td>
@@ -218,7 +214,7 @@ export default function AdminDash() {
 
 				<aside className="dash-panel dash-rooms">
 					<div className="dash-head">
-						<h2>Facility Live Status</h2>
+						<h2>Room status</h2>
 						<span className="dash-count-tag">{open} available</span>
 					</div>
 					<div className="dash-search-wrap">
