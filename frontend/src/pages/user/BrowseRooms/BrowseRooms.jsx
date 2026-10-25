@@ -4,21 +4,10 @@ import "./BrowseRooms.css";
 
 const iso = (d = 0) => new Date(Date.now() + d * 864e5).toLocaleDateString("en-CA"); // YYYY-MM-DD
 
-// TODO: replace with API data
-const ROOMS = [
-  { code: "CL-101", name: "Computer Lab 1", building: "Main Building", floor: 1, facilities: ["Projector", "PCs", "Aircon"], capacity: 40, type: "Laboratory", active: true },
-  { code: "CL-102", name: "Computer Lab 2", building: "Main Building", floor: 1, facilities: ["PCs", "Whiteboard", "Aircon"], capacity: 30, type: "Laboratory", active: true },
-  { code: "LH-201", name: "Lecture Room 1", building: "Main Building", floor: 2, facilities: ["Projector", "Mic", "Aircon"], capacity: 80, type: "Lecture", active: true },
-  { code: "MR-305", name: "Lecture Room 2", building: "Main Building", floor: 2, facilities: ["TV Display", "Whiteboard"], capacity: 12, type: "Meeting", active: true },
-  { code: "AUD-01", name: "Lecture Room 3", building: "Old High School Building", floor: 2, facilities: ["Stage", "Mic", "Sound", "Aircon"], capacity: 300, type: "Auditorium", active: true },
-  { code: "LH-204", name: "Lecture Room 4", building: "Old High School Building", floor: 2, facilities: ["Whiteboard"], capacity: 45, type: "Lecture", active: false },
-];
+// TODO(api)
+const ROOMS = [];
+const BOOKED = [];
 
-// TODO: replace with approved bookings from the API
-const BOOKED = [
-  { code: "CL-101", date: iso(), from: 9, to: 11 },
-  { code: "CL-102", date: iso(1), from: 7, to: 10 },
-];
 
 const TYPES = ["All", "Lecture", "Laboratory", "Meeting", "Auditorium"];
 const CAPS = [["", "Any"], ["20", "20+ seats"], ["50", "50+ seats"], ["100", "100+ seats"], ["200", "200+ seats"]];

@@ -555,27 +555,6 @@
     font-weight: 600;
 }
 
-.res .res-check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 500;
-    color: inherit;
-    cursor: pointer;
-}
-
-.res .res-check input {
-    width: 16px;
-    height: 16px;
-    padding: 0;
-    accent-color: var(--r-acc);
-}
-
-.res-opts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
-}
 
 /* Card footer: message + add button */
 .res-foot {

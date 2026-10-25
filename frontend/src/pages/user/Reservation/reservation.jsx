@@ -31,19 +31,13 @@ const RULES = [
 	"Each request is approved or rejected separately",
 ];
 
-// TODO: replace with API data
-const ROOMS = {
-	"CL-101": { name: "Computer Lab 1", type: "Laboratory", place: "Main Building, Floor 1", cap: 40, desc: "40 workstations with dual monitors and a teaching console.", tags: ["Projector", "PCs", "Aircon"] },
-	"CL-102": { name: "Computer Lab 2", type: "Laboratory", place: "Main Building, Floor 1", cap: 30, desc: "30 workstations with a whiteboard wall.", tags: ["PCs", "Whiteboard", "Aircon"] },
-	"LH-201": { name: "Lecture Room 1", type: "Lecture", place: "Main Building, Floor 2", cap: 80, desc: "Tiered seating with a projector and mic.", tags: ["Projector", "Mic", "Aircon"] },
-	"MR-305": { name: "Lecture Room 2", type: "Meeting", place: "Main Building, Floor 2", cap: 12, desc: "Small room for group meetings.", tags: ["TV Display", "Whiteboard"] },
-	"AUD-01": { name: "Lecture Room 3", type: "Auditorium", place: "Old High School Building, Floor 2", cap: 300, desc: "Large hall with a stage and sound system.", tags: ["Stage", "Mic", "Sound", "Aircon"] },
-};
-// Approved bookings only: pending requests never block a slot
-const book = (code, n, ...r) => [`${code}|${key(day(n))}`, r.map(([from, to]) => ({ from, to }))];
-const BOOKED = Object.fromEntries([book("CL-101", 0, [9, 10], [14, 16]), book("CL-101", 1, [7, 9]), book("CL-101", 2, [7, 19]), book("CL-102", 1, [10, 12])]);
+// TODO(api)
+const ROOMS = {};
+// TODO(api)
+const BOOKED = {};
 const taken = (room, d) => BOOKED[`${room}|${d}`] || [];
 const isFull = (room, d) => (d === TODAY && NOW_H >= END) || taken(room, d).reduce((s, b) => s + b.to - b.from, 0) >= END - START;
+
 
 // ---------- Card logic (every card is stored and validated on its own) ----------
 // open = expanded, added = included in the summary
@@ -65,7 +59,7 @@ const refit = (list, id) => list.map((c) => {
 });
 
 function check(cards, c) {
-	const room = ROOMS[c.room];
+	const room = ROOMS[c.room] || {};
 	const t = c.start != null;
 	const me = { from: c.start, to: c.start + c.len };
 	const hit = taken(c.room, c.date).find((b) => overlap(me, b));
@@ -86,7 +80,7 @@ function check(cards, c) {
 
 // ---------- One reservation card ----------
 function Card({ c, i, cards, status, msg, canRemove, onToggle, onRemove, onPatch, onDate }) {
-	const room = ROOMS[c.room];
+	const room = ROOMS[c.room] || {};
 	const has = c.start != null;
 	const end = c.start + c.len;
 	const days = Array.from({ length: 7 }, (_, n) => day(c.week + n));
@@ -234,14 +228,12 @@ export default function Reservation() {
 		const [from, to] = [params.get("from"), params.get("to")];
 		return [wanted === first && from ? { ...c, start: +from, len: Math.min(MAX_HRS, Math.max(STEP, to ? +to - +from : 1)) } : c];
 	});
-	const [sameRoom, setSameRoom] = useState(false); // off by default: each card keeps its own room
-	const [sameCount, setSameCount] = useState(false);
 	const [sending, setSending] = useState(false);
 	const [done, setDone] = useState(null);
 	const ref = useRef(`GRP-${NOW.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`); // sent as the idempotency key
 
 	const active = cards.find((c) => c.open) || cards[0];
-	const room = ROOMS[active.room];
+	const room = ROOMS[active?.room] || { tags: [] };
 	const results = cards.map((c) => check(cards, c));
 	const added = cards.map((c, i) => ({ c, i, r: results[i] })).filter((x) => x.c.added); // the summary
 	const bad = added.find((x) => x.r[0] !== "available");
@@ -250,25 +242,19 @@ export default function Reservation() {
 	const waiting = cards.length - added.length;
 
 	const update = (id, p) => setCards((list) => {
-		let next = list.map((c) => c.id === id ? { ...c, ...p } : {
-			...c,
-			...(sameRoom && p.room ? { room: p.room } : {}),
-			...(sameCount && "people" in p ? { people: p.people } : {}),
-		});
+		let next = list.map((c) => c.id === id ? { ...c, ...p } : c);
 		if ("room" in p || "date" in p) next = next.reduce((l, c) => refit(l, c.id), next);
 		return next;
 	});
 	const add = () => {
 		const last = cards[cards.length - 1];
-		setCards([...cards, blank(last.room, nextFree(last.room, last.date), sameCount ? last.people : "")]);
+		setCards([...cards, blank(last.room, nextFree(last.room, last.date))]);
 	};
 	const submit = async (ev) => {
 		ev.preventDefault();
 		if (sending || !ok) return; // blocks double submits and invalid cards
 		setSending(true);
-		// TODO backend: POST { groupId: ref.current, reservations: added.map(({ c }) => ({ room: c.room, date: c.date, start: c.start, len: c.len, purpose: c.purpose, people: c.people })) }
-		// On a conflict response: setSending(false) and show the returned error on that card.
-		await new Promise((r) => setTimeout(r, 600));
+		// TODO(api)
 		setDone(added.map((x) => x.c));
 	};
 
@@ -280,7 +266,7 @@ export default function Reservation() {
 				<ul className="res-times">
 					{done.map((c) => (
 						<li key={c.id} className="res-time">
-							<span><b>{dateLabel(c.date)}, {fmt(c.start)}–{fmt(c.start + c.len)}</b><br />{ROOMS[c.room].name} · {c.purpose.trim()}</span>
+							<span><b>{dateLabel(c.date)}, {fmt(c.start)}–{fmt(c.start + c.len)}</b><br />{(ROOMS[c.room] || {}).name || c.room} · {c.purpose.trim()}</span>
 							<small>Pending approval</small>
 						</li>
 					))}

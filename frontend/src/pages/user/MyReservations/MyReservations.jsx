@@ -1,15 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import "./MyReservations.css";
 
-// TODO: replace with API data
-const RESERVATIONS = [
-  { id: 1, code: "MR-305", room: "Faculty Meeting Room", type: "meeting", purpose: "Thesis group meeting", date: "2026-10-19", start: "10:00", end: "11:00", people: 6, status: "pending", createdAt: "2026-10-01" },
-  { id: 2, code: "LH-201", room: "Lecture Hall A", type: "lecture", purpose: "Org general assembly", date: "2026-10-12", start: "09:00", end: "11:00", people: 60, status: "completed", createdAt: "2026-09-28" },
-  { id: 3, code: "AUD-01", room: "Main Auditorium", type: "auditorium", purpose: "Club concert rehearsal", date: "2026-10-23", start: "14:00", end: "17:00", people: 40, status: "rejected", note: "Auditorium reserved for university event.", createdAt: "2026-10-05" },
-  { id: 4, code: "CL-101", room: "Computer Lab 1", type: "lab", purpose: "Programming workshop", date: "2026-10-21", start: "13:00", end: "15:00", people: 30, status: "approved", createdAt: "2026-10-03" },
-  { id: 5, code: "CL-102", room: "Computer Lab 2", type: "lab", purpose: "Study session", date: "2026-10-09", start: "15:00", end: "17:00", people: 8, status: "cancelled", createdAt: "2026-09-30" },
-];
 
 const FILTERS = ["all", "pending", "approved", "rejected", "completed", "cancelled"];
 const CANCELLABLE = ["pending", "approved"];
@@ -88,19 +80,16 @@ function ReservationCard({ item, i, confirming, onAskCancel, onKeep, onCancel })
 }
 
 export default function UserReservations() {
-  const [reservations, setReservations] = useState(RESERVATIONS);
+  // TODO(api)
+  const [reservations, setReservations] = useState([]);
   const [search, setSearch] = useState("");
   const [facility, setFacility] = useState("all");
   const [sortBy, setSortBy] = useState("soonest");
   const [filter, setFilter] = useState("all");
   const [confirmingId, setConfirmingId] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // TODO(api)
+  const [loading] = useState(false);
 
-  // Mock loading delay: replace with the API call
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(t);
-  }, []);
 
   // Chained search, facility, status pill, and sorting in a single useMemo
   const visible = useMemo(() => {
