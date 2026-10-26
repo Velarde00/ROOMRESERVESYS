@@ -253,6 +253,57 @@
   animation: auth-rise 0.5s var(--ease) 0.2s backwards;
 }
 
+.account-selector {
+  display: grid;
+  gap: 6px;
+}
+
+.account-selector-label {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.account-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: #f2eee5;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.account-option {
+  min-height: 38px;
+  padding: 8px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+
+.account-option:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.account-option.active {
+  background: #fcfaf5;
+  border-color: rgba(13, 45, 32, 0.18);
+  box-shadow: 0 1px 3px rgba(13, 45, 32, 0.08);
+  color: var(--accent);
+}
+
+.account-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .auth-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
