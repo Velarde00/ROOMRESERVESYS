@@ -60,7 +60,7 @@ export default function AuthHero({ title, subtitle, switchText, switchTo, switch
     <main className="auth-page">
       <div className="auth-shell">
         <section className="auth-hero">
-          <div className="auth-brand"><span className="auth-badge">R</span>Roomly</div>
+          <div className="auth-brand"><span className="auth-badge">R</span>RoomReserve</div>
           <h1>Every room, every hour, <span>no double bookings.</span></h1>
           <p className="auth-lead">Book, manage, and reserve campus rooms — all in one place.</p>
           <ol className="auth-steps">

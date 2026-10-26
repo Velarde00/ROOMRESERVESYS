@@ -99,7 +99,7 @@ function Sidebar() {
 			{/* Desktop sidebar */}
 			<aside className="sidebar">
 				<div className="sb-header">
-					<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>Roomly</NavLink>
+					<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>RoomReserve</NavLink>
 					<Bell />
 				</div>
 
