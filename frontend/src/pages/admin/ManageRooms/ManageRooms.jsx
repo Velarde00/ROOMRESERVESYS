@@ -126,6 +126,7 @@ function RoomForm({
   onCancel,
   submitLabel,
   isCreate,
+  savingRoom = false,
 }) {
   const set = (key) => (e) => onChange({ ...value, [key]: e.target.value });
   return (
@@ -178,8 +179,12 @@ function RoomForm({
         <button type="button" className="modal-cancel" onClick={onCancel}>
           Cancel
         </button>
-        <button type="submit" className="modal-submit-create">
-          {submitLabel}
+        <button
+          type="submit"
+          className="modal-submit-create"
+          disabled={savingRoom}
+        >
+          {savingRoom ? "Saving..." : submitLabel}
         </button>
       </div>
     </form>
@@ -187,6 +192,7 @@ function RoomForm({
 }
 
 export default function RoomControl() {
+  const [savingRoom, setSavingRoom] = useState(false);
   const [rooms, setRooms] = useState([]);
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -278,16 +284,52 @@ export default function RoomControl() {
     : 0;
 
   // Create or update a room.
-  function handleCreate(e) {
+
+  async function handleCreate(e) {
     e.preventDefault();
-    const created = {
-      ...normalizeRoom(newRoom),
-      room_id: rooms.reduce((max, room) => Math.max(max, room.room_id), 0) + 1,
-    };
-    setRooms((prev) => [...prev, created]);
-    setNewRoom(EMPTY_ROOM);
-    setCreateOpen(false);
-    setToast(`${created.room_name} created successfully.`);
+
+    // Prevent duplicate submissions.
+    if (savingRoom) return;
+
+    try {
+      setSavingRoom(true);
+      setError("");
+
+      const payload = normalizeRoom(newRoom);
+
+      const response = await fetch("http://localhost:5000/api/rooms", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.message || data.error || "Failed to create room.");
+      }
+
+      // The backend returns the actual database record.
+      const created = data.room ?? data;
+
+      if (created.room_id == null) {
+        throw new Error("Room was created, but no room ID was returned.");
+      }
+
+      // Update this page using the database record, not a fake ID.
+      setRooms((prev) => [...prev, created]);
+      setNewRoom({ ...EMPTY_ROOM });
+      setCreateOpen(false);
+      setPage(1);
+      setToast(`${created.room_name} created successfully.`);
+    } catch (err) {
+      setError(err.message || "Unable to create room.");
+    } finally {
+      setSavingRoom(false);
+    }
   }
 
   function handleEdit(e) {
@@ -596,6 +638,7 @@ export default function RoomControl() {
           onCancel={() => setCreateOpen(false)}
           submitLabel="Save Room"
           isCreate
+          savingRoom={savingRoom}
         />
       </Modal>
     </main>
