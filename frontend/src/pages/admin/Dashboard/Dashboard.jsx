@@ -105,77 +105,94 @@ export default function AdminDash() {
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState("");
 
-  useEffect(() => {
-    const loadDashboard = async () => {
-      try {
-        setLoading(true);
-        setLoadError("");
+  
+useEffect(() => {
+  let stopped = false;
 
-        const [reservationRes, roomRes] = await Promise.all([
-          fetch("http://localhost:5000/api/reservations", {
-            credentials: "include",
-          }),
-          fetch("http://localhost:5000/api/rooms", {
-            credentials: "include",
-          }),
-        ]);
+  const loadDashboard = async (initial = false) => {
+    try {
+      if (initial) setLoading(true);
+      setLoadError("");
 
-        if (!reservationRes.ok || !roomRes.ok) {
-          throw new Error("Failed to load reservations or rooms.");
-        }
+      const [reservationRes, roomRes] = await Promise.all([
+        fetch("http://localhost:5000/api/reservations", {
+          credentials: "include",
+        }),
+        fetch("http://localhost:5000/api/rooms", {
+          credentials: "include",
+        }),
+      ]);
 
-        const reservationData = await reservationRes.json();
-        const roomData = await roomRes.json();
+      if (!reservationRes.ok || !roomRes.ok) {
+        throw new Error("Failed to load reservations or rooms.");
+      }
 
-        const reservations = Array.isArray(reservationData)
-          ? reservationData
-          : (reservationData.reservations ?? []);
+      const reservationData = await reservationRes.json();
+      const roomData = await roomRes.json();
 
-        const roomList = Array.isArray(roomData)
-          ? roomData
-          : (roomData.rooms ?? []);
+      const reservations = Array.isArray(reservationData)
+        ? reservationData
+        : (reservationData.reservations ?? []);
 
-        setItems(
-          reservations.map((r) => ({
-            id: r.reservation_id,
-            requester:
-              `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() ||
-              "Unknown user",
-            code: String(r.room_code ?? r.code ?? r.room_id),
-            date: String(r.reservation_date).slice(0, 10),
-            start:
-              Number(String(r.start_time).slice(0, 2)) +
-              Number(String(r.start_time).slice(3, 5)) / 60,
-            end:
-              Number(String(r.end_time).slice(0, 2)) +
-              Number(String(r.end_time).slice(3, 5)) / 60,
-            purpose: r.purpose ?? "",
-            people: r.attendee_count ?? 0,
-            status: String(r.status ?? "").toLowerCase(),
-            note: r.rejection_reason ?? "",
-            group: r.group ?? "",
-          })),
-        );
+      const roomList = Array.isArray(roomData)
+        ? roomData
+        : (roomData.rooms ?? []);
 
-        setRooms(
-          roomList.map((r) => ({
-            id: r.room_id,
-            code: String(r.room_code ?? r.code ?? r.room_id),
-            name: r.room_name ?? r.name ?? `Room ${r.room_id}`,
-            building: r.building ?? r.building_name ?? "",
-            active: String(r.status ?? "").toUpperCase() === "ACTIVE",
-          })),
-        );
-      } catch (error) {
+      if (stopped) return;
+
+      setItems(
+        reservations.map((r) => ({
+          id: r.reservation_id,
+          requester:
+            `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() ||
+            "Unknown user",
+          code: String(r.room_code ?? r.code ?? r.room_id),
+          date: String(r.reservation_date).slice(0, 10),
+          start:
+            Number(String(r.start_time).slice(0, 2)) +
+            Number(String(r.start_time).slice(3, 5)) / 60,
+          end:
+            Number(String(r.end_time).slice(0, 2)) +
+            Number(String(r.end_time).slice(3, 5)) / 60,
+          purpose: r.purpose ?? "",
+          people: r.attendee_count ?? 0,
+          status: String(r.status ?? "").toLowerCase(),
+          note: r.rejection_reason ?? "",
+          group: r.group ?? "",
+        }))
+      );
+
+      setRooms(
+        roomList.map((r) => ({
+          id: r.room_id,
+          code: String(r.room_code ?? r.code ?? r.room_id),
+          name: r.room_name ?? r.name ?? `Room ${r.room_id}`,
+          building: r.building ?? r.building_name ?? "",
+          active: String(r.status ?? "").toUpperCase() === "ACTIVE",
+        }))
+      );
+    } catch (error) {
+      if (!stopped) {
         console.error("Dashboard loading error:", error);
         setLoadError(error.message || "Unable to load dashboard data.");
-      } finally {
-        setLoading(false);
       }
-    };
+    } finally {
+      if (initial && !stopped) setLoading(false);
+    }
+  };
 
-    loadDashboard();
-  }, []);
+  loadDashboard(true);
+
+  const intervalId = setInterval(() => {
+    loadDashboard(false);
+  }, 10000);
+
+  return () => {
+    stopped = true;
+    clearInterval(intervalId);
+  };
+}, []);
+
 
   const notify = (msg) => {
     setFeedback(msg);

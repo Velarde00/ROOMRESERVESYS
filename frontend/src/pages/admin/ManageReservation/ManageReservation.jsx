@@ -42,49 +42,69 @@ const [refreshKey, setRefreshKey] = useState(0);
 	const [toast, setToast] = useState("");
 
 	useEffect(() => {
-    const fetchReservations = async () => {
-		
-        try {
-            setLoading(true);
-            setError("");
+	let stopped = false;
 
-            const response = await fetch(
-                "http://localhost:5000/api/reservations",
-                { credentials: "include" }
-            );
+	const fetchReservations = async () => {
+		try {
+			setError("");
 
-            if (!response.ok) {
-                throw new Error("Failed to load reservations.");
-            }
+			const response = await fetch(
+				"http://localhost:5000/api/reservations",
+				{ credentials: "include" }
+			);
 
-            const data = await response.json();
+			if (!response.ok) {
+				throw new Error("Failed to load reservations.");
+			}
 
-            const mappedRequests = data.map((r) => ({
-                id: String(r.reservation_id),
-                requester: `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() || "Unknown user",
-room: r.room_name || `Room ${r.room_id}`,
-                date: String(r.reservation_date).slice(0, 10),
-                time: `${String(r.start_time).slice(0, 5)} - ${String(r.end_time).slice(0, 5)}`,
-                purpose: r.purpose,
-                status: ({
-                    PENDING: "Pending",
-                    APPROVED: "Approved",
-                    REJECTED: "Declined",
-                    CANCELLED: "Cancelled",
-                })[r.status] ?? r.status,
-                reason: r.rejection_reason ?? "",
-                attendeeCount: r.attendee_count,
-            }));
+			const data = await response.json();
 
-            setRequests(mappedRequests);
-        } catch (err) {
-            setError(err.message || "Unable to load reservations.");
-        } finally {
-            setLoading(false);
-        }
-    };
+			if (!Array.isArray(data)) {
+				throw new Error("Unexpected reservation data received.");
+			}
 
-    fetchReservations();
+			const mappedRequests = data.map((r) => ({
+				id: String(r.reservation_id),
+				requester:
+					`${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() ||
+					"Unknown user",
+				room: r.room_name || `Room ${r.room_id}`,
+				date: String(r.reservation_date).slice(0, 10),
+				time: `${String(r.start_time).slice(0, 5)} - ${String(r.end_time).slice(0, 5)}`,
+				purpose: r.purpose,
+				status:
+					({
+						PENDING: "Pending",
+						APPROVED: "Approved",
+						REJECTED: "Declined",
+						CANCELLED: "Cancelled",
+					})[String(r.status).toUpperCase()] ?? r.status,
+				reason: r.rejection_reason ?? "",
+				attendeeCount: r.attendee_count,
+			}));
+
+			if (!stopped) {
+				setRequests(mappedRequests);
+			}
+		} catch (err) {
+			if (!stopped) {
+				setError(err.message || "Unable to load reservations.");
+			}
+		} finally {
+			if (!stopped) {
+				setLoading(false);
+			}
+		}
+	};
+
+	fetchReservations();
+
+	const intervalId = setInterval(fetchReservations, 10000);
+
+	return () => {
+		stopped = true;
+		clearInterval(intervalId);
+	};
 }, [refreshKey]);
 
 	useEffect(() => {

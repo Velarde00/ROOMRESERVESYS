@@ -742,8 +742,9 @@ const submit = async (ev) => {
 
   setSending(true);
 
-  try {
-    const submitted = [];
+const submitted = [];
+
+try {
 
     for (const { c } of added) {
       const toTime = (hours) => {
