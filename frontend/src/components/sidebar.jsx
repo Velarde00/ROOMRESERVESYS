@@ -35,10 +35,7 @@ const userLinks = [
 	["My Reservations", "/my-reservations", "calendar"],
 ];
 
-const NOTES = [ // mock: replace with API
-	{ id: 1, text: "Lecture Hall A booking was approved", to: "/my-reservations" },
-	{ id: 2, text: "Faculty Meeting Room request is pending", to: "/my-reservations" },
-];
+const NOTES = [];
 
 function Bell() {
 	const [open, setOpen] = useState(false);

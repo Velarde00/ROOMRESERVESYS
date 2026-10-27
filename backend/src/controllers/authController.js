@@ -25,12 +25,11 @@ async function register(req, res) {
     });
   }
 
- if (normalizedRole !== "STUDENT") {
-  return res.status(403).json({
-    message:
-      "Faculty accounts must be created or approved through an administrator.",
-  });
-}
+  if (!["STUDENT", "FACULTY"].includes(normalizedRole)) {
+    return res.status(403).json({
+      message: "Admin accounts must be created by a database administrator.",
+    });
+  }
 
   if (password.length < 8) {
     return res.status(400).json({
@@ -383,17 +382,17 @@ async function login(req, res) {
     // Faculty accounts must be approved.
     if (roleName === "FACULTY") {
       const facultyResult = await pool.query(
-        `SELECT status
+        `SELECT request_status
          FROM public.faculty_requests
          WHERE user_id = $1
-         ORDER BY created_at DESC
+         ORDER BY requested_at DESC
          LIMIT 1`,
         [user.user_id],
       );
 
       if (
         facultyResult.rows.length === 0 ||
-        facultyResult.rows[0].status !== "APPROVED"
+        facultyResult.rows[0].request_status !== "APPROVED"
       ) {
         return res.status(403).json({
           message: "Your faculty account is awaiting approval.",

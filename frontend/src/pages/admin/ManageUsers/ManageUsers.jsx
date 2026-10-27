@@ -5,6 +5,7 @@ import "./ManageUsers.css";
 
 const pageSize = 5;
 const roleFilters = ["All", "Student", "Faculty", "Admin"];
+const API_URL = "http://localhost:5000/api/users";
 
 // Shared table pagination
 function Pager({ current, pageCount, onChange, label }) {
@@ -24,7 +25,6 @@ function Pager({ current, pageCount, onChange, label }) {
 
 // Directory and faculty-review state
 function UserControl() {
-	// TODO(api)
 	const [users, setUsers] = useState([]);
 	const [search, setSearch] = useState("");
 	const [filter, setFilter] = useState("All");
@@ -33,6 +33,36 @@ function UserControl() {
 	const [selectedUserId, setSelectedUserId] = useState(null);
 	const [confirmFacultyId, setConfirmFacultyId] = useState(null);
 	const [toast, setToast] = useState("");
+	const [error, setError] = useState("");
+	const [loading, setLoading] = useState(true);
+	const [approvingFacultyId, setApprovingFacultyId] = useState(null);
+
+	useEffect(() => {
+		let cancelled = false;
+
+		async function loadUsers() {
+			try {
+				const response = await fetch(API_URL, { credentials: "include" });
+				const data = await response.json().catch(() => ({}));
+
+				if (!response.ok) {
+					throw new Error(data.message || "Failed to load users.");
+				}
+				if (!Array.isArray(data.users)) {
+					throw new Error("The users API returned an unexpected response.");
+				}
+
+				if (!cancelled) setUsers(data.users);
+			} catch (loadError) {
+				if (!cancelled) setError(loadError.message || "Unable to load users.");
+			} finally {
+				if (!cancelled) setLoading(false);
+			}
+		}
+
+		loadUsers();
+		return () => { cancelled = true; };
+	}, []);
 
 	useEffect(() => {
 		if (!toast) return undefined;
@@ -63,15 +93,40 @@ function UserControl() {
 		setToast(`${user.name}'s access is now ${status.toLowerCase()}.`);
 	}
 
-	function approveFaculty(user) {
-		setUsers((list) => list.map((item) => (item.id === user.id ? { ...item, status: "Approved" } : item)));
-		setFacultyPage(Math.min(currentFacultyPage, Math.max(1, Math.ceil((pendingFaculty.length - 1) / pageSize))));
-		setToast(`${user.name}'s faculty application was approved.`);
+	async function approveFaculty(user) {
+		if (approvingFacultyId !== null) return;
+
+		try {
+			setApprovingFacultyId(user.id);
+			setError("");
+			const response = await fetch(`${API_URL}/${user.id}/approve`, {
+				method: "POST",
+				credentials: "include",
+			});
+			const data = await response.json().catch(() => ({}));
+
+			if (!response.ok) {
+				throw new Error(data.message || "Failed to approve faculty application.");
+			}
+
+			setUsers((list) =>
+				list.map((item) => (item.id === user.id ? { ...item, status: "Active" } : item)),
+			);
+			setFacultyPage(Math.min(currentFacultyPage, Math.max(1, Math.ceil((pendingFaculty.length - 1) / pageSize))));
+			setToast(`${user.name}'s faculty application was approved.`);
+			setConfirmFacultyId(null);
+			setSelectedUserId(null);
+		} catch (approveError) {
+			setError(approveError.message || "Unable to approve faculty application.");
+		} finally {
+			setApprovingFacultyId(null);
+		}
 	}
 
 	return (
 		<main className="manage-users">
 			<section className="user-panel">
+				{error && <p role="alert">{error}</p>}
 				<div className="user-heading">
 					<p>ACCOUNTS</p>
 					<h2>User directory</h2>
@@ -121,7 +176,9 @@ function UserControl() {
 							</tr>
 						</thead>
 						<tbody>
-							{visibleUsers.length ? visibleUsers.map((user) => (
+							{loading ? (
+								<tr className="user-empty-row"><td className="user-empty" colSpan="5">Loading users...</td></tr>
+							) : visibleUsers.length ? visibleUsers.map((user) => (
 								<tr key={user.id}>
 									<td><span className="user-id-code">{user.id}</span></td>
 									<td title={user.name}>{user.name}</td>
@@ -174,7 +231,9 @@ function UserControl() {
 							</tr>
 						</thead>
 						<tbody>
-							{visibleFaculty.length ? visibleFaculty.map((user) => (
+							{loading ? (
+								<tr className="user-empty-row"><td className="user-empty" colSpan="5">Loading faculty applications...</td></tr>
+							) : visibleFaculty.length ? visibleFaculty.map((user) => (
 								<tr key={user.id}>
 									<td><span className="user-id-code">{user.id}</span></td>
 									<td title={user.name}>{user.name}</td>
@@ -256,12 +315,10 @@ function UserControl() {
 				open={!!facultyToApprove}
 				title="Are you sure?"
 				message={facultyToApprove ? `This will approve ${facultyToApprove.name}'s faculty application.` : ""}
-				confirmLabel="Okay"
+				confirmLabel={approvingFacultyId === facultyToApprove?.id ? "Approving..." : "Okay"}
 				cancelLabel="Cancel"
 				onConfirm={() => {
 					if (facultyToApprove) approveFaculty(facultyToApprove);
-					setConfirmFacultyId(null);
-					setSelectedUserId(null);
 				}}
 				onCancel={() => setConfirmFacultyId(null)}
 			/>

@@ -22,17 +22,17 @@ async function getUsers(req, res) {
         u.middle_name,
         u.last_name,
         u.email,
-        u.account_status,
+        COALESCE(to_jsonb(u)->>'account_status', 'ACTIVE') AS account_status,
         r.role_name,
         fr.request_id,
-        fr.status AS faculty_status
+        fr.request_status AS faculty_status
       FROM public.users u
       JOIN public.roles r ON r.role_id = u.role_id
       LEFT JOIN LATERAL (
-        SELECT request_id, status
+        SELECT request_id, request_status
         FROM public.faculty_requests
         WHERE user_id = u.user_id
-        ORDER BY created_at DESC, request_id DESC
+        ORDER BY requested_at DESC, request_id DESC
         LIMIT 1
       ) fr ON TRUE
       ORDER BY u.user_id
@@ -139,8 +139,8 @@ async function approveFaculty(req, res) {
     const request = await client.query(
       `SELECT request_id
        FROM public.faculty_requests
-       WHERE user_id = $1 AND status = 'PENDING'
-       ORDER BY created_at DESC, request_id DESC
+       WHERE user_id = $1 AND request_status = 'PENDING'
+       ORDER BY requested_at DESC, request_id DESC
        LIMIT 1`,
       [userId],
     );
@@ -154,9 +154,11 @@ async function approveFaculty(req, res) {
 
     await client.query(
       `UPDATE public.faculty_requests
-       SET status = 'APPROVED'
+       SET request_status = 'APPROVED',
+           reviewed_by = $2,
+           reviewed_at = CURRENT_TIMESTAMP
        WHERE request_id = $1`,
-      [request.rows[0].request_id],
+      [request.rows[0].request_id, req.session.user.userId],
     );
 
     await client.query("COMMIT");
