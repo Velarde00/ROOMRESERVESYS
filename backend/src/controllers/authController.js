@@ -154,25 +154,10 @@ async function register(req, res) {
 
       // Send a new verification email.
       try {
-        const verificationUrl =
-          `${process.env.APP_BASE_URL}/api/auth/verify-email` +
-          `?token=${encodeURIComponent(newToken)}`;
-
-        await transporter.sendMail({
-          from: process.env.EMAIL_USER,
-          to: normalizedEmail,
-          subject: "Verify your RoomReserve account",
-          text:
-            `Hello ${firstName},\n\n` +
-            "Please verify your email address using this link:\n" +
-            `${verificationUrl}\n\n` +
-            "This link expires in 30 minutes.",
-          html: `
-            <p>Hello ${firstName},</p>
-            <p>Please verify your email address using the link below:</p>
-            <p><a href="${verificationUrl}">Verify My Email</a></p>
-            <p>This link expires in 30 minutes.</p>
-          `,
+        await sendVerificationEmail({
+          email: normalizedEmail,
+          firstName,
+          token: newToken,
         });
 
         return res.status(200).json({
@@ -274,25 +259,10 @@ async function register(req, res) {
   // Send the verification email for a new student account.
   if (verificationToken) {
     try {
-      const verificationUrl =
-        `${process.env.APP_BASE_URL}/api/auth/verify-email` +
-        `?token=${encodeURIComponent(verificationToken)}`;
-
-      await transporter.sendMail({
-        from: process.env.EMAIL_USER,
-        to: normalizedEmail,
-        subject: "Verify your RoomReserve account",
-        text:
-          `Hello ${firstName},\n\n` +
-          "Please verify your email address by opening this link:\n" +
-          `${verificationUrl}\n\n` +
-          "This link expires in 30 minutes.",
-        html: `
-          <p>Hello ${firstName},</p>
-          <p>Please verify your email address by clicking the link below:</p>
-          <p><a href="${verificationUrl}">Verify My Email</a></p>
-          <p>This link expires in 30 minutes.</p>
-        `,
+      await sendVerificationEmail({
+        email: normalizedEmail,
+        firstName,
+        token: verificationToken,
       });
 
       return res.status(201).json({
@@ -302,7 +272,7 @@ async function register(req, res) {
     } catch (emailError) {
       console.error("Verification email error:", emailError);
 
-      return res.status(201).json({
+      return res.status(503).json({
         message:
           "Your account was created, but the verification email could not be sent. Please contact the administrator.",
       });
@@ -314,6 +284,46 @@ async function register(req, res) {
     message:
       "Faculty registration submitted successfully. Your account is awaiting approval.",
   });
+}
+
+async function sendVerificationEmail({ email, firstName, token }) {
+  const verificationUrl =
+    `${process.env.APP_BASE_URL}/api/auth/verify-email` +
+    `?token=${encodeURIComponent(token)}`;
+
+  const mailInfo = await transporter.sendMail({
+    from: `"RoomReserve" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: "Verify your RoomReserve account",
+    text:
+      `Hello ${firstName},\n\n` +
+      "Please verify your email address using the link below:\n" +
+      `${verificationUrl}\n\n` +
+      "This link expires in 30 minutes.",
+    html: `
+      <p>Hello ${firstName},</p>
+      <p>Please verify your email address using the link below:</p>
+      <p><a href="${verificationUrl}">Verify My Email</a></p>
+      <p>This link expires in 30 minutes.</p>
+    `,
+  });
+
+  if (!mailInfo.accepted?.includes(email) || mailInfo.rejected?.includes(email)) {
+    throw new Error(
+      `SMTP did not accept verification recipient ${email}. ` +
+        `Accepted: ${mailInfo.accepted?.join(", ") || "none"}; ` +
+        `Rejected: ${mailInfo.rejected?.join(", ") || "none"}`,
+    );
+  }
+
+  console.log(
+    "Verification email accepted by SMTP:",
+    mailInfo.messageId,
+    "recipient:",
+    email,
+    "response:",
+    mailInfo.response,
+  );
 }
 
 // LOGIN
@@ -429,7 +439,7 @@ async function verifyEmail(req, res) {
   const { token } = req.query;
 
   if (!token) {
-    return res.status(400).send("Verification token is missing.");
+    return redirectToVerificationResult(res, "error");
   }
 
   try {
@@ -446,19 +456,24 @@ async function verifyEmail(req, res) {
     );
 
     if (result.rows.length === 0) {
-      return res
-        .status(400)
-        .send("This verification link is invalid, expired, or already used.");
+      return redirectToVerificationResult(res, "error");
     }
 
-    return res
-      .status(200)
-      .send("Email verified successfully! You can now log in.");
+    return redirectToVerificationResult(res, "success");
   } catch (error) {
     console.error("Email verification error:", error);
 
-    return res.status(500).send("Unable to verify your email.");
+    return redirectToVerificationResult(res, "error");
   }
+}
+
+function redirectToVerificationResult(res, result) {
+  const frontendBaseUrl =
+    process.env.FRONTEND_BASE_URL || "http://localhost:5173";
+  const verificationUrl = new URL("/login", frontendBaseUrl);
+
+  verificationUrl.searchParams.set("verification", result);
+  return res.redirect(303, verificationUrl.toString());
 }
 
 // GET CURRENT USER
