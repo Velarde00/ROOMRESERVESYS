@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Modal from "@/components/Modal.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import "./ManageUsers.css";
+import API_URL from "@/config/api.js";
 
 const pageSize = 5;
 const roleFilters = ["All", "Student", "Faculty", "Admin"];
@@ -24,8 +25,9 @@ function Pager({ current, pageCount, onChange, label }) {
 
 // Directory and faculty-review state
 function UserControl() {
-	// TODO(api)
 	const [users, setUsers] = useState([]);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState("");
 	const [search, setSearch] = useState("");
 	const [filter, setFilter] = useState("All");
 	const [page, setPage] = useState(1);
@@ -33,6 +35,22 @@ function UserControl() {
 	const [selectedUserId, setSelectedUserId] = useState(null);
 	const [confirmFacultyId, setConfirmFacultyId] = useState(null);
 	const [toast, setToast] = useState("");
+
+	useEffect(() => {
+		let active = true;
+		fetch(`${API_URL}/users`, { credentials: "include" })
+			.then(async (response) => {
+				const data = await response.json().catch(() => ({}));
+				if (!response.ok) throw new Error(data.message || "Failed to load users.");
+				return data;
+			})
+			.then((data) => {
+				if (active) setUsers(Array.isArray(data.users) ? data.users : []);
+			})
+			.catch((err) => active && setError(err.message))
+			.finally(() => active && setLoading(false));
+		return () => { active = false; };
+	}, []);
 
 	useEffect(() => {
 		if (!toast) return undefined;
@@ -57,16 +75,37 @@ function UserControl() {
 	const selectedUser = users.find((user) => user.id === selectedUserId);
 	const facultyToApprove = users.find((user) => user.id === confirmFacultyId && user.role === "Faculty" && user.status === "Pending");
 
-	function toggleDemoAccess(user) {
+	async function toggleAccess(user) {
 		const status = user.status === "Suspended" ? "Active" : "Suspended";
-		setUsers((list) => list.map((item) => (item.id === user.id ? { ...item, status } : item)));
-		setToast(`${user.name}'s access is now ${status.toLowerCase()}.`);
+		try {
+			const response = await fetch(`${API_URL}/users/${user.id}/status`, {
+				method: "PATCH",
+				credentials: "include",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: status.toUpperCase() }),
+			});
+			const data = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(data.message || "Failed to update account.");
+			setUsers((list) => list.map((item) => item.id === user.id ? { ...item, status } : item));
+			setToast(`${user.name}'s access is now ${status.toLowerCase()}.`);
+		} catch (err) {
+			setToast(err.message);
+		}
 	}
 
-	function approveFaculty(user) {
-		setUsers((list) => list.map((item) => (item.id === user.id ? { ...item, status: "Approved" } : item)));
-		setFacultyPage(Math.min(currentFacultyPage, Math.max(1, Math.ceil((pendingFaculty.length - 1) / pageSize))));
-		setToast(`${user.name}'s faculty application was approved.`);
+	async function decideFaculty(user, decision) {
+		try {
+			const response = await fetch(`${API_URL}/users/${user.id}/${decision}`, {
+				method: "POST",
+				credentials: "include",
+			});
+			const data = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(data.message || `Failed to ${decision} faculty application.`);
+			setUsers((list) => list.map((item) => item.id === user.id ? { ...item, status: decision === "approve" ? "Active" : "Rejected" } : item));
+			setToast(data.message);
+		} catch (err) {
+			setToast(err.message);
+		}
 	}
 
 	return (
@@ -102,6 +141,7 @@ function UserControl() {
 				</div>
 
 				{/* User directory */}
+				{error && <p className="user-toast" role="alert">{error}</p>}
 				<div className="user-table-wrap">
 					<table className="user-table">
 						<colgroup>
@@ -121,10 +161,10 @@ function UserControl() {
 							</tr>
 						</thead>
 						<tbody>
-							{visibleUsers.length ? visibleUsers.map((user) => (
+							{loading ? <tr><td className="user-empty" colSpan="5">Loading users...</td></tr> : visibleUsers.length ? visibleUsers.map((user) => (
 								<tr key={user.id}>
 									<td><span className="user-id-code">{user.id}</span></td>
-									<td title={user.name}>{user.name}</td>
+									<td title={user.name}><strong>{user.name}</strong><small className="user-school-id">{user.schoolId || "No school ID"}</small></td>
 									<td title={user.email}>{user.email}</td>
 									<td>{user.role}</td>
 									<td className="user-action-cell">
@@ -219,6 +259,7 @@ function UserControl() {
 						</div>
 						<dl className="detail-grid">
 							<div className="detail-item"><dt>Full name</dt><dd>{selectedUser.name}</dd></div>
+							<div className="detail-item"><dt>School ID</dt><dd>{selectedUser.schoolId || "—"}</dd></div>
 							<div className="detail-item"><dt>Role</dt><dd>{selectedUser.role}</dd></div>
 							<div className="detail-item detail-item-full"><dt>Email</dt><dd>{selectedUser.email}</dd></div>
 							<div className="detail-item detail-item-full"><dt>Record ID</dt><dd>{selectedUser.id}</dd></div>
@@ -226,20 +267,17 @@ function UserControl() {
 						<div className="user-detail-actions">
 							<button className="user-modal-close" type="button" onClick={() => setSelectedUserId(null)}>Close</button>
 							{selectedUser.role === "Faculty" && selectedUser.status === "Pending" && (
-								<button
-									className="faculty-approve"
-									type="button"
-									onClick={() => setConfirmFacultyId(selectedUser.id)}
-								>
-									Approve
-								</button>
+								<>
+									<button className="faculty-approve" type="button" onClick={() => setConfirmFacultyId(selectedUser.id)}>Approve</button>
+									<button className="user-suspend" type="button" onClick={() => { decideFaculty(selectedUser, "reject"); setSelectedUserId(null); }}>Reject</button>
+								</>
 							)}
 							{["Active", "Suspended"].includes(selectedUser.status) && (
 								<button
 									className={selectedUser.status === "Active" ? "user-suspend" : "user-activate"}
 									type="button"
 									onClick={() => {
-										toggleDemoAccess(selectedUser);
+										toggleAccess(selectedUser);
 										setSelectedUserId(null);
 									}}
 								>
@@ -259,7 +297,7 @@ function UserControl() {
 				confirmLabel="Okay"
 				cancelLabel="Cancel"
 				onConfirm={() => {
-					if (facultyToApprove) approveFaculty(facultyToApprove);
+					if (facultyToApprove) decideFaculty(facultyToApprove, "approve");
 					setConfirmFacultyId(null);
 					setSelectedUserId(null);
 				}}

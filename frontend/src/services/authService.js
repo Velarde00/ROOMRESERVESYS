@@ -1,5 +1,5 @@
 
-const API_URL = "http://localhost:5000/api";
+import API_URL from "@/config/api.js";
 
 // Send registration details to the backend.
 export async function registerUser(userData) {

@@ -7,8 +7,9 @@ import AuthHero, {
   Submit,
 } from "./AuthHero.jsx";
 import "./auth.css";
+import API_URL from "@/config/api.js";
 
-const API_URL = "http://localhost:5000/api/auth/register";
+const REGISTER_API_URL = `${API_URL}/auth/register`;
 
 export default function Register() {
   const [f, setF] = useState({
@@ -20,6 +21,9 @@ export default function Register() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+  const [submittedCredentials, setSubmittedCredentials] = useState(null);
+  const [resendMessage, setResendMessage] = useState("");
+  const [resendLoading, setResendLoading] = useState(false);
 
   const on = (k) => (e) =>
     setF((prev) => ({ ...prev, [k]: e.target.value }));
@@ -46,7 +50,7 @@ export default function Register() {
     setLoading(true);
 
     try {
-      const res = await fetch(API_URL, {
+      const res = await fetch(REGISTER_API_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -73,8 +77,12 @@ export default function Register() {
 
       setSuccess(
         data.message ||
-          "Registration successful! Please check your email for verification."
+          "Verification email sent. It may take several minutes to arrive."
       );
+      setSubmittedCredentials({
+        email: t("email"),
+        password: v.password,
+      });
 
       form.reset();
       setF({ email: "", schoolId: "" });
@@ -87,6 +95,38 @@ export default function Register() {
       );
     } finally {
       setLoading(false);
+    }
+
+  }
+
+  async function resendVerification() {
+    if (!submittedCredentials) return;
+
+    setResendLoading(true);
+    setSuccess("");
+    setError("");
+    setResendMessage("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/auth/resend-verification`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(submittedCredentials),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to resend verification email.");
+      }
+
+      setResendMessage(data.message);
+    } catch (err) {
+      setResendMessage(err.message);
+    } finally {
+      setResendLoading(false);
     }
   }
 
@@ -204,6 +244,17 @@ export default function Register() {
 
         <Alert type="error">{error}</Alert>
         <Alert type="success">{success}</Alert>
+        {submittedCredentials && (
+          <button
+            type="button"
+            className="auth-resend"
+            onClick={resendVerification}
+            disabled={resendLoading}
+          >
+            {resendLoading ? "Sending…" : "Resend verification email"}
+          </button>
+        )}
+        <Alert type="success">{resendMessage}</Alert>
 
         <Submit loading={loading}>
           {loading ? "Creating account…" : "Create account"}

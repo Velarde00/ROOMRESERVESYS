@@ -180,6 +180,13 @@
 	white-space: nowrap;
 }
 
+.user-school-id {
+	display: block;
+	margin-top: 3px;
+	color: #7f9a8f;
+	font-size: 11px;
+}
+
 .user-id-code {
 	display: block;
 	color: #24563c;

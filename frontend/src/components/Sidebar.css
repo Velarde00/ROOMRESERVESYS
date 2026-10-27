@@ -317,6 +317,26 @@ body {
 	text-decoration: none;
 }
 
+.bell-item strong,
+.bell-item span {
+	display: block;
+}
+
+.bell-item strong {
+	margin-bottom: 3px;
+	font-size: 12px;
+}
+
+.bell-item span {
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.bell-item-unread {
+	background: #fff8e7;
+}
+
 .bell-item:hover {
 	background: #EDE9DF;
 }

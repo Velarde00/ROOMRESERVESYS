@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import "./Dashboard.css";
+import API_URL from "@/config/api.js";
 
 const NOW = new Date();
 const TODAY = NOW.toLocaleDateString("en-CA");
@@ -115,10 +116,10 @@ useEffect(() => {
       setLoadError("");
 
       const [reservationRes, roomRes] = await Promise.all([
-        fetch("http://localhost:5000/api/reservations", {
+        fetch(`${API_URL}/reservations`, {
           credentials: "include",
         }),
-        fetch("http://localhost:5000/api/rooms", {
+        fetch(`${API_URL}/rooms`, {
           credentials: "include",
         }),
       ]);
@@ -204,7 +205,7 @@ useEffect(() => {
     if (p.status === "approved") {
       try {
         const response = await fetch(
-          `http://localhost:5000/api/reservations/${id}/approve`,
+          `${API_URL}/reservations/${id}/approve`,
           {
             method: "POST",
             credentials: "include",
@@ -241,7 +242,7 @@ useEffect(() => {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/reservations/${id}/reject`,
+        `${API_URL}/reservations/${id}/reject`,
         {
           method: "POST",
           headers: {
@@ -280,7 +281,7 @@ const toggleRoom = async (id, currentlyActive, roomName) => {
 
   try {
     const response = await fetch(
-      `http://localhost:5000/api/rooms/${id}/status`,
+      `${API_URL}/rooms/${id}/status`,
       {
         method: "PATCH",
         headers: {

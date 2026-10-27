@@ -1,11 +1,10 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import "./BrowseRooms.css";
+import API_URL from "@/config/api.js";
 
 const iso = (d = 0) =>
   new Date(Date.now() + d * 864e5).toLocaleDateString("en-CA"); // YYYY-MM-DD
-
-const API_URL = "http://localhost:5000/api";
 
 const AMENITY_FALLBACK = [];
 
