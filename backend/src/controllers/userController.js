@@ -1,4 +1,5 @@
 const pool = require("../../db");
+const { createNotification } = require("../services/notificationService");
 
 // ADMIN CHECK
 function requireAdmin(req, res) {
@@ -22,6 +23,7 @@ async function getUsers(req, res) {
         u.middle_name,
         u.last_name,
         u.email,
+        to_jsonb(u)->>'school_id' AS school_id,
         COALESCE(to_jsonb(u)->>'account_status', 'ACTIVE') AS account_status,
         r.role_name,
         fr.request_id,
@@ -45,6 +47,7 @@ async function getUsers(req, res) {
           .filter(Boolean)
           .join(" "),
         email: u.email,
+        schoolId: u.school_id,
         role: u.role_name[0] + u.role_name.slice(1).toLowerCase(),
         status:
           u.role_name === "FACULTY"
@@ -161,6 +164,13 @@ async function approveFaculty(req, res) {
       [request.rows[0].request_id, req.session.user.userId],
     );
 
+    await createNotification(client, {
+      userId,
+      title: "Faculty account approved",
+      message: "Your faculty account has been approved. You can now log in.",
+      link: "/login",
+    });
+
     await client.query("COMMIT");
     res.json({ message: "Faculty application approved." });
   } catch (error) {
@@ -172,4 +182,58 @@ async function approveFaculty(req, res) {
   }
 }
 
-module.exports = { getUsers, updateUserStatus, approveFaculty };
+async function rejectFaculty(req, res) {
+  if (!requireAdmin(req, res)) return;
+
+  const userId = Number(req.params.id);
+  if (!Number.isInteger(userId) || userId < 1) {
+    return res.status(400).json({ message: "Invalid user ID." });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+    const request = await client.query(
+      `SELECT fr.request_id
+       FROM public.faculty_requests fr
+       JOIN public.users u ON u.user_id = fr.user_id
+       JOIN public.roles r ON r.role_id = u.role_id
+       WHERE fr.user_id = $1 AND r.role_name = 'FACULTY'
+         AND fr.request_status = 'PENDING'
+       ORDER BY fr.requested_at DESC, fr.request_id DESC
+       LIMIT 1`,
+      [userId],
+    );
+
+    if (!request.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "No pending faculty application found." });
+    }
+
+    await client.query(
+      `UPDATE public.faculty_requests
+       SET request_status = 'REJECTED',
+           reviewed_by = $2,
+           reviewed_at = CURRENT_TIMESTAMP
+       WHERE request_id = $1`,
+      [request.rows[0].request_id, req.session.user.userId],
+    );
+    await createNotification(client, {
+      userId,
+      title: "Faculty application rejected",
+      message: "Your faculty application was rejected by an administrator.",
+      link: "/login",
+    });
+    await client.query("COMMIT");
+    return res.json({ message: "Faculty application rejected." });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Reject faculty error:", error);
+    return res.status(500).json({ message: "Failed to reject faculty." });
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { getUsers, updateUserStatus, approveFaculty, rejectFaculty };

@@ -3,6 +3,7 @@ import Modal from "@/components/Modal.jsx";
 import "@/pages/admin/Components/Status.css";
 import "@/pages/admin/Components/Buttons.css";
 import "./managereservations.css";
+import API_URL from "@/config/api.js";
 
 const filters = ["All", "Pending", "Approved", "Cancelled", "Declined"];
 const viewableStatuses = ["Approved", "In use", "Declined"];
@@ -49,7 +50,7 @@ const [refreshKey, setRefreshKey] = useState(0);
 			setError("");
 
 			const response = await fetch(
-				"http://localhost:5000/api/reservations",
+				`${API_URL}/reservations`,
 				{ credentials: "include" }
 			);
 
@@ -68,6 +69,7 @@ const [refreshKey, setRefreshKey] = useState(0);
 				requester:
 					`${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() ||
 					"Unknown user",
+				schoolId: r.school_id || "",
 				room: r.room_name || `Room ${r.room_id}`,
 				date: String(r.reservation_date).slice(0, 10),
 				time: `${String(r.start_time).slice(0, 5)} - ${String(r.end_time).slice(0, 5)}`,
@@ -132,7 +134,7 @@ async function decide(id, status, note = "") {
             status === "Approved" ? "approve" : "reject";
 
         const response = await fetch(
-            `http://localhost:5000/api/reservations/${id}/${endpoint}`,
+            `${API_URL}/reservations/${id}/${endpoint}`,
             {
                 method: "POST",
                 credentials: "include",
@@ -297,7 +299,7 @@ async function decide(id, status, note = "") {
 
 						<dl className="detail-grid">
 							<div className="detail-item"><dt>Requester</dt><dd>{details.requester}</dd></div>
-							<div className="detail-item"><dt>School ID</dt><dd>{details.schoolId || `2024-${details.id.replace(/\D/g, "")}`}</dd></div>
+							<div className="detail-item"><dt>School ID</dt><dd>{details.schoolId || "—"}</dd></div>
 							<div className="detail-item"><dt>Room</dt><dd>{details.room}</dd></div>
 							<div className="detail-item"><dt>Date &amp; Time</dt><dd>{formatDate(details.date)} {details.time}</dd></div>
 							<div className="detail-item"><dt>Duration</dt><dd>{details.hours || 1} hr{(details.hours || 1) === 1 ? "" : "s"}</dd></div>

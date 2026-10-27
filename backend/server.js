@@ -10,11 +10,12 @@ const roomRoutes = require("./src/routes/roomRoutes");
 const reservationRoutes = require("./src/routes/reservationRoutes");
 const authRoutes = require("./src/routes/authRoutes");
 const userRoutes = require("./src/routes/userRoutes");
+const notificationRoutes = require("./src/routes/notificationRoutes");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
-const allowedOrigins = [
+const defaultOrigins = [
   "http://localhost:5173",
   "http://localhost:5174",
   "http://127.0.0.1:5173",
@@ -22,6 +23,11 @@ const allowedOrigins = [
   "http://192.168.1.29:5173",
   "http://192.168.1.29:5174",
 ];
+const allowedOrigins = (
+  process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(",")
+    : defaultOrigins
+).map((origin) => origin.trim()).filter(Boolean);
 
 app.use(
   cors({
@@ -78,6 +84,7 @@ app.use("/api/rooms", roomRoutes);
 app.use("/api/reservations", reservationRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import "./reservation.css";
+import API_URL from "@/config/api.js";
 
 // ---------- Dates ----------
 const key = (d) => d.toLocaleDateString("en-CA"); // local YYYY-MM-DD
@@ -54,8 +55,6 @@ const RULES = [
   "Only reservations added to the summary are submitted",
   "Each request is approved or rejected separately",
 ];
-
-const API_URL = "http://localhost:5000/api";
 
 const taken = (booked, room, d) => booked[`${room}|${d}`] || [];
 const isFull = (room, d, booked) => {

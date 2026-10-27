@@ -5,16 +5,24 @@ const transporter = require("../config/mailer");
 
 // REGISTER
 async function register(req, res) {
-  const { firstName, middleName, lastName, email, password, role } = req.body;
+  const {
+    firstName,
+    middleName,
+    lastName,
+    email,
+    schoolId,
+    password,
+    role,
+  } = req.body;
 
-  // Validate required fields.
-  if (!firstName || !lastName || !email || !password || !role) {
+  if (!firstName || !lastName || !email || !schoolId || !password || !role) {
     return res.status(400).json({
       message: "Please complete all required fields.",
     });
   }
 
   const normalizedEmail = email.trim().toLowerCase();
+  const normalizedSchoolId = schoolId.trim();
   const normalizedRole = role.trim().toUpperCase();
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -76,6 +84,25 @@ async function register(req, res) {
       [normalizedEmail],
     );
 
+    const existingSchoolId = await client.query(
+      `SELECT user_id
+       FROM public.users
+       WHERE school_id = $1`,
+      [normalizedSchoolId],
+    );
+
+    if (
+      existingSchoolId.rows.length > 0 &&
+      (existingUser.rows.length === 0 ||
+        existingSchoolId.rows[0].user_id !== existingUser.rows[0].user_id)
+    ) {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        message: "This school ID is already registered.",
+      });
+    }
+
     // If the account exists, check whether verification can be resent.
     if (existingUser.rows.length > 0) {
       const existing = existingUser.rows[0];
@@ -104,17 +131,7 @@ async function register(req, res) {
         });
       }
 
-      // This resend process applies only to student accounts.
-      if (normalizedRole !== "STUDENT") {
-        await client.query("ROLLBACK");
-
-        return res.status(409).json({
-          message:
-            "This faculty account is already registered. Please contact the administrator if you need assistance.",
-        });
-      }
-
-      // Check whether the student's email has already been verified.
+      // Check whether the account's email has already been verified.
       const verificationStatus = await client.query(
         `SELECT EXISTS (
            SELECT 1
@@ -133,6 +150,27 @@ async function register(req, res) {
         });
       }
 
+      const cooldown = await client.query(
+        `SELECT created_at
+         FROM public.email_verifications
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [existing.user_id],
+      );
+
+      if (
+        cooldown.rows.length > 0 &&
+        Date.now() - new Date(cooldown.rows[0].created_at).getTime() < 60_000
+      ) {
+        await client.query("ROLLBACK");
+
+        return res.status(429).json({
+          message:
+            "Please wait at least 60 seconds before requesting another verification email.",
+        });
+      }
+
       // Generate a fresh verification token.
       const newToken = crypto.randomBytes(32).toString("hex");
 
@@ -145,7 +183,7 @@ async function register(req, res) {
       await client.query(
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
         [existing.user_id, newTokenHash],
       );
 
@@ -153,25 +191,10 @@ async function register(req, res) {
 
       // Send a new verification email.
       try {
-        const verificationUrl =
-          `${process.env.APP_BASE_URL}/api/auth/verify-email` +
-          `?token=${encodeURIComponent(newToken)}`;
-
-        await transporter.sendMail({
-          from: process.env.EMAIL_USER,
-          to: normalizedEmail,
-          subject: "Verify your RoomReserve account",
-          text:
-            `Hello ${firstName},\n\n` +
-            "Please verify your email address using this link:\n" +
-            `${verificationUrl}\n\n` +
-            "This link expires in 30 minutes.",
-          html: `
-            <p>Hello ${firstName},</p>
-            <p>Please verify your email address using the link below:</p>
-            <p><a href="${verificationUrl}">Verify My Email</a></p>
-            <p>This link expires in 30 minutes.</p>
-          `,
+        await sendVerificationEmail({
+          email: normalizedEmail,
+          firstName,
+          token: newToken,
         });
 
         return res.status(200).json({
@@ -194,14 +217,15 @@ async function register(req, res) {
     // Create the new account.
     const userResult = await client.query(
       `INSERT INTO public.users
-         (first_name, middle_name, last_name, email, password_hash, role_id)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (first_name, middle_name, last_name, email, school_id, password_hash, role_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING user_id`,
       [
         firstName.trim(),
         middleName ? middleName.trim() : null,
         lastName.trim(),
         normalizedEmail,
+        normalizedSchoolId,
         passwordHash,
         roleId,
       ],
@@ -209,8 +233,8 @@ async function register(req, res) {
 
     userId = userResult.rows[0].user_id;
 
-    // Create a verification token for students.
-    if (normalizedRole === "STUDENT") {
+    // Both students and faculty must verify their email addresses.
+    if (["STUDENT", "FACULTY"].includes(normalizedRole)) {
       verificationToken = crypto.randomBytes(32).toString("hex");
 
       const tokenHash = crypto
@@ -221,12 +245,12 @@ async function register(req, res) {
       await client.query(
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
         [userId, tokenHash],
       );
     }
 
-    // Create a faculty approval request.
+    // Create a faculty approval request after registration.
     if (normalizedRole === "FACULTY") {
       await client.query(
         `INSERT INTO public.faculty_requests (user_id)
@@ -273,35 +297,20 @@ async function register(req, res) {
   // Send the verification email for a new student account.
   if (verificationToken) {
     try {
-      const verificationUrl =
-        `${process.env.APP_BASE_URL}/api/auth/verify-email` +
-        `?token=${encodeURIComponent(verificationToken)}`;
-
-      await transporter.sendMail({
-        from: process.env.EMAIL_USER,
-        to: normalizedEmail,
-        subject: "Verify your RoomReserve account",
-        text:
-          `Hello ${firstName},\n\n` +
-          "Please verify your email address by opening this link:\n" +
-          `${verificationUrl}\n\n` +
-          "This link expires in 30 minutes.",
-        html: `
-          <p>Hello ${firstName},</p>
-          <p>Please verify your email address by clicking the link below:</p>
-          <p><a href="${verificationUrl}">Verify My Email</a></p>
-          <p>This link expires in 30 minutes.</p>
-        `,
+      await sendVerificationEmail({
+        email: normalizedEmail,
+        firstName,
+        token: verificationToken,
       });
 
       return res.status(201).json({
         message:
-          "Registration successful! Please check your email to verify your account.",
+          "Verification email sent. It may take several minutes to arrive.",
       });
     } catch (emailError) {
       console.error("Verification email error:", emailError);
 
-      return res.status(201).json({
+      return res.status(503).json({
         message:
           "Your account was created, but the verification email could not be sent. Please contact the administrator.",
       });
@@ -314,6 +323,192 @@ async function register(req, res) {
       "Faculty registration submitted successfully. Your account is awaiting approval.",
   });
 }
+
+async function sendVerificationEmail({ email, firstName, token }) {
+  const verificationUrl =
+    `${process.env.APP_BASE_URL}/api/auth/verify-email` +
+    `?token=${encodeURIComponent(token)}`;
+
+  const mailInfo = await transporter.sendMail({
+    from: `"RoomReserve" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: "Verify your RoomReserve account",
+    text:
+      `Hello ${firstName},\n\n` +
+      "Welcome to RoomReserve. Please verify your email address using the link below:\n" +
+      `${verificationUrl}\n\n` +
+      "This link expires in 60 minutes.\n\n" +
+      "If you did not create a RoomReserve account, you can ignore this email.",
+    html: `
+      <div style="margin:0;padding:32px 16px;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+        <div style="max-width:560px;margin:0 auto;background:#fcfaf5;border:1px solid #d8d0c0;border-radius:16px;overflow:hidden;box-shadow:0 10px 28px rgba(13,45,32,.12);">
+          <div style="padding:28px 32px;background:#123d2c;color:#ffffff;">
+            <div style="font-size:22px;font-weight:700;letter-spacing:.2px;">
+              <span style="display:inline-block;margin-right:8px;padding:7px 10px;background:#f5a524;border-radius:8px;color:#1e293b;">R</span>
+              Roomly
+            </div>
+            <p style="margin:18px 0 0;color:#d9ebe0;font-size:14px;line-height:1.5;">
+              Every room, every hour, no double bookings.
+            </p>
+          </div>
+
+          <div style="padding:32px;">
+            <p style="margin:0 0 12px;font-size:16px;">Hello ${firstName},</p>
+            <h1 style="margin:0 0 14px;color:#0d2d20;font-size:26px;line-height:1.2;">
+              Verify your email address
+            </h1>
+            <p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6;">
+              Welcome to RoomReserve. Confirm your email to activate your account
+              and start reserving campus rooms.
+            </p>
+
+            <div style="margin:0 0 24px;text-align:center;">
+              <a href="${verificationUrl}" style="display:inline-block;padding:13px 22px;background:#166534;border-radius:8px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">
+                Verify My Email
+              </a>
+            </div>
+
+            <div style="padding:14px 16px;background:#fff8e7;border-left:4px solid #f5a524;border-radius:6px;color:#475569;font-size:13px;line-height:1.5;">
+              This verification link expires in <strong>60 minutes</strong>.
+            </div>
+
+            <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">
+              If you did not create a RoomReserve account, you can safely ignore
+              this email.
+            </p>
+          </div>
+
+          <div style="padding:18px 32px;background:#f1ede4;color:#64748b;font-size:12px;line-height:1.5;text-align:center;">
+            RoomReserve · Campus room reservations made simple
+          </div>
+        </div>
+      </div>
+    `,
+  });
+
+  if (!mailInfo.accepted?.includes(email) || mailInfo.rejected?.includes(email)) {
+    throw new Error(
+      `SMTP did not accept verification recipient ${email}. ` +
+        `Accepted: ${mailInfo.accepted?.join(", ") || "none"}; ` +
+        `Rejected: ${mailInfo.rejected?.join(", ") || "none"}`,
+    );
+  }
+
+  console.log(
+    "Verification email accepted by SMTP:",
+    mailInfo.messageId,
+    "recipient:",
+    email,
+    "response:",
+    mailInfo.response,
+  );
+}
+
+async function resendVerification(req, res) {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        message: "Email and password are required.",
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    let client;
+
+    try {
+      client = await pool.connect();
+      const userResult = await client.query(
+        `SELECT u.user_id, u.first_name, u.password_hash, r.role_name
+         FROM public.users u
+         JOIN public.roles r ON r.role_id = u.role_id
+         WHERE LOWER(u.email) = $1`,
+        [normalizedEmail],
+      );
+
+      if (userResult.rows.length === 0) {
+        return res.status(200).json({
+          message:
+            "If an unverified account exists for this email, a verification email will be sent.",
+        });
+      }
+
+      const user = userResult.rows[0];
+      const passwordMatches = await bcrypt.compare(password, user.password_hash);
+
+      if (!passwordMatches || user.role_name.toUpperCase() !== "STUDENT") {
+        return res.status(200).json({
+          message:
+            "If an unverified account exists for this email, a verification email will be sent.",
+        });
+      }
+
+      const verificationStatus = await client.query(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM public.email_verifications
+           WHERE user_id = $1 AND verified_at IS NOT NULL
+         ) AS is_verified`,
+        [user.user_id],
+      );
+
+      if (verificationStatus.rows[0].is_verified) {
+        return res.status(409).json({
+          message: "This email is already verified. Please log in.",
+        });
+      }
+
+      const latestToken = await client.query(
+        `SELECT created_at
+         FROM public.email_verifications
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [user.user_id],
+      );
+
+      if (
+        latestToken.rows.length > 0 &&
+        Date.now() - new Date(latestToken.rows[0].created_at).getTime() < 60_000
+      ) {
+        return res.status(429).json({
+          message:
+            "Please wait at least 60 seconds before requesting another verification email.",
+        });
+      }
+
+      const token = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+
+      await client.query(
+        `INSERT INTO public.email_verifications
+           (user_id, verification_code, expires_at)
+         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
+        [user.user_id, tokenHash],
+      );
+
+      await sendVerificationEmail({
+        email: normalizedEmail,
+        firstName: user.first_name,
+        token,
+      });
+
+      return res.status(200).json({
+        message:
+          "Verification email sent. It may take several minutes to arrive.",
+      });
+    } catch (error) {
+      console.error("Resend verification email error:", error);
+
+      return res.status(503).json({
+        message: "The verification email could not be sent. Please try again later.",
+      });
+    } finally {
+      if (client) {
+        client.release();
+      }
+    }
+  }
 
 // LOGIN
 async function login(req, res) {
@@ -333,6 +528,8 @@ async function login(req, res) {
          u.middle_name,
          u.last_name,
          u.email,
+         u.school_id,
+         u.account_status,
          u.password_hash,
          u.role_id,
          r.role_name
@@ -358,10 +555,16 @@ async function login(req, res) {
       });
     }
 
+    if (user.account_status === "SUSPENDED") {
+      return res.status(403).json({
+        message: "Your account has been suspended. Please contact an administrator.",
+      });
+    }
+
     const roleName = user.role_name.toUpperCase();
 
-    // Students must verify their email before logging in.
-    if (roleName === "STUDENT") {
+    // Students and faculty must verify their email before logging in.
+    if (["STUDENT", "FACULTY"].includes(roleName)) {
       const verificationResult = await pool.query(
         `SELECT EXISTS (
            SELECT 1
@@ -407,6 +610,7 @@ async function login(req, res) {
       middleName: user.middle_name,
       lastName: user.last_name,
       email: user.email,
+      schoolId: user.school_id,
       role: roleName,
     };
 
@@ -428,7 +632,7 @@ async function verifyEmail(req, res) {
   const { token } = req.query;
 
   if (!token) {
-    return res.status(400).send("Verification token is missing.");
+    return redirectToVerificationResult(res, "error");
   }
 
   try {
@@ -445,19 +649,24 @@ async function verifyEmail(req, res) {
     );
 
     if (result.rows.length === 0) {
-      return res
-        .status(400)
-        .send("This verification link is invalid, expired, or already used.");
+      return redirectToVerificationResult(res, "error");
     }
 
-    return res
-      .status(200)
-      .send("Email verified successfully! You can now log in.");
+    return redirectToVerificationResult(res, "success");
   } catch (error) {
     console.error("Email verification error:", error);
 
-    return res.status(500).send("Unable to verify your email.");
+    return redirectToVerificationResult(res, "error");
   }
+}
+
+function redirectToVerificationResult(res, result) {
+  const frontendBaseUrl =
+    process.env.FRONTEND_BASE_URL || "http://localhost:5173";
+  const verificationUrl = new URL("/login", frontendBaseUrl);
+
+  verificationUrl.searchParams.set("verification", result);
+  return res.redirect(303, verificationUrl.toString());
 }
 
 // GET CURRENT USER
@@ -500,6 +709,7 @@ function logout(req, res) {
 
 module.exports = {
   register,
+  resendVerification,
   login,
   verifyEmail,
   getMe,
