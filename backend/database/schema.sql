@@ -21,6 +21,10 @@ CREATE TABLE
 		phone_number VARCHAR(20),
 		password_hash TEXT NOT NULL,
 		role_id INTEGER NOT NULL,
+		account_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+		CONSTRAINT chk_user_account_status CHECK (
+			account_status IN ('ACTIVE', 'SUSPENDED')
+		),
 		CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles (role_id)
 	);
 
@@ -44,6 +48,7 @@ CREATE TABLE
 		start_time TIME NOT NULL,
 		end_time TIME NOT NULL,
 		purpose TEXT NOT NULL,
+		attendee_count INTEGER NOT NULL CHECK (attendee_count > 0),
 		status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -52,6 +57,7 @@ CREATE TABLE
 		cancelled_by INTEGER,
 		cancelled_at TIMESTAMP,
 		cancellation_reason TEXT,
+		rejection_reason TEXT,
 		CONSTRAINT fk_reservation_user FOREIGN KEY (user_id) REFERENCES users (user_id),
 		CONSTRAINT fk_reservation_room FOREIGN KEY (room_id) REFERENCES rooms (room_id),
 		CONSTRAINT fk_reservation_approved_by FOREIGN KEY (approved_by) REFERENCES users (user_id),
@@ -77,8 +83,11 @@ CREATE TABLE IF NOT EXISTS email_verifications (
 CREATE TABLE IF NOT EXISTS faculty_requests (
     request_id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    request_status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    requested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_by INTEGER REFERENCES users(user_id),
+    reviewed_at TIMESTAMP,
+    remarks TEXT,
     CONSTRAINT chk_faculty_request_status
-        CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED'))
+        CHECK (request_status IN ('PENDING', 'APPROVED', 'REJECTED'))
 );

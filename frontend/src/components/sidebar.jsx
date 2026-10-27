@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../context/Authcontext.jsx";
-import "./componentsCss/sidebar.css";
+import { useAuth } from "@/context/Authcontext.jsx";
+import "./Sidebar.css";
 
 // Named icon set shared by the sidebar and other tables.
 const ICONS = {
@@ -35,10 +35,7 @@ const userLinks = [
 	["My Reservations", "/my-reservations", "calendar"],
 ];
 
-const NOTES = [ // mock: replace with API
-	{ id: 1, text: "Lecture Hall A booking was approved", to: "/my-reservations" },
-	{ id: 2, text: "Faculty Meeting Room request is pending", to: "/my-reservations" },
-];
+const NOTES = [];
 
 function Bell() {
 	const [open, setOpen] = useState(false);
@@ -99,7 +96,7 @@ function Sidebar() {
 			{/* Desktop sidebar */}
 			<aside className="sidebar">
 				<div className="sb-header">
-					<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>Roomly</NavLink>
+					<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>RoomReserve</NavLink>
 					<Bell />
 				</div>
 

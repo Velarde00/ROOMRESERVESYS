@@ -7,18 +7,19 @@ import {
   Outlet,
 } from "react-router-dom";
 
-import Login from "./pages/login";
-import Register from "./pages/register";
+import Login from "@/pages/authentication/Login";
+import Register from "@/pages/authentication/Register";
 import "./App.css";
-import UserRoom from "./user/user-room.jsx";
-import UserReservations from "./user/user-reservations";
-import Reservation from "./user/reservation.jsx";
-import AdminDash from "./admin/admindashboard";
-import AdminAnalytics from "./admin/adminanalytics";
-import ManageReservation from "./admin/managereversations";
-import RoomControl from "./admin/managerooms";
-import UserControl from "./admin/manageusers";
-import SideBar from "./components/sidebar.jsx";
+import UserRoom from "@/pages/user/BrowseRooms/BrowseRooms";
+import UserReservations from "@/pages/user/MyReservations/MyReservations";
+import Reservation from "@/pages/user/Reservation/reservation";
+import AdminDash from "@/pages/admin/Dashboard/Dashboard";
+import AdminAnalytics from "@/pages/admin/Analytics/Analytics";
+import ManageReservation from "@/pages/admin/ManageReservation/ManageReservation";
+import RoomControl from "@/pages/admin/ManageRooms/ManageRooms";
+import UserControl from "@/pages/admin/ManageUsers/ManageUsers";
+import SideBar from "@/components/sidebar";
+
 
 // Shows the navbar + sidebar around every page placed inside it.
 // Same layout for user and admin pages: the sidebar picks its links itself.

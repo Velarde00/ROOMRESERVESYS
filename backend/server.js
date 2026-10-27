@@ -9,6 +9,7 @@ console.log("Starting RoomReserve backend...");
 const roomRoutes = require("./src/routes/roomRoutes");
 const reservationRoutes = require("./src/routes/reservationRoutes");
 const authRoutes = require("./src/routes/authRoutes");
+const userRoutes = require("./src/routes/userRoutes");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -76,6 +77,7 @@ app.get("/", (req, res) => {
 app.use("/api/rooms", roomRoutes);
 app.use("/api/reservations", reservationRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

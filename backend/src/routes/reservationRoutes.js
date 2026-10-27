@@ -4,6 +4,7 @@ const {
     createReservation,
     getReservations,
     getReservationById,
+    getReservationAvailability,
     approveReservation,
     rejectReservation,
     cancelReservation,
@@ -12,6 +13,7 @@ const {
 const router = express.Router();
 
 router.get("/", getReservations);
+router.get("/availability", getReservationAvailability);
 router.get("/:id", getReservationById);
 
 router.post("/", createReservation);

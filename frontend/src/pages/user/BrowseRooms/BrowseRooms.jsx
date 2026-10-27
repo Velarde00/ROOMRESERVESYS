@@ -1,0 +1,483 @@
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import "./BrowseRooms.css";
+
+const iso = (d = 0) =>
+  new Date(Date.now() + d * 864e5).toLocaleDateString("en-CA"); // YYYY-MM-DD
+
+const API_URL = "http://localhost:5000/api";
+
+const AMENITY_FALLBACK = [];
+
+const TYPES = ["All", "Lecture", "Laboratory", "Meeting", "Auditorium"];
+const CAPS = [
+  ["", "Any"],
+  ["20", "20+ seats"],
+  ["50", "50+ seats"],
+  ["100", "100+ seats"],
+  ["200", "200+ seats"],
+];
+const AMENITIES = ["Projector", "PCs", "Aircon"];
+const INIT = {
+  query: "",
+  type: "All",
+  people: "",
+  date: "",
+  from: "",
+  to: "",
+  fac: [],
+};
+
+const TIMES = Array.from({ length: 25 }, (_, i) => 7 + i / 2); // 7:00 AM - 7:00 PM, 30-min steps
+const timeLabel = (h) =>
+  `${Math.floor(h) % 12 || 12}:${h % 1 ? "30" : "00"} ${h < 12 ? "AM" : "PM"}`;
+const dateLabel = (d) =>
+  new Date(`${d}T00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+
+const ICONS = {
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </>
+  ),
+  people: (
+    <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+  ),
+};
+const Icon = ({ name }) => (
+  <svg className="rooms-icon" viewBox="0 0 24 24" aria-hidden="true">
+    {ICONS[name]}
+  </svg>
+);
+
+const Opt = ({ type = "radio", ...p }) => (
+  <label className="rooms-opt">
+    <input type={type} checked={p.checked} onChange={p.onChange} />
+    {p.children}
+  </label>
+);
+
+// Dropdown; `open` lives in the page so only one is open at a time
+const Pop = ({ id, open, setOpen, label, active, children }) => (
+  <div className="rooms-pop">
+    <button
+      type="button"
+      className={`rooms-pop-btn${active ? " is-active" : ""}`}
+      aria-expanded={open === id}
+      onClick={() => setOpen(open === id ? null : id)}
+    >
+      {label} ▾
+    </button>
+    {open === id && <div className="rooms-pop-menu">{children}</div>}
+  </div>
+);
+
+const toMinutes = (time) => {
+  if (typeof time === "number") {
+    return time * 60;
+  }
+
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
+const bookedAt = (roomId, date, from, to, bookings) =>
+  bookings.some(
+    (b) =>
+      String(b.room_id) === String(roomId) &&
+      b.reservation_date === date &&
+      toMinutes(from) < toMinutes(b.end_time) &&
+      toMinutes(to) > toMinutes(b.start_time),
+  );
+// carry = chosen date/time, passed on to the reservation form
+function RoomCard({ room, carry, i, bookedReservations }) {
+  const n = bookedReservations.filter(
+    (b) =>
+      String(b.room_id) === String(room.id) && b.reservation_date === iso(),
+  ).length;
+  const status = !room.active
+    ? ["Inactive", "off"]
+    : [n ? `${n} booking${n === 1 ? "" : "s"} today` : "Free today", "free"];
+  const Tag = room.active ? Link : "div"; // inactive rooms are shown but not reservable
+  const props = room.active
+    ? {
+        to: `/reservation?${new URLSearchParams([
+          ["room", String(room.id)],
+          ...carry,
+        ])}`,
+      }
+    : { "aria-disabled": true };
+
+  return (
+    <Tag
+      className={`rooms-card${room.active ? "" : " rooms-card-inactive"}`}
+      style={{ "--i": i % 12 }}
+      {...props}
+    >
+      <div className="rooms-card-top">
+        <span className="rooms-code">{room.code}</span>
+        <span className={`rooms-status rooms-status-${status[1]}`}>
+          {status[0]}
+        </span>
+      </div>
+      <h2 className="rooms-name">{room.name}</h2>
+      <p className="rooms-location">
+        <Icon name="pin" /> {room.building} · Floor {room.floor}
+      </p>
+      <ul className="rooms-tags">
+        {room.facilities.map((x) => (
+          <li key={x}>{x}</li>
+        ))}
+      </ul>
+      <div className="rooms-card-bottom">
+        <span className="rooms-capacity">
+          <Icon name="people" /> {room.capacity}
+        </span>
+        <span className="rooms-type">{room.type}</span>
+      </div>
+    </Tag>
+  );
+}
+
+export default function UserRoom() {
+  const [f, setF] = useState(INIT);
+  const [open, setOpen] = useState(null);
+
+  const [roomsData, setRoomsData] = useState([]);
+  const [loadingRooms, setLoadingRooms] = useState(true);
+  const [roomsError, setRoomsError] = useState("");
+
+  const [bookedReservations, setBookedReservations] = useState([]);
+  const [availabilityError, setAvailabilityError] = useState("");
+
+  const ROOMS = roomsData;
+  const set = (patch) => setF((p) => ({ ...p, ...patch }));
+  let firstName = "";
+  try {
+    firstName = JSON.parse(sessionStorage.getItem("user") || "{}").first_name;
+  } catch {}
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchRooms = async () => {
+      try {
+        setLoadingRooms(true);
+        setRoomsError("");
+
+        const response = await fetch(`${API_URL}/rooms`, {
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          throw new Error(`Failed to load rooms (${response.status})`);
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data)) {
+          throw new Error("The rooms API returned an unexpected response.");
+        }
+
+        if (!cancelled) {
+          const mappedRooms = data.map((room) => ({
+            id: room.room_id,
+            code: `ROOM-${room.room_id}`,
+            name: room.room_name,
+            building: room.location,
+            floor: "Not specified",
+            facilities: AMENITY_FALLBACK,
+            capacity: room.capacity,
+            type: "All",
+            active: room.status === "ACTIVE",
+          }));
+
+          setRoomsData(mappedRooms);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setRoomsError(error.message || "Unable to load rooms.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingRooms(false);
+        }
+      }
+    };
+
+    fetchRooms();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchAvailability = async () => {
+      try {
+        setAvailabilityError("");
+
+        const response = await fetch(`${API_URL}/reservations/availability`, {
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to load reservation availability (${response.status})`,
+          );
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data)) {
+          throw new Error("Unexpected availability data received.");
+        }
+
+        if (!cancelled) {
+          setBookedReservations(data);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAvailabilityError(
+            error.message || "Unable to load reservation availability.",
+          );
+        }
+      }
+    };
+
+    fetchAvailability();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Close the open dropdown on any outside tap/click (pointer events cover touch too)
+  useEffect(() => {
+    const close = (e) => e.target.closest(".rooms-pop") || setOpen(null);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+
+  const q = f.query.trim().toLowerCase();
+  const slotSet = Boolean(f.date && f.from && f.to);
+
+  const rooms = ROOMS.filter(
+    (r) =>
+      (f.type === "All" || r.type === f.type) &&
+      r.capacity >= (+f.people || 0) &&
+      f.fac.every((x) => r.facilities.includes(x)) &&
+      (!q ||
+        [r.name, r.code, r.building].some((v) =>
+          v.toLowerCase().includes(q),
+        )) &&
+      (!slotSet ||
+        (r.active &&
+          !bookedAt(r.id, f.date, +f.from, +f.to, bookedReservations))),
+  );
+
+  // Removable chips: [label, patch that undoes it]
+  const chips = [
+    f.type !== "All" && [f.type, { type: "All" }],
+    slotSet && [
+      `${dateLabel(f.date)}, ${timeLabel(+f.from)} - ${timeLabel(+f.to)}`,
+      { date: "", from: "", to: "" },
+    ],
+    f.people && [`${f.people}+ seats`, { people: "" }],
+    ...f.fac.map((x) => [x, { fac: f.fac.filter((y) => y !== x) }]),
+  ].filter(Boolean);
+  const carry = slotSet
+    ? [
+        ["date", f.date],
+        ["from", f.from],
+        ["to", f.to],
+      ]
+    : [];
+  const pop = { open, setOpen };
+
+  return (
+    <main className="rooms-page">
+      <header>
+        <p className="rooms-eyebrow">Hello, {firstName || "there"}</p>
+        <h1 className="rooms-title">Browse rooms</h1>
+      </header>
+
+      <section className="rooms-filters" aria-label="Filter rooms">
+        <div className="rooms-search">
+          <label className="rooms-search-field">
+            <Icon name="search" />
+            <input
+              type="search"
+              value={f.query}
+              onChange={(e) => set({ query: e.target.value })}
+              placeholder="Search name, code or building"
+              aria-label="Search rooms"
+            />
+          </label>
+
+          <Pop id="when" {...pop} label="Date & time" active={slotSet}>
+            <input
+              type="date"
+              min={iso()}
+              value={f.date}
+              onChange={(e) => set({ date: e.target.value })}
+              aria-label="Date"
+            />
+            <select
+              value={f.from}
+              onChange={(e) => set({ from: e.target.value, to: "" })}
+              aria-label="Start time"
+            >
+              <option value="">Start</option>
+              {TIMES.slice(0, -1).map((h) => (
+                <option key={h} value={h}>
+                  {timeLabel(h)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={f.to}
+              onChange={(e) => set({ to: e.target.value })}
+              disabled={!f.from}
+              aria-label="End time"
+            >
+              <option value="">End</option>
+              {TIMES.filter((h) => h > +f.from && h <= +f.from + 3).map((h) => (
+                <option key={h} value={h}>
+                  {timeLabel(h)}
+                </option>
+              ))}
+            </select>
+          </Pop>
+
+          <Pop id="cap" {...pop} label="Capacity" active={Boolean(f.people)}>
+            {CAPS.map(([v, label]) => (
+              <Opt
+                key={label}
+                checked={f.people === v}
+                onChange={() => set({ people: v })}
+              >
+                {label}
+              </Opt>
+            ))}
+          </Pop>
+
+          <Pop id="fac" {...pop} label="Amenities" active={f.fac.length > 0}>
+            {AMENITIES.map((x) => (
+              <Opt
+                key={x}
+                type="checkbox"
+                checked={f.fac.includes(x)}
+                onChange={() =>
+                  set({
+                    fac: f.fac.includes(x)
+                      ? f.fac.filter((y) => y !== x)
+                      : [...f.fac, x],
+                  })
+                }
+              >
+                {x}
+              </Opt>
+            ))}
+          </Pop>
+        </div>
+
+        <div
+          className="rooms-chips"
+          role="group"
+          aria-label="Filter by room type"
+        >
+          {TYPES.map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={`rooms-chip${f.type === t ? " rooms-chip-active" : ""}`}
+              aria-pressed={f.type === t}
+              onClick={() => set({ type: t })}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+
+        {chips.length > 0 && (
+          <div className="rooms-active">
+            {chips.map(([label, patch]) => (
+              <button
+                key={label}
+                type="button"
+                className="rooms-tag"
+                onClick={() => set(patch)}
+                aria-label={`Remove ${label}`}
+              >
+                {label} ✕
+              </button>
+            ))}
+            <button
+              type="button"
+              className="rooms-link"
+              onClick={() => setF({ ...INIT, query: f.query })}
+            >
+              Clear all
+            </button>
+          </div>
+        )}
+      </section>
+
+      {loadingRooms ? (
+        <div className="rooms-empty">
+          <h2>Loading rooms...</h2>
+          <p>Please wait while we fetch the available rooms.</p>
+        </div>
+      ) : roomsError ? (
+        <div className="rooms-empty">
+          <h2>Unable to load rooms</h2>
+          <p>{roomsError}</p>
+          <button
+            type="button"
+            className="rooms-clear"
+            onClick={() => window.location.reload()}
+          >
+            Try again
+          </button>
+        </div>
+      ) : rooms.length === 0 ? (
+        <div className="rooms-empty">
+          <h2>No rooms match your search</h2>
+          <p>Try a different name, room type or time slot.</p>
+          <button
+            type="button"
+            className="rooms-clear"
+            onClick={() => setF(INIT)}
+          >
+            Clear all
+          </button>
+        </div>
+      ) : (
+        <section className="rooms-grid" aria-label="Rooms">
+          {rooms.map((room, i) => (
+            <RoomCard
+              key={room.id}
+              room={room}
+              carry={carry}
+              i={i}
+              bookedReservations={bookedReservations}
+            />
+          ))}
+        </section>
+      )}
+    </main>
+  );
+}

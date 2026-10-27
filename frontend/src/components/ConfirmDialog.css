@@ -1,0 +1,114 @@
+.confirm-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
+.confirm-dialog-message {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	color: #56635b;
+	font-size: 13px;
+	line-height: 1.55;
+	text-align: center;
+}
+
+.confirm-dialog-message h4 {
+	margin: 0;
+	color: #202923;
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.confirm-dialog-message p {
+	max-width: 340px;
+	margin: 0;
+}
+
+.confirm-dialog-icon {
+	display: grid;
+	flex: 0 0 30px;
+	width: 30px;
+	height: 30px;
+	place-items: center;
+	border-radius: 50%;
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.confirm-dialog-icon.primary {
+	background: #e8f3eb;
+	color: #24563c;
+}
+
+.confirm-dialog-icon.danger {
+	background: #fbe9e7;
+	color: #853f34;
+}
+
+.confirm-dialog-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding-top: 14px;
+	border-top: 1px solid #e8ede8;
+}
+
+.confirm-dialog-actions button {
+	min-height: 36px;
+	padding: 0 16px;
+	border-radius: 8px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.confirm-dialog-confirm.primary {
+	border: 1px solid #24563c;
+	background: #24563c;
+	color: #fff;
+}
+
+.confirm-dialog-confirm.primary:hover {
+	border-color: #1c4530;
+	background: #1c4530;
+	transform: translateY(-1px);
+}
+
+.confirm-dialog-confirm.danger {
+	border: 1px solid #853f34;
+	background: #853f34;
+	color: #fff;
+}
+
+.confirm-dialog-confirm.danger:hover {
+	border-color: #6f352c;
+	background: #6f352c;
+	transform: translateY(-1px);
+}
+
+.confirm-dialog-cancel {
+	border: 1px solid #d7ddd8;
+	background: #fff;
+	color: #56635b;
+}
+
+.confirm-dialog-cancel:hover {
+	border-color: #397c53;
+	background: #f4f8f5;
+	color: #24563c;
+}
+
+.confirm-dialog-actions button:active {
+	transform: translateY(0);
+}
+
+.confirm-dialog-actions button:focus-visible {
+	outline: 2px solid #8aa493;
+	outline-offset: 2px;
+}
