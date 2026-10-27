@@ -1,8 +1,9 @@
 import { createContext, useContext, useState } from "react";
+import API_URL from "@/config/api.js";
 
 const AuthContext = createContext(null);
 
-const API_URL = "http://localhost:5000/api/auth";
+const AUTH_API_URL = `${API_URL}/auth`;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -32,7 +33,7 @@ export function AuthProvider({ children }) {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/logout`, {
+      const response = await fetch(`${AUTH_API_URL}/logout`, {
         method: "POST",
         credentials: "include",
       });

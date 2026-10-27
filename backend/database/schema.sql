@@ -18,11 +18,18 @@ CREATE TABLE
 		last_name VARCHAR(100) NOT NULL,
 		middle_name VARCHAR(100),
 		email VARCHAR(255) NOT NULL UNIQUE,
+		school_id VARCHAR(50),
 		phone_number VARCHAR(20),
 		password_hash TEXT NOT NULL,
 		role_id INTEGER NOT NULL,
+		account_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+		CONSTRAINT chk_account_status CHECK (account_status IN ('ACTIVE', 'SUSPENDED')),
 		CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles (role_id)
 	);
+
+CREATE UNIQUE INDEX IF NOT EXISTS users_school_id_unique_idx
+	ON users (school_id)
+	WHERE school_id IS NOT NULL;
 
 CREATE TABLE
 	rooms (
@@ -44,6 +51,7 @@ CREATE TABLE
 		start_time TIME NOT NULL,
 		end_time TIME NOT NULL,
 		purpose TEXT NOT NULL,
+		attendee_count INTEGER NOT NULL DEFAULT 1,
 		status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
 		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -52,6 +60,7 @@ CREATE TABLE
 		cancelled_by INTEGER,
 		cancelled_at TIMESTAMP,
 		cancellation_reason TEXT,
+		rejection_reason TEXT,
 		CONSTRAINT fk_reservation_user FOREIGN KEY (user_id) REFERENCES users (user_id),
 		CONSTRAINT fk_reservation_room FOREIGN KEY (room_id) REFERENCES rooms (room_id),
 		CONSTRAINT fk_reservation_approved_by FOREIGN KEY (approved_by) REFERENCES users (user_id),
@@ -82,3 +91,17 @@ CREATE TABLE IF NOT EXISTS faculty_requests (
     CONSTRAINT chk_faculty_request_status
         CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED'))
 );
+
+CREATE TABLE IF NOT EXISTS notifications (
+    notification_id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    title VARCHAR(120) NOT NULL,
+    message TEXT NOT NULL,
+    link VARCHAR(255) NOT NULL DEFAULT '/my-reservations',
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at TIMESTAMP NULL
+);
+
+CREATE INDEX IF NOT EXISTS notifications_user_created_idx
+    ON notifications (user_id, created_at DESC);

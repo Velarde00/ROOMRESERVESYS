@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/Authcontext.jsx";
 import "./Sidebar.css";
+import API_URL from "@/config/api.js";
 
 // Named icon set shared by the sidebar and other tables.
 const ICONS = {
@@ -35,15 +36,37 @@ const userLinks = [
 	["My Reservations", "/my-reservations", "calendar"],
 ];
 
-const NOTES = [ // mock: replace with API
-	{ id: 1, text: "Lecture Hall A booking was approved", to: "/my-reservations" },
-	{ id: 2, text: "Faculty Meeting Room request is pending", to: "/my-reservations" },
-];
-
 function Bell() {
 	const [open, setOpen] = useState(false);
-	const [seen, setSeen] = useState(false);
+	const [notifications, setNotifications] = useState([]);
+	const [loading, setLoading] = useState(true);
 	const ref = useRef(null);
+
+	const loadNotifications = async () => {
+		try {
+			const response = await fetch(`${API_URL}/notifications`, {
+				credentials: "include",
+			});
+			if (!response.ok) return;
+			const data = await response.json();
+			setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+		} catch (error) {
+			console.error("Unable to load notifications:", error);
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	useEffect(() => {
+		const timeoutId = setTimeout(() => {
+			void loadNotifications();
+		}, 0);
+		const intervalId = setInterval(loadNotifications, 15000);
+		return () => {
+			clearTimeout(timeoutId);
+			clearInterval(intervalId);
+		};
+	}, []);
 
 	useEffect(() => {
 		const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
@@ -51,18 +74,48 @@ function Bell() {
 		return () => document.removeEventListener("mousedown", close);
 	}, []);
 
+	const openNotifications = async () => {
+		setOpen((current) => !current);
+		if (!open) {
+			setNotifications((current) =>
+				current.map((notification) => ({ ...notification, is_read: true })),
+			);
+			try {
+				await fetch(`${API_URL}/notifications/read`, {
+					method: "POST",
+					credentials: "include",
+				});
+			} catch (error) {
+				console.error("Unable to mark notifications as read:", error);
+			}
+		}
+	};
+
+	const unreadCount = notifications.filter((notification) => !notification.is_read).length;
+
 	return (
 		<div className="bell" ref={ref}>
-			<button className="sb-icon" onClick={() => { setOpen(!open); setSeen(true); }} aria-label="Notifications">
+			<button className="sb-icon" onClick={openNotifications} aria-label="Notifications">
 				<Icon name="bell" />
-				{!seen && NOTES.length > 0 && <i className="bell-badge">{NOTES.length}</i>}
+				{unreadCount > 0 && <i className="bell-badge">{unreadCount}</i>}
 			</button>
 			{open && (
 				<div className="bell-menu">
 					<p className="bell-title">Notifications</p>
-					{NOTES.length
-						? NOTES.map((n) => <Link key={n.id} to={n.to} className="bell-item" onClick={() => setOpen(false)}>{n.text}</Link>)
-						: <p className="bell-empty">You're all caught up.</p>}
+					{loading ? <p className="bell-empty">Loading notifications…</p> :
+						notifications.length
+							? notifications.map((notification) => (
+								<Link
+									key={notification.notification_id}
+									to={notification.link || "/my-reservations"}
+									className={`bell-item ${notification.is_read ? "" : "bell-item-unread"}`}
+									onClick={() => setOpen(false)}
+								>
+									<strong>{notification.title}</strong>
+									<span>{notification.message}</span>
+								</Link>
+							))
+							: <p className="bell-empty">You're all caught up.</p>}
 				</div>
 			)}
 		</div>
@@ -86,7 +139,7 @@ function Sidebar() {
 
 	let user = {};
 	try { user = JSON.parse(sessionStorage.getItem("user") || "{}"); } catch { /* ignore bad data */ }
-	const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || "User";
+	const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || "User";
 	const roleLabel = user.role ? user.role[0].toUpperCase() + user.role.slice(1).toLowerCase() : "User";
 
 	const logout = () => {

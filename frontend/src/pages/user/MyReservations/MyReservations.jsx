@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import "./MyReservations.css";
+import API_URL from "@/config/api.js";
 
 const FILTERS = [
   "all",
@@ -173,7 +174,7 @@ export default function UserReservations() {
         setLoading(true);
         setError("");
 
-        const response = await fetch("http://localhost:5000/api/reservations", {
+        const response = await fetch(`${API_URL}/reservations`, {
           credentials: "include",
         });
 
@@ -193,7 +194,7 @@ export default function UserReservations() {
 
         const formattedReservations = data.map((r) => ({
           id: r.reservation_id,
-          room: `Room ${r.room_id}`,
+          room: r.room_name || `Room ${r.room_id}`,
           code: String(r.room_id),
           type: "",
           date: r.reservation_date,

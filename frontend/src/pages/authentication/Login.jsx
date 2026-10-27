@@ -3,8 +3,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/Authcontext.jsx";
 import AuthHero, { Field, PasswordField, Alert, Submit } from "./AuthHero.jsx";
 import "./auth.css";
+import API_URL from "@/config/api.js";
 
-const API_URL = "http://localhost:5000/api/auth/login";
+const LOGIN_API_URL = `${API_URL}/auth/login`;
 const HOME = {
   student: "/userRoom",
   faculty: "/faculty-dashboard",
@@ -40,7 +41,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const res = await fetch(API_URL, {
+      const res = await fetch(LOGIN_API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

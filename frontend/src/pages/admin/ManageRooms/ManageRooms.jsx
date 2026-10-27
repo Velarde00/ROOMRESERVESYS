@@ -3,6 +3,7 @@ import Modal from "@/components/Modal.jsx";
 import "@/pages/admin/Components/Buttons.css";
 import "@/pages/admin/Components/Status.css";
 import "./ManageRooms.css";
+import API_URL from "@/config/api.js";
 
 const today = new Date().toISOString().slice(0, 10);
 const PAGE_SIZE = 7;
@@ -218,10 +219,10 @@ export default function RoomControl() {
         setError("");
 
         const [roomsRes, reservationsRes] = await Promise.all([
-          fetch("http://localhost:5000/api/rooms", {
+          fetch(`${API_URL}/rooms`, {
             credentials: "include",
           }),
-          fetch("http://localhost:5000/api/reservations", {
+          fetch(`${API_URL}/reservations`, {
             credentials: "include",
           }),
         ]);
@@ -297,7 +298,7 @@ export default function RoomControl() {
 
       const payload = normalizeRoom(newRoom);
 
-      const response = await fetch("http://localhost:5000/api/rooms", {
+      const response = await fetch(`${API_URL}/rooms`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -332,16 +333,27 @@ export default function RoomControl() {
     }
   }
 
-  function handleEdit(e) {
+  async function handleEdit(e) {
     e.preventDefault();
     const updated = normalizeRoom(editDraft);
-    setRooms((prev) =>
-      prev.map((r) =>
-        r.room_id === editRoom.room_id ? { ...r, ...updated } : r,
-      ),
-    );
-    setEditRoom(null);
-    setToast(`${updated.room_name} updated.`);
+    try {
+      setSavingRoom(true);
+      const response = await fetch(`${API_URL}/rooms/${editRoom.room_id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updated),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Failed to update room.");
+      setRooms((prev) => prev.map((r) => r.room_id === editRoom.room_id ? data : r));
+      setEditRoom(null);
+      setToast(`${data.room_name} updated.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingRoom(false);
+    }
   }
 
   return (
