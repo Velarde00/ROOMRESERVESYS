@@ -394,4 +394,12 @@
 	.user-toolbar input {
 		width: 100%;
 	}
+
+	.user-detail-actions {
+		flex-wrap: wrap;
+	}
+
+	.user-detail-actions button {
+		flex: 1 1 110px;
+	}
 }

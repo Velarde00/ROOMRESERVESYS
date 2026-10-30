@@ -446,4 +446,8 @@
 		width: 100%;
 		justify-content: center;
 	}
+
+	.form-row-2 {
+		grid-template-columns: 1fr;
+	}
 }
