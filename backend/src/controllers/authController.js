@@ -73,6 +73,22 @@ async function register(req, res) {
 
     const roleId = roleResult.rows[0].role_id;
 
+    const semesterResult = await client.query(
+      `SELECT semester_id
+       FROM public.semesters
+       WHERE is_current = TRUE
+       LIMIT 1`,
+    );
+
+    if (semesterResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(503).json({
+        message: "Registration is temporarily unavailable because no current semester is configured.",
+      });
+    }
+
+    const currentSemesterId = semesterResult.rows[0].semester_id;
+
     // Check whether the email already exists.
     const existingUser = await client.query(
       `SELECT
@@ -251,12 +267,13 @@ async function register(req, res) {
       );
     }
 
-    // Create a faculty approval request after registration.
-    if (normalizedRole === "FACULTY") {
+    // Create the semester-specific institutional approval request.
+    if (["STUDENT", "FACULTY"].includes(normalizedRole)) {
       await client.query(
-        `INSERT INTO public.faculty_requests (user_id)
-         VALUES ($1)`,
-        [userId],
+        `INSERT INTO public.institutional_verifications
+           (user_id, semester_id, verification_type)
+         VALUES ($1, $2, $3)`,
+        [userId, currentSemesterId, normalizedRole],
       );
     }
 
@@ -583,23 +600,29 @@ async function login(req, res) {
       }
     }
 
-    // Faculty accounts must be approved.
-    if (roleName === "FACULTY") {
-      const facultyResult = await pool.query(
-        `SELECT status
-         FROM public.faculty_requests
-         WHERE user_id = $1
-         ORDER BY created_at DESC
+    // Student and faculty accounts must be approved for the current semester.
+    if (["STUDENT", "FACULTY"].includes(roleName)) {
+      const institutionalResult = await pool.query(
+        `SELECT iv.status
+         FROM public.institutional_verifications iv
+         JOIN public.semesters s ON s.semester_id = iv.semester_id
+         WHERE iv.user_id = $1
+           AND iv.verification_type = $2
+           AND s.is_current = TRUE
+         ORDER BY iv.submitted_at DESC
          LIMIT 1`,
-        [user.user_id],
+        [user.user_id, roleName],
       );
 
       if (
-        facultyResult.rows.length === 0 ||
-        facultyResult.rows[0].status !== "APPROVED"
+        institutionalResult.rows.length === 0 ||
+        institutionalResult.rows[0].status !== "APPROVED"
       ) {
         return res.status(403).json({
-          message: "Your faculty account is awaiting approval.",
+          message:
+            roleName === "FACULTY"
+              ? "Your faculty account is awaiting approval."
+              : "Your institutional verification is awaiting approval.",
         });
       }
     }
