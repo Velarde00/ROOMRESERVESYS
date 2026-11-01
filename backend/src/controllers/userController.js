@@ -26,17 +26,17 @@ async function getUsers(req, res) {
         u.school_id,
         u.account_status,
         r.role_name,
-        fr.request_id,
-        fr.status AS faculty_status
+        iv.verification_id,
+        iv.status AS institutional_status
       FROM public.users u
       JOIN public.roles r ON r.role_id = u.role_id
       LEFT JOIN LATERAL (
-        SELECT request_id, status
-        FROM public.faculty_requests
+        SELECT verification_id, status
+        FROM public.institutional_verifications
         WHERE user_id = u.user_id
-        ORDER BY created_at DESC, request_id DESC
+        ORDER BY submitted_at DESC, verification_id DESC
         LIMIT 1
-      ) fr ON TRUE
+      ) iv ON TRUE
       ORDER BY u.user_id
     `);
 
@@ -50,12 +50,12 @@ async function getUsers(req, res) {
         schoolId: u.school_id,
         role: u.role_name[0] + u.role_name.slice(1).toLowerCase(),
         status:
-          u.role_name === "FACULTY"
+          ["FACULTY", "STUDENT"].includes(u.role_name)
             ? ({
                 PENDING: "Pending",
                 APPROVED: "Active",
                 REJECTED: "Rejected",
-              }[u.faculty_status] || "Pending")
+              }[u.institutional_status] || "Pending")
             : u.account_status === "SUSPENDED"
               ? "Suspended"
               : "Active",
@@ -140,10 +140,14 @@ async function approveFaculty(req, res) {
     }
 
     const request = await client.query(
-      `SELECT request_id
-       FROM public.faculty_requests
-       WHERE user_id = $1 AND status = 'PENDING'
-       ORDER BY created_at DESC, request_id DESC
+      `SELECT iv.verification_id
+       FROM public.institutional_verifications iv
+       JOIN public.semesters s ON s.semester_id = iv.semester_id
+       WHERE iv.user_id = $1
+         AND iv.verification_type = 'FACULTY'
+         AND iv.status = 'PENDING'
+         AND s.is_current = TRUE
+       ORDER BY iv.submitted_at DESC, iv.verification_id DESC
        LIMIT 1`,
       [userId],
     );
@@ -156,10 +160,12 @@ async function approveFaculty(req, res) {
     }
 
     await client.query(
-      `UPDATE public.faculty_requests
-       SET status = 'APPROVED'
-       WHERE request_id = $1`,
-      [request.rows[0].request_id],
+      `UPDATE public.institutional_verifications
+       SET status = 'APPROVED',
+           reviewed_by = $1,
+           reviewed_at = CURRENT_TIMESTAMP
+       WHERE verification_id = $2`,
+      [req.session.user.userId, request.rows[0].verification_id],
     );
 
     await createNotification(client, {
@@ -193,13 +199,16 @@ async function rejectFaculty(req, res) {
   try {
     await client.query("BEGIN");
     const request = await client.query(
-      `SELECT fr.request_id
-       FROM public.faculty_requests fr
-       JOIN public.users u ON u.user_id = fr.user_id
+      `SELECT iv.verification_id
+       FROM public.institutional_verifications iv
+       JOIN public.semesters s ON s.semester_id = iv.semester_id
+       JOIN public.users u ON u.user_id = iv.user_id
        JOIN public.roles r ON r.role_id = u.role_id
-       WHERE fr.user_id = $1 AND r.role_name = 'FACULTY'
-         AND fr.status = 'PENDING'
-       ORDER BY fr.created_at DESC, fr.request_id DESC
+       WHERE iv.user_id = $1 AND r.role_name = 'FACULTY'
+         AND iv.verification_type = 'FACULTY'
+         AND iv.status = 'PENDING'
+         AND s.is_current = TRUE
+       ORDER BY iv.submitted_at DESC, iv.verification_id DESC
        LIMIT 1`,
       [userId],
     );
@@ -210,9 +219,12 @@ async function rejectFaculty(req, res) {
     }
 
     await client.query(
-      `UPDATE public.faculty_requests SET status = 'REJECTED'
-       WHERE request_id = $1`,
-      [request.rows[0].request_id],
+      `UPDATE public.institutional_verifications
+       SET status = 'REJECTED',
+           reviewed_by = $1,
+           reviewed_at = CURRENT_TIMESTAMP
+       WHERE verification_id = $2`,
+      [req.session.user.userId, request.rows[0].verification_id],
     );
     await createNotification(client, {
       userId,

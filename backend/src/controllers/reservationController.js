@@ -226,6 +226,8 @@ const createReservation = async (req, res) => {
          updated_at,
          approved_by,
          approved_at,
+         rejected_by,
+         rejected_at,
          cancelled_by,
          cancelled_at,
          cancellation_reason`,
@@ -550,6 +552,8 @@ const approveReservation = async (req, res) => {
         updated_at,
         approved_by,
         approved_at,
+        rejected_by,
+        rejected_at,
         cancelled_by,
         cancelled_at,
         cancellation_reason
@@ -668,9 +672,11 @@ if (typeof reason !== "string" || !reason.trim()) {
         UPDATE reservations
       SET
   status = 'REJECTED',
-  rejection_reason = $1,
+  rejected_by = $1,
+  rejected_at = CURRENT_TIMESTAMP,
+  rejection_reason = $2,
   updated_at = CURRENT_TIMESTAMP
-WHERE reservation_id = $2
+WHERE reservation_id = $3
         RETURNING
           reservation_id,
           user_id,
@@ -690,7 +696,7 @@ WHERE reservation_id = $2
           cancellation_reason,
           rejection_reason
       `,
-     [reason.trim(), Number(reservationId)],
+     [Number(req.session.user.userId), reason.trim(), Number(reservationId)],
     );
 
     await createNotification(client, {
@@ -752,6 +758,16 @@ const cancelReservation = async (req, res) => {
   ) {
     return res.status(400).json({
       error: "Cancellation reason must be a string",
+    });
+  }
+
+  if (
+    cancellation_reason === undefined ||
+    cancellation_reason === null ||
+    !cancellation_reason.trim()
+  ) {
+    return res.status(400).json({
+      error: "A cancellation reason is required",
     });
   }
 
@@ -835,7 +851,7 @@ const cancelReservation = async (req, res) => {
                 cancelled_at,
                 cancellation_reason
             `,
-      [Number(user.userId), cancellation_reason || null, Number(reservationId)],
+      [Number(user.userId), cancellation_reason.trim(), Number(reservationId)],
     );
 
     if (isAdmin) {

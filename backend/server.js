@@ -11,6 +11,7 @@ const reservationRoutes = require("./src/routes/reservationRoutes");
 const authRoutes = require("./src/routes/authRoutes");
 const userRoutes = require("./src/routes/userRoutes");
 const notificationRoutes = require("./src/routes/notificationRoutes");
+const institutionalVerificationRoutes = require("./src/routes/institutionalVerificationRoutes");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -85,6 +86,7 @@ app.use("/api/reservations", reservationRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/institutional-verifications", institutionalVerificationRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
