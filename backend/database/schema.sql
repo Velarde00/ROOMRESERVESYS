@@ -62,6 +62,7 @@ CREATE UNIQUE INDEX users_school_id_unique_idx
 CREATE TABLE rooms (
     room_id SERIAL PRIMARY KEY,
     room_name VARCHAR(100) NOT NULL,
+    room_type VARCHAR(50) NOT NULL DEFAULT 'GENERAL',
     capacity INTEGER NOT NULL,
     location VARCHAR(100) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
@@ -72,7 +73,10 @@ CREATE TABLE rooms (
     CONSTRAINT chk_room_status
         CHECK (
             status IN ('ACTIVE', 'MAINTENANCE', 'INACTIVE')
-        )
+        ),
+
+    CONSTRAINT chk_room_type
+        CHECK (LENGTH(TRIM(room_type)) > 0)
 );
 
 
@@ -131,7 +135,7 @@ CREATE TABLE reservations (
 
     CONSTRAINT chk_reservation_status
         CHECK (
-            status IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED')
+            status IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'DONE')
         ),
 
     CONSTRAINT chk_attendee_count
@@ -190,6 +194,18 @@ CHECK (
         )
         AND rejected_by IS NULL
         AND rejected_at IS NULL
+    )
+    OR
+    (
+        status = 'DONE'
+        AND approved_by IS NOT NULL
+        AND approved_at IS NOT NULL
+        AND rejected_by IS NULL
+        AND rejected_at IS NULL
+        AND cancelled_by IS NULL
+        AND cancelled_at IS NULL
+        AND rejection_reason IS NULL
+        AND cancellation_reason IS NULL
     )
 )
 );
@@ -472,7 +488,48 @@ CREATE INDEX reservations_room_idx ON reservations (room_id);
 CREATE INDEX reservations_approved_by_idx ON reservations (approved_by);
 CREATE INDEX reservations_rejected_by_idx ON reservations (rejected_by);
 CREATE INDEX reservations_cancelled_by_idx ON reservations (cancelled_by);
+CREATE INDEX reservations_status_date_idx ON reservations (status, reservation_date, end_time);
 CREATE INDEX users_role_idx ON users (role_id);
+
+CREATE TABLE reservation_suggestions (
+    suggestion_id SERIAL PRIMARY KEY,
+    reservation_id INTEGER NOT NULL,
+    room_id INTEGER NOT NULL,
+    suggested_date DATE NOT NULL,
+    suggested_start_time TIME NOT NULL,
+    suggested_end_time TIME NOT NULL,
+    message TEXT,
+    created_by INTEGER NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    used_at TIMESTAMP,
+    used_by INTEGER,
+
+    CONSTRAINT fk_suggestion_reservation
+        FOREIGN KEY (reservation_id)
+        REFERENCES reservations (reservation_id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_suggestion_room
+        FOREIGN KEY (room_id)
+        REFERENCES rooms (room_id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_suggestion_creator
+        FOREIGN KEY (created_by)
+        REFERENCES users (user_id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_suggestion_user
+        FOREIGN KEY (used_by)
+        REFERENCES users (user_id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT chk_suggestion_time
+        CHECK (suggested_end_time > suggested_start_time)
+);
+
+CREATE INDEX reservation_suggestions_reservation_idx
+    ON reservation_suggestions (reservation_id, created_at DESC);
 
 CREATE OR REPLACE FUNCTION check_reservation_eligibility()
 RETURNS TRIGGER AS $$
@@ -503,6 +560,15 @@ BEGIN
     IF NEW.reservation_date < CURRENT_DATE
        OR (NEW.reservation_date = CURRENT_DATE AND NEW.start_time <= LOCALTIME) THEN
         RAISE EXCEPTION 'Reservations cannot be made for a start time in the past.' USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM semesters
+        WHERE is_current = TRUE
+          AND NEW.reservation_date >= start_date
+          AND NEW.reservation_date < end_date
+    ) THEN
+        RAISE EXCEPTION 'Reservation date must be within the current semester.' USING ERRCODE = '23514';
     END IF;
     IF NEW.attendee_count > v_capacity THEN
         RAISE EXCEPTION 'Attendee count (%) exceeds room capacity (%).', NEW.attendee_count, v_capacity

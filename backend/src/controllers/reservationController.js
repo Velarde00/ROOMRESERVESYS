@@ -1,5 +1,6 @@
 const pool = require("../../db");
 const { createNotification } = require("../services/notificationService");
+const { syncCompletedReservations } = require("../services/reservationLifecycleService");
 
 async function notifyAdmins(client, notification) {
   const admins = await client.query(
@@ -157,7 +158,7 @@ const createReservation = async (req, res) => {
     }
 
     const roomResult = await pool.query(
-  "SELECT room_id, status, capacity FROM rooms WHERE room_id = $1",
+  "SELECT room_id, room_type, status, capacity FROM rooms WHERE room_id = $1",
   [roomId],
 );
 
@@ -176,6 +177,21 @@ const createReservation = async (req, res) => {
     if (attendee_count > roomResult.rows[0].capacity) {
   return res.status(400).json({
     error: `Attendee count exceeds room capacity of ${roomResult.rows[0].capacity}`,
+  });
+}
+
+const semesterResult = await pool.query(
+  `SELECT 1
+   FROM semesters
+   WHERE is_current = TRUE
+     AND $1::date >= start_date
+     AND $1::date < end_date`,
+  [reservation_date],
+);
+
+if (!semesterResult.rowCount) {
+  return res.status(400).json({
+    error: "Reservation date must be within the current semester",
   });
 }
 
@@ -269,6 +285,7 @@ const getReservations = async (req, res) => {
   }
 
   try {
+    await syncCompletedReservations(pool);
    let query = `
   SELECT
     r.reservation_id,
@@ -278,6 +295,7 @@ const getReservations = async (req, res) => {
     u.last_name,
     u.school_id,
     rm.room_name,
+    rm.room_type,
     rm.location,
     r.attendee_count,
     TO_CHAR(r.reservation_date, 'YYYY-MM-DD') AS reservation_date,
@@ -289,6 +307,8 @@ const getReservations = async (req, res) => {
     r.updated_at,
     r.approved_by,
     r.approved_at,
+    r.rejected_by,
+    r.rejected_at,
     r.cancelled_by,
     r.cancelled_at,
     r.cancellation_reason,
@@ -338,12 +358,14 @@ const getReservationById = async (req, res) => {
   }
 
   try {
+    await syncCompletedReservations(pool);
     let query = `
       SELECT
         r.reservation_id,
         r.user_id,
         r.room_id,
         rm.room_name,
+        rm.room_type,
         rm.location,
         u.school_id,
         r.attendee_count,
@@ -356,6 +378,8 @@ const getReservationById = async (req, res) => {
         r.updated_at,
         r.approved_by,
         r.approved_at,
+        r.rejected_by,
+        r.rejected_at,
         r.cancelled_by,
         r.cancelled_at,
         r.cancellation_reason,
@@ -419,6 +443,7 @@ const approveReservation = async (req, res) => {
   let transactionStarted = false;
 
   try {
+    await syncCompletedReservations(pool);
     client = await pool.connect();
     await client.query("BEGIN");
     transactionStarted = true;
@@ -615,10 +640,21 @@ const rejectReservation = async (req, res) => {
   }
 
   const reason = req.body?.reason;
+  const suggestions = req.body?.suggestions;
 
 if (typeof reason !== "string" || !reason.trim()) {
   return res.status(400).json({
     error: "A rejection reason is required",
+  });
+}
+
+if (
+  suggestions !== undefined &&
+  (!Array.isArray(suggestions) ||
+    suggestions.some((suggestion) => !suggestion || typeof suggestion !== "object"))
+) {
+  return res.status(400).json({
+    error: "Suggestions must be an array of room and time options",
   });
 }
 
@@ -639,7 +675,8 @@ if (typeof reason !== "string" || !reason.trim()) {
 
     const reservationResult = await client.query(
       `
-        SELECT reservation_id, user_id, status
+        SELECT reservation_id, user_id, room_id, reservation_date, start_time, end_time,
+               attendee_count, status
         FROM reservations
         WHERE reservation_id = $1
         FOR UPDATE
@@ -699,10 +736,113 @@ WHERE reservation_id = $3
      [Number(req.session.user.userId), reason.trim(), Number(reservationId)],
     );
 
+    if (suggestions?.length) {
+      for (const suggestion of suggestions) {
+        const suggestionRoomId = Number(suggestion.room_id);
+        const suggestionDate = suggestion.suggested_date;
+        const suggestionStart = suggestion.suggested_start_time;
+        const suggestionEnd = suggestion.suggested_end_time;
+
+        if (
+          !Number.isInteger(suggestionRoomId) ||
+          suggestionRoomId < 1 ||
+          !isValidReservationDate(suggestionDate) ||
+          !isValidReservationTime(suggestionStart) ||
+          !isValidReservationTime(suggestionEnd) ||
+          suggestionStart >= suggestionEnd
+        ) {
+          await client.query("ROLLBACK");
+          transactionStarted = false;
+          return res.status(400).json({
+            error: "Each suggestion must contain a valid room, date, and time",
+          });
+        }
+
+        const room = await client.query(
+          `SELECT room_id, capacity FROM rooms
+           WHERE room_id = $1 AND status = 'ACTIVE'`,
+          [suggestionRoomId],
+        );
+        if (!room.rowCount) {
+          await client.query("ROLLBACK");
+          transactionStarted = false;
+          return res.status(400).json({
+            error: "Suggested rooms must be active",
+          });
+        }
+        if (suggestionDate < new Date().toISOString().slice(0, 10)) {
+          await client.query("ROLLBACK");
+          transactionStarted = false;
+          return res.status(400).json({
+            error: "Suggested dates cannot be in the past",
+          });
+        }
+        if (reservation.attendee_count > room.rows[0].capacity) {
+          await client.query("ROLLBACK");
+          transactionStarted = false;
+          return res.status(400).json({
+            error: "Suggested room capacity is too small for this reservation",
+          });
+        }
+
+        const semester = await client.query(
+          `SELECT 1 FROM semesters
+           WHERE is_current = TRUE
+             AND $1::date >= start_date
+             AND $1::date < end_date`,
+          [suggestionDate],
+        );
+        if (!semester.rowCount) {
+          await client.query("ROLLBACK");
+          transactionStarted = false;
+          return res.status(400).json({
+            error: "Suggested dates must be within the current semester",
+          });
+        }
+
+        const conflict = await client.query(
+          `SELECT 1
+           FROM reservations
+           WHERE room_id = $1
+             AND reservation_date = $2
+             AND status = 'APPROVED'
+             AND start_time < $4
+             AND end_time > $3
+           LIMIT 1`,
+          [suggestionRoomId, suggestionDate, suggestionStart, suggestionEnd],
+        );
+        if (conflict.rowCount) {
+          await client.query("ROLLBACK");
+          transactionStarted = false;
+          return res.status(409).json({
+            error: "One of the suggested rooms is already reserved for that time",
+          });
+        }
+
+        await client.query(
+          `INSERT INTO reservation_suggestions
+             (reservation_id, room_id, suggested_date, suggested_start_time,
+              suggested_end_time, message, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            Number(reservationId),
+            suggestionRoomId,
+            suggestionDate,
+            suggestionStart,
+            suggestionEnd,
+            typeof suggestion.message === "string" ? suggestion.message.trim() || null : null,
+            user.userId,
+          ],
+        );
+      }
+    }
+
     await createNotification(client, {
       userId: reservation.user_id,
       title: "Reservation rejected",
-      message: `Your reservation request was rejected: ${reason.trim()}`,
+      message: suggestions?.length
+        ? `Your reservation request was rejected: ${reason.trim()} An alternative room suggestion is available.`
+        : `Your reservation request was rejected: ${reason.trim()}`,
       link: "/my-reservations",
     });
 
@@ -776,6 +916,7 @@ const cancelReservation = async (req, res) => {
   let transactionStarted = false;
 
   try {
+    await syncCompletedReservations(pool);
     client = await pool.connect();
 
     await client.query("BEGIN");
@@ -899,6 +1040,7 @@ const cancelReservation = async (req, res) => {
 
 const getReservationAvailability = async (req, res) => {
   try {
+    await syncCompletedReservations(pool);
     const result = await pool.query(`
       SELECT
         room_id,
@@ -920,6 +1062,133 @@ const getReservationAvailability = async (req, res) => {
   }
 };
 
+const getReservationSuggestions = async (req, res) => {
+  const user = req.session?.user;
+  const reservationId = Number(req.params.id);
+
+  if (!user) return res.status(401).json({ error: "Authentication required" });
+  if (!Number.isInteger(reservationId) || reservationId < 1) {
+    return res.status(400).json({ error: "Invalid reservation ID" });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT
+         rs.suggestion_id,
+         rs.reservation_id,
+         rs.room_id,
+         rm.room_name,
+         rm.room_type,
+         rm.location,
+         rm.capacity,
+         TO_CHAR(rs.suggested_date, 'YYYY-MM-DD') AS suggested_date,
+         TO_CHAR(rs.suggested_start_time, 'HH24:MI') AS suggested_start_time,
+         TO_CHAR(rs.suggested_end_time, 'HH24:MI') AS suggested_end_time,
+         rs.message,
+         rs.created_at,
+         rs.used_at
+       FROM reservation_suggestions rs
+       JOIN reservations r ON r.reservation_id = rs.reservation_id
+       JOIN rooms rm ON rm.room_id = rs.room_id
+       WHERE rs.reservation_id = $1
+         AND ($2 = 'ADMIN' OR r.user_id = $3)
+       ORDER BY rs.created_at DESC, rs.suggestion_id DESC`,
+      [reservationId, user.role, user.userId],
+    );
+
+    return res.json({ suggestions: result.rows });
+  } catch (error) {
+    console.error("Get reservation suggestions error:", error);
+    return res.status(500).json({ error: "Failed to load reservation suggestions" });
+  }
+};
+
+const bookReservationSuggestion = async (req, res) => {
+  const user = req.session?.user;
+  const suggestionId = Number(req.params.suggestionId);
+
+  if (!user) return res.status(401).json({ error: "Authentication required" });
+  if (!Number.isInteger(suggestionId) || suggestionId < 1) {
+    return res.status(400).json({ error: "Invalid suggestion ID" });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const suggestionResult = await client.query(
+      `SELECT
+         rs.suggestion_id,
+         rs.reservation_id,
+         rs.room_id,
+         rs.suggested_date,
+         rs.suggested_start_time,
+         rs.suggested_end_time,
+         rs.message,
+         r.user_id,
+         r.purpose,
+         r.attendee_count
+       FROM reservation_suggestions rs
+       JOIN reservations r ON r.reservation_id = rs.reservation_id
+       WHERE rs.suggestion_id = $1
+         AND rs.used_at IS NULL
+         AND ($2 = 'ADMIN' OR r.user_id = $3)
+       FOR UPDATE`,
+      [suggestionId, user.role, user.userId],
+    );
+
+    if (!suggestionResult.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Reservation suggestion not found or already used" });
+    }
+
+    const suggestion = suggestionResult.rows[0];
+    const reservation = await client.query(
+      `INSERT INTO reservations
+         (user_id, room_id, reservation_date, start_time, end_time,
+          purpose, attendee_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING reservation_id, status`,
+      [
+        suggestion.user_id,
+        suggestion.room_id,
+        suggestion.suggested_date,
+        suggestion.suggested_start_time,
+        suggestion.suggested_end_time,
+        suggestion.purpose,
+        suggestion.attendee_count,
+      ],
+    );
+
+    await client.query(
+      `UPDATE reservation_suggestions
+       SET used_at = CURRENT_TIMESTAMP, used_by = $1
+       WHERE suggestion_id = $2`,
+      [user.userId, suggestionId],
+    );
+
+    await notifyAdmins(client, {
+      title: "Suggested reservation requested",
+      message: "A user submitted a reservation based on an administrator suggestion.",
+      link: "/manage-reservations",
+    });
+
+    await client.query("COMMIT");
+    return res.status(201).json({
+      message: "Suggested reservation submitted successfully",
+      reservation: reservation.rows[0],
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Book reservation suggestion error:", error);
+    return res.status(409).json({
+      error: "The suggested room and time are no longer available",
+    });
+  } finally {
+    client.release();
+  }
+};
+
 module.exports = {
   createReservation,
   getReservations,
@@ -928,4 +1197,6 @@ module.exports = {
   rejectReservation,
   cancelReservation,
   getReservationAvailability,
+  getReservationSuggestions,
+  bookReservationSuggestion,
 };
