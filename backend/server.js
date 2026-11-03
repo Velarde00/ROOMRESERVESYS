@@ -12,6 +12,7 @@ const authRoutes = require("./src/routes/authRoutes");
 const userRoutes = require("./src/routes/userRoutes");
 const notificationRoutes = require("./src/routes/notificationRoutes");
 const institutionalVerificationRoutes = require("./src/routes/institutionalVerificationRoutes");
+const { syncCompletedReservations } = require("./src/services/reservationLifecycleService");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -111,6 +112,19 @@ const server = app.listen(PORT, "0.0.0.0", () => {
   console.log("Local URL: http://localhost:" + PORT);
   console.log("Network URL: http://192.168.1.29:" + PORT);
 });
+
+const completionInterval = setInterval(async () => {
+  try {
+    const completedCount = await syncCompletedReservations(require("./db"));
+    if (completedCount > 0) {
+      console.log(`Marked ${completedCount} reservation(s) as DONE.`);
+    }
+  } catch (error) {
+    console.error("Reservation completion job failed:", error);
+  }
+}, 60_000);
+
+completionInterval.unref();
 
 server.on("error", (err) => {
   console.error("SERVER LISTEN ERROR:", err.code, err.message);
