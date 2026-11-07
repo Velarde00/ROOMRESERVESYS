@@ -338,6 +338,90 @@
 	word-break: break-word;
 }
 
+/* Suggestion list */
+.reservation-suggestion-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.reservation-suggestion-list li {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 10px 12px;
+	border: 1px solid #e3e7e3;
+	border-radius: 8px;
+	background: #f7f9f7;
+}
+
+.reservation-suggestion-list span {
+	color: #56635b;
+	font-size: 12.5px;
+}
+
+/* Suggestion editor */
+.suggestion-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 16px;
+}
+
+.suggestion-row {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+	padding: 12px;
+	border: 1px solid #e3e7e3;
+	border-radius: 8px;
+	background: #f7f9f7;
+}
+
+.suggestion-row-head {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.suggestion-row-head strong {
+	color: #56635b;
+	font-size: 12px;
+}
+
+.suggestion-row-head .modal-cancel,
+.suggestion-add {
+	height: 30px;
+	padding: 0 12px;
+	border-radius: 8px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.suggestion-add {
+	align-self: flex-start;
+}
+
+/* Suggestion validation */
+.suggestion-error {
+	grid-column: 1 / -1;
+	margin: 0;
+	color: #853f34;
+	font-size: 12px;
+}
+
+/* Suggestion message */
+.suggestion-message {
+	margin-top: 14px;
+}
+
 .reservation-filler {
 	visibility: hidden;
 }

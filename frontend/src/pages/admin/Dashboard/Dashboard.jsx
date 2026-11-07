@@ -30,14 +30,17 @@ const dateLabel = (d) =>
     day: "numeric",
   });
 const ended = (r) => r.date < TODAY || (r.date === TODAY && r.end <= NOW_H);
+// Map DONE to completed
 const live = (r) =>
-  r.status !== "approved"
-    ? r.status
-    : ended(r)
-      ? "completed"
-      : r.date === TODAY && r.start <= NOW_H
-        ? "in use"
-        : "approved";
+  r.status === "done"
+    ? "completed"
+    : r.status !== "approved"
+      ? r.status
+      : ended(r)
+        ? "completed"
+        : r.date === TODAY && r.start <= NOW_H
+          ? "in use"
+          : "approved";
 const Badge = ({ s }) => (
   <span className={`dash-badge ${s.replace(" ", "-")}`}>
     <span className="dash-dot" />

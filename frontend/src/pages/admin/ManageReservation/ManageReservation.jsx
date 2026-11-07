@@ -1,14 +1,37 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal.jsx";
+// Shared reservation API
+import {
+	approveReservation,
+	fetchReservationSuggestions,
+	fetchReservations,
+	rejectReservation,
+} from "@/services/reservationService.js";
 import "@/pages/admin/Components/Status.css";
 import "@/pages/admin/Components/Buttons.css";
 import "./managereservations.css";
 import API_URL from "@/config/api.js";
 
-const filters = ["All", "Pending", "Approved", "Cancelled", "Declined"];
-const viewableStatuses = ["Approved", "In use", "Declined"];
+// Include DONE filter
+const filters = ["All", "Pending", "Approved", "Completed", "Cancelled", "Declined"];
 const pageSize = 5;
+const today = new Date().toLocaleDateString("en-CA");
+// Admin status labels
+const statusLabels = {
+	PENDING: "Pending",
+	APPROVED: "Approved",
+	REJECTED: "Declined",
+	CANCELLED: "Cancelled",
+	DONE: "Completed",
+};
 const formatDate = (date) => date.split("-").reverse().join("/");
+// New alternative row
+const emptySuggestion = () => ({
+	room_id: "",
+	suggested_date: "",
+	suggested_start_time: "",
+	suggested_end_time: "",
+});
 
 function Pager({ current, pageCount, onChange }) {
 	const first = Math.max(1, Math.min(current, pageCount - 2));
@@ -26,94 +49,133 @@ function Pager({ current, pageCount, onChange }) {
 }
 
 function ManageReservation() {
-	// TODO(api)
 	const [requests, setRequests] = useState([]);
+	// Suggestion room options
+	const [rooms, setRooms] = useState([]);
+	const [roomsError, setRoomsError] = useState("");
 
 	const [loading, setLoading] = useState(true);
-const [error, setError] = useState("");
-const [refreshKey, setRefreshKey] = useState(0);
+	const [error, setError] = useState("");
+	const [refreshKey, setRefreshKey] = useState(0);
 
 	const [filter, setFilter] = useState("Pending");
 	const [search, setSearch] = useState("");
 	const [page, setPage] = useState(1);
 	const [declineId, setDeclineId] = useState(null);
-	const [viewId, setViewId] = useState(null);
 	const [detailsId, setDetailsId] = useState(null);
 	const [reason, setReason] = useState("");
+	const [suggestions, setSuggestions] = useState([]);
+	const [suggestionMessage, setSuggestionMessage] = useState("");
+	const [detailsSuggestions, setDetailsSuggestions] = useState([]);
+	const [detailsSuggestionsError, setDetailsSuggestionsError] = useState("");
+	const [deciding, setDeciding] = useState(false);
 	const [toast, setToast] = useState("");
 
 	useEffect(() => {
-	let stopped = false;
+		let stopped = false;
 
-	const fetchReservations = async () => {
-		try {
-			setError("");
+		const fetchReservationData = async () => {
+			try {
+				setError("");
 
-			const response = await fetch(
-				`${API_URL}/reservations`,
-				{ credentials: "include" }
-			);
+				// Load reservations and rooms together.
+				const [data, roomsResponse] = await Promise.all([
+					fetchReservations(),
+					fetch(`${API_URL}/rooms`, { credentials: "include" }),
+				]);
 
-			if (!response.ok) {
-				throw new Error("Failed to load reservations.");
+				if (!Array.isArray(data)) {
+					throw new Error("Unexpected reservation data received.");
+				}
+
+				if (roomsResponse.ok) {
+					const roomsData = await roomsResponse.json();
+					if (!stopped) {
+						setRooms(Array.isArray(roomsData) ? roomsData : (roomsData.rooms ?? []));
+						setRoomsError("");
+					}
+				} else if (!stopped) {
+					setRoomsError("Unable to load rooms for suggestions.");
+				}
+
+				// BACKEND TODO: GET /api/reservations
+				// Expects: { } (no query parameters)
+				// Returns: { user_role: string, ... } (requester role is not returned)
+				// Used by: ManageReservation
+				const mappedRequests = data.map((r) => ({
+					id: String(r.reservation_id),
+					requester:
+						`${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() ||
+						"Unknown user",
+					schoolId: r.school_id || "",
+					room: r.room_name || `Room ${r.room_id}`,
+					roomType: r.room_type || "",
+					date: String(r.reservation_date).slice(0, 10),
+					time: `${String(r.start_time).slice(0, 5)} - ${String(r.end_time).slice(0, 5)}`,
+					purpose: r.purpose,
+					status:
+						statusLabels[String(r.status).toUpperCase()] ?? r.status,
+					rejectionReason: r.rejection_reason ?? "",
+					cancellationReason: r.cancellation_reason ?? "",
+					attendeeCount: r.attendee_count,
+				}));
+
+				if (!stopped) {
+					setRequests(mappedRequests);
+				}
+			} catch (err) {
+				if (!stopped) {
+					setError(err.message || "Unable to load reservations.");
+				}
+			} finally {
+				if (!stopped) {
+					setLoading(false);
+				}
 			}
+		};
 
-			const data = await response.json();
+		fetchReservationData();
 
-			if (!Array.isArray(data)) {
-				throw new Error("Unexpected reservation data received.");
-			}
+		const intervalId = setInterval(fetchReservationData, 10000);
 
-			const mappedRequests = data.map((r) => ({
-				id: String(r.reservation_id),
-				requester:
-					`${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() ||
-					"Unknown user",
-				schoolId: r.school_id || "",
-				room: r.room_name || `Room ${r.room_id}`,
-				date: String(r.reservation_date).slice(0, 10),
-				time: `${String(r.start_time).slice(0, 5)} - ${String(r.end_time).slice(0, 5)}`,
-				purpose: r.purpose,
-				status:
-					({
-						PENDING: "Pending",
-						APPROVED: "Approved",
-						REJECTED: "Declined",
-						CANCELLED: "Cancelled",
-					})[String(r.status).toUpperCase()] ?? r.status,
-				reason: r.rejection_reason ?? "",
-				attendeeCount: r.attendee_count,
-			}));
-
-			if (!stopped) {
-				setRequests(mappedRequests);
-			}
-		} catch (err) {
-			if (!stopped) {
-				setError(err.message || "Unable to load reservations.");
-			}
-		} finally {
-			if (!stopped) {
-				setLoading(false);
-			}
-		}
-	};
-
-	fetchReservations();
-
-	const intervalId = setInterval(fetchReservations, 10000);
-
-	return () => {
-		stopped = true;
-		clearInterval(intervalId);
-	};
-}, [refreshKey]);
+		return () => {
+			stopped = true;
+			clearInterval(intervalId);
+		};
+	}, [refreshKey]);
 
 	useEffect(() => {
 		if (!toast) return;
 		const timer = setTimeout(() => setToast(""), 4000);
 		return () => clearTimeout(timer);
 	}, [toast]);
+
+	// Load alternatives for the open details modal.
+	useEffect(() => {
+		if (!detailsId) return;
+
+		let stopped = false;
+
+		const loadDetailsSuggestions = async () => {
+			setDetailsSuggestions([]);
+			setDetailsSuggestionsError("");
+
+			try {
+				const list = await fetchReservationSuggestions(detailsId);
+				if (!stopped) setDetailsSuggestions(list);
+			} catch {
+				if (!stopped) {
+					setDetailsSuggestionsError("Unable to load suggested alternatives.");
+				}
+			}
+		};
+
+		loadDetailsSuggestions();
+
+		return () => {
+			stopped = true;
+		};
+	}, [detailsId]);
 
 	const filtered = requests
 		.filter((request) => {
@@ -127,63 +189,93 @@ const [refreshKey, setRefreshKey] = useState(0);
 	const fillerRows = visible.length ? pageSize - visible.length : 0;
 	const details = requests.find((request) => request.id === detailsId);
 
+	// Reject or approve through the API.
+	async function decide(id, status, options = {}) {
+		if (deciding) return;
 
-async function decide(id, status, note = "") {
-    try {
-        const endpoint =
-            status === "Approved" ? "approve" : "reject";
+		try {
+			setDeciding(true);
 
-        const response = await fetch(
-            `${API_URL}/reservations/${id}/${endpoint}`,
-            {
-                method: "POST",
-                credentials: "include",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body:
-                    status === "Declined"
-                        ? JSON.stringify({ reason: note })
-                        : undefined,
-            }
-        );
+			if (status === "Approved") {
+				await approveReservation(id);
+			} else {
+				await rejectReservation(id, options);
+			}
 
-        const data = await response.json();
+			setRequests((list) =>
+				list.map((request) =>
+					request.id === id
+						? {
+								...request,
+								status,
+								rejectionReason:
+									status === "Declined"
+										? (options.reason ?? request.rejectionReason)
+										: request.rejectionReason,
+							}
+						: request,
+				),
+			);
 
-        if (!response.ok) {
-            throw new Error(
-                data.error || `Failed to ${endpoint} reservation.`
-            );
-        }
-
-        setRequests((list) =>
-            list.map((request) =>
-                request.id === id
-                    ? {
-                          ...request,
-                          status,
-                          reason: note,
-                      }
-                    : request
-            )
-        );
-
-		setRefreshKey((key) => key + 1);
-
-        setToast(
-            `Reservation ${id} ${status.toLowerCase()} successfully.`
-        );
-        setDeclineId(null);
-        setReason("");
-    } catch (err) {
-        setToast(err.message || "Something went wrong.");
-    }
-}
-
-
-	function openDetails(request) {
-		request.status === "Declined" ? setViewId(request.id) : setDetailsId(request.id);
+			setRefreshKey((key) => key + 1);
+			setToast(`Reservation ${id} ${status.toLowerCase()} successfully.`);
+			setDeclineId(null);
+			setReason("");
+			setSuggestions([]);
+			setSuggestionMessage("");
+		} catch (err) {
+			setToast(err.message || "Something went wrong.");
+		} finally {
+			setDeciding(false);
+		}
 	}
+
+	// Submit the rejection with alternatives.
+	function submitDecline() {
+		const alternatives = suggestions.map((suggestion) => ({
+			room_id: Number(suggestion.room_id),
+			suggested_date: suggestion.suggested_date,
+			suggested_start_time: suggestion.suggested_start_time,
+			suggested_end_time: suggestion.suggested_end_time,
+			...(suggestionMessage.trim()
+				? { message: suggestionMessage.trim() }
+				: {}),
+		}));
+
+		decide(declineId, "Declined", {
+			reason: reason.trim(),
+			suggestions: alternatives,
+		});
+	}
+
+	// Open fresh reject form
+	function openDecline(id) {
+		setDeclineId(id);
+		setReason("");
+		setSuggestions([]);
+		setSuggestionMessage("");
+	}
+
+	// Update one alternative
+	function updateSuggestion(index, patch) {
+		setSuggestions((list) =>
+			list.map((suggestion, i) =>
+				i === index ? { ...suggestion, ...patch } : suggestion,
+			),
+		);
+	}
+
+	// Validate every alternative before submission.
+	const invalidSuggestion = suggestions.find(
+		(suggestion) =>
+			!suggestion.room_id ||
+			!suggestion.suggested_date ||
+			suggestion.suggested_date < today ||
+			!suggestion.suggested_start_time ||
+			!suggestion.suggested_end_time ||
+			suggestion.suggested_end_time <= suggestion.suggested_start_time,
+	);
+	const canDecline = reason.trim() && !invalidSuggestion;
 
 	return (
 		<main className="manage-reservations">
@@ -195,11 +287,11 @@ async function decide(id, status, note = "") {
 
 				{loading && <p>Loading reservations...</p>}
 
-{error && (
-    <p role="alert" style={{ color: "red" }}>
-        {error}
-    </p>
-)}
+				{error && (
+					<p role="alert" style={{ color: "red" }}>
+						{error}
+					</p>
+				)}
 
 				<div className="reservation-toolbar">
 					<nav className="reservation-filters" aria-label="Filter reservation requests">
@@ -219,54 +311,51 @@ async function decide(id, status, note = "") {
 					<table className="reservation-table">
 						<colgroup>
 							<col style={{ width: "10%" }} />
-<col style={{ width: "14%" }} />
-<col style={{ width: "12%" }} />
-<col style={{ width: "18%" }} />
-<col style={{ width: "16%" }} />
-<col style={{ width: "10%" }} />
-<col style={{ width: "20%" }} />
+							<col style={{ width: "14%" }} />
+							<col style={{ width: "12%" }} />
+							<col style={{ width: "18%" }} />
+							<col style={{ width: "16%" }} />
+							<col style={{ width: "10%" }} />
+							<col style={{ width: "20%" }} />
 						</colgroup>
 						<thead>
 							<tr>
-    <th>Request ID</th>
-    <th>User</th>
-    <th>Room</th>
-    <th>Date &amp; time</th>
-    <th>Purpose</th>
-    <th className="reservation-status-header">Status</th>
-    <th className="reservation-action-header">Action</th>
-</tr>
+								<th>Request ID</th>
+								<th>User</th>
+								<th>Room</th>
+								<th>Date &amp; time</th>
+								<th>Purpose</th>
+								<th className="reservation-status-header">Status</th>
+								<th className="reservation-action-header">Action</th>
+							</tr>
 						</thead>
 						<tbody>
 							{visible.length ? visible.map((request) => (
 								<tr key={request.id}>
 									<td><span className="reservation-id-code">{request.id}</span></td>
 									<td title={request.requester}>{request.requester}</td>
-<td title={request.room}>{request.room}</td>
-<td>{formatDate(request.date)} {request.time}</td>
-<td
-    className="reservation-purpose-cell"
-    title={request.purpose || "No purpose provided"}
->
-    {request.purpose || "No purpose provided"}
-</td>
-<td className="reservation-status-cell">
+									<td title={request.room}>{request.room}</td>
+									<td>{formatDate(request.date)} {request.time}</td>
+									<td
+										className="reservation-purpose-cell"
+										title={request.purpose || "No purpose provided"}
+									>
+										{request.purpose || "No purpose provided"}
+									</td>
+									<td className="reservation-status-cell">
 										<span className={`admin-status ${request.status.toLowerCase().replaceAll(" ", "-")}`}>{request.status}</span>
 									</td>
 									<td className="reservation-action-cell">
 										<div className="reservation-actions">
-											{request.status === "Pending" ? (
+											{request.status === "Pending" && (
 												<>
-													<button className="reservation-approve" onClick={() => decide(request.id, "Approved")}>Approve</button>
-													<button className="reservation-decline" onClick={() => { setDeclineId(request.id); setReason(""); }}>Decline</button>
+													<button className="reservation-approve" disabled={deciding} onClick={() => decide(request.id, "Approved")}>Approve</button>
+													<button className="reservation-decline" disabled={deciding} onClick={() => openDecline(request.id)}>Decline</button>
 												</>
-											) : viewableStatuses.includes(request.status) ? (
-												<button className="reservation-details-btn" onClick={() => openDetails(request)} title={`View ${request.id}`}>
-													<span className="details-dots">•••</span>
-												</button>
-											) : (
-												<span className="reservation-no-action">—</span>
 											)}
+											<button className="reservation-details-btn" onClick={() => setDetailsId(request.id)} title={`View ${request.id}`}>
+												<span className="details-dots">•••</span>
+											</button>
 										</div>
 									</td>
 								</tr>
@@ -289,6 +378,7 @@ async function decide(id, status, note = "") {
 
 			{toast && <p className="reservation-toast" role="status">{toast}</p>}
 
+			{/* Admin reservation review */}
 			<Modal open={!!details} title={`Reservation details · ${detailsId ?? ""}`} onClose={() => setDetailsId(null)}>
 				{details && (
 					<div className="reservation-detail-modal">
@@ -300,10 +390,47 @@ async function decide(id, status, note = "") {
 						<dl className="detail-grid">
 							<div className="detail-item"><dt>Requester</dt><dd>{details.requester}</dd></div>
 							<div className="detail-item"><dt>School ID</dt><dd>{details.schoolId || "—"}</dd></div>
-							<div className="detail-item"><dt>Room</dt><dd>{details.room}</dd></div>
-							<div className="detail-item"><dt>Date &amp; Time</dt><dd>{formatDate(details.date)} {details.time}</dd></div>
-							<div className="detail-item"><dt>Duration</dt><dd>{details.hours || 1} hr{(details.hours || 1) === 1 ? "" : "s"}</dd></div>
+							<div className="detail-item"><dt>Room name</dt><dd>{details.room}</dd></div>
+							<div className="detail-item"><dt>Room type</dt><dd>{details.roomType || "—"}</dd></div>
+							<div className="detail-item"><dt>Date</dt><dd>{formatDate(details.date)}</dd></div>
+							<div className="detail-item"><dt>Time</dt><dd>{details.time}</dd></div>
+							<div className="detail-item"><dt>Attendees</dt><dd>{details.attendeeCount ?? "—"}</dd></div>
 							<div className="detail-item detail-item-full"><dt>Purpose</dt><dd>{details.purpose}</dd></div>
+							{details.rejectionReason && (
+								<div className="detail-item detail-item-full"><dt>Rejection reason</dt><dd>{details.rejectionReason}</dd></div>
+							)}
+							{details.cancellationReason && (
+								<div className="detail-item detail-item-full"><dt>Cancellation reason</dt><dd>{details.cancellationReason}</dd></div>
+							)}
+							<div className="detail-item detail-item-full">
+								<dt>Suggested alternatives</dt>
+								<dd>
+									{detailsSuggestionsError ? (
+										detailsSuggestionsError
+									) : detailsSuggestions.length ? (
+										<ul className="reservation-suggestion-list">
+											{detailsSuggestions.map((suggestion) => (
+												<li key={suggestion.suggestion_id}>
+													<strong>{suggestion.room_name}</strong>
+													<span>
+														{[suggestion.room_type, suggestion.location]
+															.filter(Boolean)
+															.join(" · ")}
+													</span>
+													<span>
+														{formatDate(suggestion.suggested_date)} ·{" "}
+														{String(suggestion.suggested_start_time).slice(0, 5)} -{" "}
+														{String(suggestion.suggested_end_time).slice(0, 5)}
+													</span>
+													{suggestion.message && <span>{suggestion.message}</span>}
+												</li>
+											))}
+										</ul>
+									) : (
+										"—"
+									)}
+								</dd>
+							</div>
 						</dl>
 
 						<div className="modal-actions">
@@ -313,18 +440,106 @@ async function decide(id, status, note = "") {
 				)}
 			</Modal>
 
-			<Modal open={!!viewId} title={`Decline reason · ${viewId ?? ""}`} onClose={() => setViewId(null)}>
-				<p className="modal-reason-text">{requests.find((request) => request.id === viewId)?.reason || "No reason given."}</p>
-			</Modal>
-
+			{/* Rejection with optional alternatives */}
 			<Modal open={!!declineId} title={`Decline ${declineId ?? ""}`} onClose={() => setDeclineId(null)}>
 				<label className="modal-field">
 					<span>Reason</span>
 					<textarea placeholder="Why is this request declined?" value={reason} onChange={(event) => setReason(event.target.value)} />
 				</label>
+
+				<div className="suggestion-editor">
+					{suggestions.map((suggestion, index) => (
+						<div className="suggestion-row" key={index}>
+							<div className="suggestion-row-head">
+								<strong>Alternative {index + 1}</strong>
+								<button
+									type="button"
+									className="modal-cancel"
+									onClick={() => setSuggestions((list) => list.filter((_, i) => i !== index))}
+								>
+									Remove
+								</button>
+							</div>
+							<label className="modal-field">
+								<span>Room</span>
+								<select
+									value={suggestion.room_id}
+									onChange={(event) => updateSuggestion(index, { room_id: event.target.value })}
+								>
+									<option value="">Select a room</option>
+									{rooms
+										.filter((room) => room.status === "ACTIVE")
+										.map((room) => (
+											<option key={room.room_id} value={room.room_id}>
+												{room.room_name} · {room.capacity} seats
+											</option>
+										))}
+								</select>
+							</label>
+							<label className="modal-field">
+								<span>Date</span>
+								<input
+									type="date"
+									min={today}
+									value={suggestion.suggested_date}
+									onChange={(event) => updateSuggestion(index, { suggested_date: event.target.value })}
+								/>
+							</label>
+							<label className="modal-field">
+								<span>Start time</span>
+								<input
+									type="time"
+									value={suggestion.suggested_start_time}
+									onChange={(event) => updateSuggestion(index, { suggested_start_time: event.target.value })}
+								/>
+							</label>
+							<label className="modal-field">
+								<span>End time</span>
+								<input
+									type="time"
+									value={suggestion.suggested_end_time}
+									onChange={(event) => updateSuggestion(index, { suggested_end_time: event.target.value })}
+								/>
+							</label>
+							{suggestion.suggested_start_time &&
+								suggestion.suggested_end_time &&
+								suggestion.suggested_end_time <= suggestion.suggested_start_time && (
+									<p className="suggestion-error" role="alert">
+										End time must be after start time.
+									</p>
+								)}
+						</div>
+					))}
+
+					<button
+						type="button"
+						className="modal-cancel suggestion-add"
+						disabled={!rooms.length}
+						onClick={() => setSuggestions((list) => [...list, emptySuggestion()])}
+					>
+						+ Add suggestion
+					</button>
+				</div>
+
+				{suggestions.length > 0 && (
+					<label className="modal-field suggestion-message">
+						<span>Suggestion message (optional)</span>
+						<textarea
+							rows="2"
+							value={suggestionMessage}
+							onChange={(event) => setSuggestionMessage(event.target.value)}
+							placeholder="Message shown to the requester"
+						/>
+					</label>
+				)}
+
+				{roomsError && <p className="suggestion-error" role="alert">{roomsError}</p>}
+
 				<div className="modal-actions">
 					<button className="modal-cancel" onClick={() => setDeclineId(null)}>Cancel</button>
-					<button className="modal-reject" disabled={!reason.trim()} onClick={() => decide(declineId, "Declined", reason.trim())}>Decline</button>
+					<button className="modal-reject" disabled={!canDecline || deciding} onClick={submitDecline}>
+						{deciding ? "Declining..." : "Decline"}
+					</button>
 				</div>
 			</Modal>
 		</main>

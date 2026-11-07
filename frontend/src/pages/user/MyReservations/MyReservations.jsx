@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import Modal from "@/components/Modal.jsx";
+// Shared reservation API
+import {
+  cancelReservation,
+  fetchReservationSuggestions,
+  fetchReservations,
+} from "@/services/reservationService.js";
 import "./MyReservations.css";
-import API_URL from "@/config/api.js";
 
 const FILTERS = [
   "all",
   "pending",
   "approved",
   "rejected",
-  "completed",
+  // DONE status filter
+  "done",
   "cancelled",
 ];
 const CANCELLABLE = ["pending", "approved"];
@@ -50,6 +57,21 @@ function formatTime(time) {
   return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours >= 12 ? "PM" : "AM"}`;
 }
 
+// Convert HH:MM to form hours.
+const toHours = (time) => {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours + minutes / 60;
+};
+
+// Build the prefilled booking link.
+const suggestionLink = (suggestion) =>
+  `/reservation?${new URLSearchParams({
+    room: String(suggestion.room_id),
+    date: suggestion.suggested_date,
+    from: String(toHours(suggestion.suggested_start_time)),
+    to: String(toHours(suggestion.suggested_end_time)),
+  })}`;
+
 const ICONS = {
   plus: <path d="M12 5v14M5 12h14" />,
   calendar: (
@@ -78,14 +100,7 @@ const Icon = ({ name }) => (
   </svg>
 );
 
-function ReservationCard({
-  item,
-  i,
-  confirming,
-  onAskCancel,
-  onKeep,
-  onCancel,
-}) {
+function ReservationCard({ item, i, onAskCancel }) {
   const canCancel = CANCELLABLE.includes(item.status);
 
   return (
@@ -121,6 +136,53 @@ function ReservationCard({
           </div>
         )}
 
+        {/* Suggested alternatives */}
+        {item.status === "rejected" && item.suggestions?.length > 0 && (
+          <div className="mr-suggestions" aria-label="Suggested alternatives">
+            {item.suggestions.map((suggestion) => (
+              <div
+                className="mr-note mr-suggestion"
+                key={suggestion.suggestion_id}
+              >
+                <strong>{suggestion.room_name}</strong>
+                <p>
+                  {[
+                    suggestion.room_type,
+                    suggestion.location,
+                    suggestion.capacity &&
+                      `up to ${suggestion.capacity} people`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <p>
+                  {formatLongDate(suggestion.suggested_date)} ·{" "}
+                  {formatTime(suggestion.suggested_start_time)}–
+                  {formatTime(suggestion.suggested_end_time)}
+                </p>
+                {suggestion.message && (
+                  <p className="mr-suggestion-message">
+                    Message from admin: {suggestion.message}
+                  </p>
+                )}
+                <Link
+                  to={suggestionLink(suggestion)}
+                  className="mr-new mr-suggestion-book"
+                >
+                  Book Suggested Room
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Suggestion load error */}
+        {item.status === "rejected" && item.suggestionsError && (
+          <div className="mr-note" role="alert">
+            {item.suggestionsError}
+          </div>
+        )}
+
         {item.status === "cancelled" && item.cancellationReason && (
           <div className="mr-note mr-cancellation-reason" role="note">
             <strong>Reason for cancellation:</strong>
@@ -129,29 +191,16 @@ function ReservationCard({
         )}
       </div>
 
+      {/* Cancellation action */}
       <div className="mr-actions">
-        {!canCancel ? (
-          <Link to={`/reservation?room=${item.code}`} className="mr-btn">
-            Book again
-          </Link>
-        ) : confirming ? (
-          <>
-            <span className="mr-confirm">Cancel this request?</span>
-            <button
-              type="button"
-              className="mr-btn mr-btn-danger"
-              onClick={onCancel}
-            >
-              Yes, cancel
-            </button>
-            <button type="button" className="mr-btn" onClick={onKeep}>
-              Keep it
-            </button>
-          </>
-        ) : (
+        {canCancel ? (
           <button type="button" className="mr-btn" onClick={onAskCancel}>
             Cancel
           </button>
+        ) : (
+          <Link to={`/reservation?room=${item.code}`} className="mr-btn">
+            Book again
+          </Link>
         )}
       </div>
     </article>
@@ -166,7 +215,11 @@ export default function UserReservations() {
   const [facility, setFacility] = useState("all");
   const [sortBy, setSortBy] = useState("soonest");
   const [filter, setFilter] = useState("all");
-  const [confirmingId, setConfirmingId] = useState(null);
+  // Cancellation dialog state
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
   useEffect(() => {
     const loadReservations = async () => {
@@ -174,19 +227,7 @@ export default function UserReservations() {
         setLoading(true);
         setError("");
 
-        const response = await fetch(`${API_URL}/reservations`, {
-          credentials: "include",
-        });
-
-        if (!response.ok) {
-          if (response.status === 401) {
-            throw new Error("Please log in to view your reservations.");
-          }
-
-          throw new Error("Failed to load reservations.");
-        }
-
-        const data = await response.json();
+        const data = await fetchReservations();
 
         if (!Array.isArray(data)) {
           throw new Error("Unexpected reservation data received.");
@@ -196,7 +237,8 @@ export default function UserReservations() {
           id: r.reservation_id,
           room: r.room_name || `Room ${r.room_id}`,
           code: String(r.room_id),
-          type: "",
+          // Use room type
+          type: r.room_type ?? "",
           date: r.reservation_date,
           start: String(r.start_time).slice(0, 5),
           end: String(r.end_time).slice(0, 5),
@@ -213,9 +255,35 @@ export default function UserReservations() {
             r.cancellation_note ??
             "",
         }));
-        setReservations(formattedReservations);
+
+        // Load alternatives for rejected requests.
+        const withSuggestions = await Promise.all(
+          formattedReservations.map(async (reservation) => {
+            if (reservation.status !== "rejected") return reservation;
+
+            try {
+              const suggestions = await fetchReservationSuggestions(
+                reservation.id,
+              );
+              return { ...reservation, suggestions };
+            } catch {
+              return {
+                ...reservation,
+                suggestions: [],
+                suggestionsError:
+                  "Unable to load suggested alternatives for this request.",
+              };
+            }
+          }),
+        );
+
+        setReservations(withSuggestions);
       } catch (err) {
-        setError(err.message || "Something went wrong.");
+        setError(
+          err.status === 401
+            ? "Please log in to view your reservations."
+            : err.message || "Something went wrong.",
+        );
       } finally {
         setLoading(false);
       }
@@ -258,11 +326,39 @@ export default function UserReservations() {
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
   const days = next && Math.round((toDate(next.date) - toDate(today)) / 864e5);
 
-  const cancelReservation = (id) => {
-    setReservations((list) =>
-      list.map((r) => (r.id === id ? { ...r, status: "cancelled" } : r)),
-    );
-    setConfirmingId(null);
+  // Open the cancellation form.
+  const openCancel = (reservation) => {
+    setCancelTarget(reservation);
+    setCancelReason("");
+    setCancelError("");
+  };
+
+  // Send the required cancellation reason.
+  const submitCancel = async () => {
+    const reason = cancelReason.trim();
+
+    if (!cancelTarget || !reason || cancelling) return;
+
+    setCancelling(true);
+    setCancelError("");
+
+    try {
+      await cancelReservation(cancelTarget.id, reason);
+
+      setReservations((list) =>
+        list.map((r) =>
+          r.id === cancelTarget.id
+            ? { ...r, status: "cancelled", cancellationReason: reason }
+            : r,
+        ),
+      );
+      setCancelTarget(null);
+      setCancelReason("");
+    } catch (err) {
+      setCancelError(err.message || "Unable to cancel reservation.");
+    } finally {
+      setCancelling(false);
+    }
   };
 
   return (
@@ -385,14 +481,58 @@ export default function UserReservations() {
               key={item.id}
               item={item}
               i={i}
-              confirming={confirmingId === item.id}
-              onAskCancel={() => setConfirmingId(item.id)}
-              onKeep={() => setConfirmingId(null)}
-              onCancel={() => cancelReservation(item.id)}
+              onAskCancel={() => openCancel(item)}
             />
           ))}
         </section>
       )}
+
+      {/* Cancellation reason dialog */}
+      <Modal
+        open={!!cancelTarget}
+        title={`Cancel reservation ${cancelTarget?.id ?? ""}`}
+        onClose={() => {
+          setCancelTarget(null);
+          setCancelError("");
+        }}
+      >
+        <label className="modal-field">
+          <span>Cancellation reason</span>
+          <textarea
+            required
+            value={cancelReason}
+            onChange={(event) => setCancelReason(event.target.value)}
+            placeholder="Why are you cancelling this reservation?"
+          />
+        </label>
+
+        {cancelError && (
+          <p className="mr-form-error" role="alert">
+            {cancelError}
+          </p>
+        )}
+
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="modal-cancel"
+            onClick={() => {
+              setCancelTarget(null);
+              setCancelError("");
+            }}
+          >
+            Keep reservation
+          </button>
+          <button
+            type="button"
+            className="modal-reject"
+            disabled={!cancelReason.trim() || cancelling}
+            onClick={submitCancel}
+          >
+            {cancelling ? "Cancelling..." : "Cancel reservation"}
+          </button>
+        </div>
+      </Modal>
     </main>
   );
 }

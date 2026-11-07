@@ -8,6 +8,8 @@ const statusColor = {
   PENDING: "#7186a0",
   REJECTED: "#bd5555",
   CANCELLED: "#999999",
+  // DONE status color
+  DONE: "#24563c",
 };
 
 // Bar chart

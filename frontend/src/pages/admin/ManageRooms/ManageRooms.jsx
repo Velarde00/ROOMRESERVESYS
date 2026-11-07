@@ -10,6 +10,8 @@ const PAGE_SIZE = 7;
 const ROOM_STATUSES = ["ACTIVE", "MAINTENANCE", "INACTIVE"];
 const EMPTY_ROOM = {
   room_name: "",
+  // Room type field
+  room_type: "",
   location: "",
   capacity: 30,
   status: "ACTIVE",
@@ -17,6 +19,8 @@ const EMPTY_ROOM = {
 const normalizeRoom = (room) => ({
   ...room,
   room_name: room.room_name.trim(),
+  // Normalize room type
+  room_type: room.room_type.trim(),
   location: room.location.trim(),
   capacity: Number(room.capacity),
 });
@@ -33,6 +37,8 @@ const BADGES = {
   APPROVED: ["APPROVED", "approved"],
   REJECTED: ["REJECTED", "declined"],
   CANCELLED: ["CANCELLED", "declined"],
+  // DONE badge label
+  DONE: ["Completed", "completed"],
 };
 
 const fmtTime = (t) => {
@@ -141,6 +147,18 @@ function RoomForm({
           value={value.room_name}
           onChange={set("room_name")}
           placeholder={isCreate ? "e.g. Conference C, Room 301" : undefined}
+        />
+      </label>
+      {/* Room type field */}
+      <label className="modal-field">
+        <span>Room Type</span>
+        <input
+          type="text"
+          required
+          maxLength={50}
+          value={value.room_type}
+          onChange={set("room_type")}
+          placeholder={isCreate ? "e.g. Laboratory" : undefined}
         />
       </label>
       <label className="modal-field">
@@ -440,6 +458,8 @@ export default function RoomControl() {
                           onClick={() => {
                             setEditDraft({
                               room_name: room.room_name,
+                              // Load room type
+                              room_type: room.room_type ?? "",
                               capacity: room.capacity,
                               location: room.location,
                               status: room.status,

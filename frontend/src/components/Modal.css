@@ -74,7 +74,24 @@
 	box-sizing: border-box;
 }
 
-.modal-field textarea:focus {
+/* Shared form controls */
+.modal-field input,
+.modal-field select {
+	width: 100%;
+	height: 38px;
+	padding: 0 10px;
+	border: 1px solid #d7ddd8;
+	border-radius: 8px;
+	background: #fff;
+	font: inherit;
+	font-size: 13px;
+	color: #202923;
+	box-sizing: border-box;
+}
+
+.modal-field textarea:focus,
+.modal-field input:focus,
+.modal-field select:focus {
 	outline: none;
 	border-color: #397c53;
 }
