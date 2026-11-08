@@ -46,20 +46,4 @@ Branch: `master-frontend`. Frontend only, no backend files changed.
 - Test student, faculty and admin access, session expiry and suspended accounts
 - Production security hardening and deployment checks
 
-## Known issues
-- The orange "You requested" blocking only survives a refresh once the backend returns `is_mine` on `/reservations/availability`.
-- Approving an account in admin verification still shows "awaiting approval" at login.
-- `npm run lint` reports about 100 problems. Run `npm run build` to confirm the app still compiles.
-- Semester archive rules and error messages need checking against the backend.
 
-## Backend work needed
-- `POST /reservations`: return 409 `{ "error": "You already requested this time." }` when the same user already has an overlapping PENDING or APPROVED reservation for that room and date.
-- `GET /reservations/availability`: add `is_mine: true` to the logged-in user's own PENDING and APPROVED rows. Never expose other users' pending rows.
-- Verification approval must activate the account.
-- Reject a new password that equals the current one.
-- Return 403 to students on admin APIs.
-
-## How to test
-1. `npm install` then `npm run dev` (backend running).
-2. Log in as a student: submit a reservation, close the modal, and confirm that time shows orange and can't be picked.
-3. Log in as admin: confirm student pages redirect and admin pages open.
