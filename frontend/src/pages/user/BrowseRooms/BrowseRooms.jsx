@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import "./BrowseRooms.css";
 import API_URL from "@/config/api.js";
+import { useAuth } from "@/context/useAuth.js";
+import { fetchAvailability } from "@/services/reservationService.js";
 
 const iso = (d = 0) =>
   new Date(Date.now() + d * 864e5).toLocaleDateString("en-CA"); // YYYY-MM-DD
@@ -99,16 +101,11 @@ const bookedAt = (roomId, date, from, to, bookings) =>
       toMinutes(to) > toMinutes(b.start_time),
   );
 // carry = chosen date/time, passed on to the reservation form
-function RoomCard({ room, carry, i, bookedReservations }) {
-  const n = bookedReservations.filter(
-    (b) =>
-      String(b.room_id) === String(room.id) && b.reservation_date === iso(),
-  ).length;
-  const status = !room.active
-    ? ["Inactive", "off"]
-    : [n ? `${n} booking${n === 1 ? "" : "s"} today` : "Free today", "free"];
-  const Tag = room.active ? Link : "div"; // inactive rooms are shown but not reservable
-  const props = room.active
+function RoomCard({ room, carry, i }) {
+  const status = room.status === "MAINTENANCE" ? ["Maintenance", "off"] : room.status === "INACTIVE" ? ["Inactive", "off"] : ["Active", "free"];
+  const available = room.status === "ACTIVE";
+  const Tag = available ? Link : "div";
+  const props = available
     ? {
         to: `/reservation?${new URLSearchParams([
           ["room", String(room.id)],
@@ -119,7 +116,7 @@ function RoomCard({ room, carry, i, bookedReservations }) {
 
   return (
     <Tag
-      className={`rooms-card${room.active ? "" : " rooms-card-inactive"}`}
+      className={`rooms-card${available ? "" : " rooms-card-inactive"}`}
       style={{ "--i": i % 12 }}
       {...props}
     >
@@ -144,11 +141,13 @@ function RoomCard({ room, carry, i, bookedReservations }) {
         </span>
         <span className="rooms-type">{room.type}</span>
       </div>
+      {!available && <p className="rooms-unavailable">{room.status === "MAINTENANCE" ? "Unavailable while this room is under maintenance." : "This room is currently inactive."}</p>}
     </Tag>
   );
 }
 
 export default function UserRoom() {
+	const { user } = useAuth();
   const [f, setF] = useState(INIT);
   const [open, setOpen] = useState(null);
 
@@ -157,14 +156,12 @@ export default function UserRoom() {
   const [roomsError, setRoomsError] = useState("");
 
   const [bookedReservations, setBookedReservations] = useState([]);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [availabilityError, setAvailabilityError] = useState("");
 
   const ROOMS = roomsData;
   const set = (patch) => setF((p) => ({ ...p, ...patch }));
-  let firstName = "";
-  try {
-    firstName = JSON.parse(sessionStorage.getItem("user") || "{}").first_name;
-  } catch {}
+	const firstName = user?.firstName || "";
 
   useEffect(() => {
     let cancelled = false;
@@ -197,9 +194,29 @@ export default function UserRoom() {
             floor: "Not specified",
             facilities: AMENITY_FALLBACK,
             capacity: room.capacity,
-            type: "All",
-            active: room.status === "ACTIVE",
+            type: room.room_type || "GENERAL",
+            status: room.status || "INACTIVE",
           }));
+
+          try {
+            const cacheObj = Object.fromEntries(
+              data.map((r) => [
+                String(r.room_id),
+                {
+                  id: r.room_id,
+                  name: r.room_name,
+                  cap: r.capacity,
+                  place: r.location,
+                  type: "Room",
+                  desc: "Reserve this room for your academic activities.",
+                  tags: [],
+                },
+              ])
+            );
+            sessionStorage.setItem("roomreserve_rooms_cache", JSON.stringify(cacheObj));
+          } catch {
+            // A cache write failure does not affect room browsing.
+          }
 
           setRoomsData(mappedRooms);
         }
@@ -224,44 +241,32 @@ export default function UserRoom() {
   useEffect(() => {
     let cancelled = false;
 
-    const fetchAvailability = async () => {
+    const loadAvailability = async () => {
+      if (!(f.date && f.from && f.to)) {
+        setBookedReservations([]);
+        return;
+      }
       try {
+        setLoadingAvailability(true);
         setAvailabilityError("");
-
-        const response = await fetch(`${API_URL}/reservations/availability`, {
-          credentials: "include",
-        });
-
-        if (!response.ok) {
-          throw new Error(
-            `Failed to load reservation availability (${response.status})`,
-          );
-        }
-
-        const data = await response.json();
-
-        if (!Array.isArray(data)) {
-          throw new Error("Unexpected availability data received.");
-        }
+        const data = await fetchAvailability();
 
         if (!cancelled) {
-          setBookedReservations(data);
+          setBookedReservations(Array.isArray(data) ? data : []);
         }
       } catch (error) {
-        if (!cancelled) {
-          setAvailabilityError(
-            error.message || "Unable to load reservation availability.",
-          );
-        }
+        if (!cancelled) setAvailabilityError(error.message || "Unable to load availability.");
+      } finally {
+        if (!cancelled) setLoadingAvailability(false);
       }
     };
 
-    fetchAvailability();
+    void loadAvailability();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [f.date, f.from, f.to]);
 
   // Close the open dropdown on any outside tap/click (pointer events cover touch too)
   useEffect(() => {
@@ -275,7 +280,7 @@ export default function UserRoom() {
 
   const rooms = ROOMS.filter(
     (r) =>
-      (f.type === "All" || r.type === f.type) &&
+        (f.type === "All" || r.type.toLowerCase() === f.type.toLowerCase()) &&
       r.capacity >= (+f.people || 0) &&
       f.fac.every((x) => r.facilities.includes(x)) &&
       (!q ||
@@ -283,7 +288,7 @@ export default function UserRoom() {
           v.toLowerCase().includes(q),
         )) &&
       (!slotSet ||
-        (r.active &&
+        (r.status === "ACTIVE" &&
           !bookedAt(r.id, f.date, +f.from, +f.to, bookedReservations))),
   );
 
@@ -435,10 +440,10 @@ export default function UserRoom() {
         )}
       </section>
 
-      {loadingRooms ? (
+      {loadingRooms || loadingAvailability ? (
         <div className="rooms-empty">
-          <h2>Loading rooms...</h2>
-          <p>Please wait while we fetch the available rooms.</p>
+          <h2>{loadingRooms ? "Loading rooms..." : "Checking availability..."}</h2>
+          <p>Please wait while we fetch the latest room information.</p>
         </div>
       ) : roomsError ? (
         <div className="rooms-empty">
@@ -451,6 +456,11 @@ export default function UserRoom() {
           >
             Try again
           </button>
+        </div>
+      ) : availabilityError ? (
+        <div className="rooms-empty" role="alert">
+          <h2>Unable to check availability</h2>
+          <p>{availabilityError}</p>
         </div>
       ) : rooms.length === 0 ? (
         <div className="rooms-empty">
@@ -472,7 +482,6 @@ export default function UserRoom() {
               room={room}
               carry={carry}
               i={i}
-              bookedReservations={bookedReservations}
             />
           ))}
         </section>

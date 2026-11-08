@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "@/context/Authcontext.jsx";
+import { useAuth } from "@/context/useAuth.js";
 import AuthHero, { Field, PasswordField, Alert, Submit } from "./AuthHero.jsx";
 import "./auth.css";
-import API_URL from "@/config/api.js";
+import { loginUser } from "@/services/authService.js";
 
-const LOGIN_API_URL = `${API_URL}/auth/login`;
 const HOME = {
   student: "/userRoom",
   faculty: "/faculty-dashboard",
@@ -41,16 +40,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const res = await fetch(LOGIN_API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ email, password: String(fd.get("password")), remember }),
-      });
-      const data = await res.json().catch(() => null);
-
-      if (!data) return setError(`Unexpected server response (HTTP ${res.status}). Check the backend terminal.`);
-      if (!res.ok) return setError(data.message || `Login failed (HTTP ${res.status}).`);
+      const data = await loginUser(email, String(fd.get("password")), remember);
 
       const role = String(data.user?.role || "").toLowerCase();
       if (!role) return setError("Login response did not include account information.");
@@ -65,8 +55,8 @@ export default function Login() {
       }
       login(data.user);
       navigate(HOME[role]);
-    } catch {
-      setError("Cannot connect to the server. Check that the backend is running.");
+    } catch (requestError) {
+      setError(requestError.data?.message || requestError.message || "Cannot connect to the server. Check that the backend is running.");
     } finally {
       setLoading(false);
     }

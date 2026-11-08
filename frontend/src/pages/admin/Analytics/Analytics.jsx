@@ -45,7 +45,6 @@ function Donut({ slices }) {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
   const radius = 40;
   const circumference = 2 * Math.PI * radius;
-  let used = 0;
 
   return (
     <div className="analytics-donut">
@@ -62,11 +61,13 @@ function Donut({ slices }) {
           r={radius}
         />
 
-        {slices.map(({ label, value, color }) => {
+        {slices.map(({ label, value, color }, index) => {
           const share = total > 0 ? value / total : 0;
           const dash = share * circumference;
-          const dashOffset = -used;
-          used += dash;
+          const dashOffset = -slices.slice(0, index).reduce(
+            (sum, slice) => sum + (total > 0 ? slice.value / total : 0) * circumference,
+            0,
+          );
 
           return (
             <circle
