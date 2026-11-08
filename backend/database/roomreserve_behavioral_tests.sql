@@ -34,6 +34,11 @@ DECLARE
 
     v_state TEXT;
 BEGIN
+    -- Transactional fixture isolation: safely clear pre-existing rows inside the transaction.
+    -- All changes are completely reverted upon final ROLLBACK.
+    DELETE FROM verification_documents;
+    DELETE FROM institutional_verifications;
+    DELETE FROM semesters;
 
     ----------------------------------------------------------------
     -- FIXTURES: ROLES

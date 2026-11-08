@@ -25,6 +25,11 @@ DECLARE
     v_email_verification_id INTEGER;
     v_count INTEGER;
 BEGIN
+    -- Transactional fixture isolation: safely clear pre-existing rows inside the transaction.
+    -- All changes are completely reverted upon final ROLLBACK.
+    DELETE FROM verification_documents;
+    DELETE FROM institutional_verifications;
+    DELETE FROM semesters;
 
     RAISE NOTICE '=========================================';
     RAISE NOTICE 'ROOMRESERVE CRUD TEST STARTED';
@@ -175,8 +180,8 @@ BEGIN
     VALUES (
         'CRUD-TEST-AY',
         '1ST SEMESTER',
-        DATE '2098-06-01',
-        DATE '2098-10-01',
+        CURRENT_DATE - 30,
+        CURRENT_DATE + 60,
         TRUE
     )
     RETURNING semester_id INTO v_semester_id;
