@@ -3,6 +3,17 @@ const { createNotification } = require("../services/notificationService");
 const { syncCompletedReservations } = require("../services/reservationLifecycleService");
 const { handleErrorResponse } = require("../middleware/dbErrorMapper");
 
+const CAMPUS_OPEN_TIME = process.env.CAMPUS_OPEN_TIME || "07:00";
+const CAMPUS_CLOSE_TIME = process.env.CAMPUS_CLOSE_TIME || "22:00";
+const MIN_RESERVATION_DURATION_MINS = parseInt(process.env.MIN_RESERVATION_DURATION_MINS, 10) || 30;
+const MAX_RESERVATION_DURATION_MINS = parseInt(process.env.MAX_RESERVATION_DURATION_MINS, 10) || 480;
+
+function calculateMinutesBetweenTimes(startTime, endTime) {
+  const [sh, sm] = startTime.split(":").map(Number);
+  const [eh, em] = endTime.split(":").map(Number);
+  return (eh * 60 + em) - (sh * 60 + sm);
+}
+
 async function notifyAdmins(client, notification) {
   const admins = await client.query(
     `SELECT u.user_id
@@ -209,22 +220,34 @@ if (!semesterResult.rowCount) {
       });
     }
 
-    // Operating hours check (07:00 to 22:00)
-    if (start_time < "07:00" || end_time > "22:00") {
+    // Operating hours check
+    if (start_time < CAMPUS_OPEN_TIME || end_time > CAMPUS_CLOSE_TIME) {
       return res.status(400).json({
-        error: "Reservations must be within campus operating hours (07:00 to 22:00)",
+        error: `Reservations must be within campus operating hours (${CAMPUS_OPEN_TIME} to ${CAMPUS_CLOSE_TIME})`,
       });
     }
 
-    // Check for room blackout or maintenance schedules
+    // Reservation duration bounds check
+    const durationMinutes = calculateMinutesBetweenTimes(start_time, end_time);
+    if (durationMinutes < MIN_RESERVATION_DURATION_MINS) {
+      return res.status(400).json({
+        error: `Reservation duration must be at least ${MIN_RESERVATION_DURATION_MINS} minutes.`,
+      });
+    }
+
+    if (durationMinutes > MAX_RESERVATION_DURATION_MINS) {
+      return res.status(400).json({
+        error: `Reservation duration cannot exceed ${MAX_RESERVATION_DURATION_MINS} minutes (${Math.floor(MAX_RESERVATION_DURATION_MINS / 60)} hours).`,
+      });
+    }
+
+    // Check for room blackout or maintenance schedules (exact continuous timestamp range)
     const blackoutResult = await pool.query(
       `SELECT reason
        FROM public.room_blackouts
        WHERE room_id = $1
-         AND $2::date >= start_date
-         AND $2::date <= end_date
-         AND start_time < $4::time
-         AND end_time > $3::time
+         AND tsrange(start_date + start_time, end_date + end_time) &&
+             tsrange($2::date + $3::time, $2::date + $4::time)
        LIMIT 1`,
       [roomId, reservation_date, start_time, end_time],
     );
@@ -280,21 +303,6 @@ if (!semesterResult.rowCount) {
     );
 
     const createdReservation = result.rows[0];
-
-    await pool.query(
-      `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason, actor_role, metadata)
-       VALUES ($1, NULL, 'PENDING', $2, 'Reservation submitted', $3, $4)`,
-      [
-        createdReservation.reservation_id,
-        userId,
-        user.role,
-        JSON.stringify({
-          ip: req.ip || null,
-          user_agent: req.headers["user-agent"] || null,
-        }),
-      ]
-    ).catch((err) => console.error("History log error on create:", err.message));
 
     const admins = await pool.query(
       `SELECT u.user_id
@@ -603,20 +611,6 @@ const approveReservation = async (req, res) => {
       [req.session.user.userId, reservationId],
     );
 
-    await client.query(
-      `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason, actor_role, metadata)
-       VALUES ($1, 'PENDING', 'APPROVED', $2, 'Reservation approved by administrator', 'ADMIN', $3)`,
-      [
-        reservationId,
-        req.session.user.userId,
-        JSON.stringify({
-          ip: req.ip || null,
-          user_agent: req.headers["user-agent"] || null,
-        }),
-      ]
-    );
-
     const approvedReservationResult = await client.query(
       `
     SELECT
@@ -790,22 +784,6 @@ WHERE reservation_id = $3
           rejection_reason
       `,
      [Number(req.session.user.userId), reason.trim(), Number(reservationId)],
-    );
-
-    await client.query(
-      `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason, actor_role, metadata)
-       VALUES ($1, 'PENDING', 'REJECTED', $2, $3, 'ADMIN', $4)`,
-      [
-        Number(reservationId),
-        Number(req.session.user.userId),
-        reason.trim(),
-        JSON.stringify({
-          ip: req.ip || null,
-          user_agent: req.headers["user-agent"] || null,
-          has_suggestions: Boolean(suggestions?.length),
-        }),
-      ]
     );
 
     if (suggestions?.length) {
@@ -1067,23 +1045,6 @@ const cancelReservation = async (req, res) => {
       [Number(user.userId), cancellation_reason.trim(), Number(reservationId)],
     );
 
-    await client.query(
-      `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason, actor_role, metadata)
-       VALUES ($1, $2, 'CANCELLED', $3, $4, $5, $6)`,
-      [
-        Number(reservationId),
-        reservation.status,
-        Number(user.userId),
-        cancellation_reason.trim(),
-        user.role,
-        JSON.stringify({
-          ip: req.ip || null,
-          user_agent: req.headers["user-agent"] || null,
-        }),
-      ]
-    );
-
     if (isAdmin) {
       await createNotification(client, {
         userId: reservation.user_id,
@@ -1143,8 +1104,14 @@ const getReservationAvailability = async (req, res) => {
       SELECT
         b.room_id,
         TO_CHAR(d.d::date, 'YYYY-MM-DD') AS reservation_date,
-        TO_CHAR(b.start_time, 'HH24:MI') AS start_time,
-        TO_CHAR(b.end_time, 'HH24:MI') AS end_time,
+        CASE
+          WHEN d.d::date = b.start_date THEN TO_CHAR(b.start_time, 'HH24:MI')
+          ELSE '00:00'
+        END AS start_time,
+        CASE
+          WHEN d.d::date = b.end_date THEN TO_CHAR(b.end_time, 'HH24:MI')
+          ELSE '23:59'
+        END AS end_time,
         'BLACKOUT' AS status
       FROM room_blackouts b
       CROSS JOIN LATERAL generate_series(b.start_date::timestamp, b.end_date::timestamp, '1 day'::interval) d(d)
@@ -1256,13 +1223,6 @@ const bookReservationSuggestion = async (req, res) => {
     );
 
     const bookedReservation = reservation.rows[0];
-
-    await client.query(
-      `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason)
-       VALUES ($1, NULL, 'PENDING', $2, 'Reservation submitted based on administrator suggestion')`,
-      [bookedReservation.reservation_id, user.userId]
-    );
 
     await client.query(
       `UPDATE reservation_suggestions

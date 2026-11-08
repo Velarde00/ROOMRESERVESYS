@@ -89,8 +89,11 @@ async function updateUserStatus(req, res) {
     });
   }
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query("BEGIN");
+
+    const result = await client.query(
       `UPDATE public.users
        SET account_status = $1
        WHERE user_id = $2
@@ -99,16 +102,43 @@ async function updateUserStatus(req, res) {
     );
 
     if (!result.rowCount) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ message: "User not found." });
     }
 
-    res.json({
+    await client.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address, user_agent)
+       VALUES ($1, 'USER_STATUS_CHANGE', 'USER', $2, $3, $4, $5)`,
+      [
+        req.session.user.userId,
+        String(userId),
+        JSON.stringify({ new_status: status }),
+        req.ip || null,
+        req.headers["user-agent"] || null,
+      ]
+    );
+
+    // If account is suspended, invalidate all active sessions immediately
+    if (status === "SUSPENDED") {
+      await client.query(
+        `DELETE FROM public.session
+         WHERE (sess::jsonb -> 'user' ->> 'userId')::int = $1`,
+        [userId]
+      );
+    }
+
+    await client.query("COMMIT");
+
+    return res.json({
       userId: result.rows[0].user_id,
       status: result.rows[0].account_status,
     });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     console.error("Update user status error:", error);
-    res.status(500).json({ message: "Failed to update account status." });
+    return res.status(500).json({ message: "Failed to update account status." });
+  } finally {
+    client.release();
   }
 }
 
@@ -169,6 +199,18 @@ async function approveFaculty(req, res) {
       [req.session.user.userId, request.rows[0].verification_id],
     );
 
+    await client.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address, user_agent)
+       VALUES ($1, 'FACULTY_APPROVE', 'USER', $2, $3, $4, $5)`,
+      [
+        req.session.user.userId,
+        String(userId),
+        JSON.stringify({ verification_id: request.rows[0].verification_id }),
+        req.ip || null,
+        req.headers["user-agent"] || null,
+      ]
+    );
+
     await createNotification(client, {
       userId,
       title: "Faculty account approved",
@@ -227,6 +269,19 @@ async function rejectFaculty(req, res) {
        WHERE verification_id = $2`,
       [req.session.user.userId, request.rows[0].verification_id],
     );
+
+    await client.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address, user_agent)
+       VALUES ($1, 'FACULTY_REJECT', 'USER', $2, $3, $4, $5)`,
+      [
+        req.session.user.userId,
+        String(userId),
+        JSON.stringify({ verification_id: request.rows[0].verification_id }),
+        req.ip || null,
+        req.headers["user-agent"] || null,
+      ]
+    );
+
     await createNotification(client, {
       userId,
       title: "Faculty application rejected",

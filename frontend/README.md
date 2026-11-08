@@ -3,13 +3,14 @@
 ## Current readiness
 
 The frontend builds successfully, but it does not yet expose all of the
-capabilities now available in the backend. The backend/database update added
-semester administration, password reset, profile APIs, room blackouts,
-verification documents, audit history, and reporting, while the frontend still
-has placeholder routes and missing screens for most of those features.
+capabilities now available in the backend. The backend/database currently has
+8 migrations applied, 47 schema checks passing, 3 database suites passing, and
+57 API tests passing. The remaining feature gap is primarily frontend
+integration: several backend workflows have no page, route, service, or UI.
 
 The frontend is therefore suitable for continued development and testing, but
-not yet feature-complete for the updated backend.
+not yet feature-complete for the updated backend. The backend is the source of
+truth for identity, authorization, availability, and reservation status.
 
 The frontend is a React 19 application built with Vite. It provides the user
 and administrator interfaces for the RoomReserve room-booking system.
@@ -105,6 +106,28 @@ Relevant files include:
 - Mark-all-as-read behavior.
 
 ## Remaining frontend features to add
+
+## Frontend integration handoff
+
+The backend is ready for frontend integration. Do not duplicate its business
+rules in browser-only state. In particular:
+
+- `PENDING` reservations may overlap other requests.
+- Only `APPROVED` reservations block a room/time slot.
+- Approval can return `409 Conflict` if another request was approved first.
+- The server session and `/api/auth/me` are authoritative for identity and
+  role.
+- Treat `401` as session expiry, `403` as authorization failure, `409` as a
+  conflict, and validation responses as form errors.
+- Send cookies with API requests (`credentials: "include"`).
+
+The frontend team should complete the following integration surfaces:
+
+1. Route/page implementation.
+2. API service functions.
+3. Loading, empty, validation, conflict, unauthorized, and server-error states.
+4. Role-based navigation and protected routes.
+5. End-to-end tests against the running backend.
 
 ### 1. Protected routes and server-authenticated startup
 
@@ -324,6 +347,24 @@ GET  /api/reservations/:id/history
 Every service should handle `401`, `403`, `404`, `409`, validation errors, and
 upload-specific errors consistently.
 
+### 12. Backend endpoint checklist
+
+Implement or verify frontend service functions for these existing endpoints:
+
+| Area | Endpoints |
+|---|---|
+| Auth | `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` |
+| Profile | `GET/PATCH /api/users/me`, `POST /api/users/me/change-password` |
+| Rooms | `GET /api/rooms`, room CRUD, `GET/POST /api/rooms/:id/blackouts`, `DELETE /api/rooms/blackouts/:blackoutId` |
+| Reservations | availability, CRUD/list/detail, approve, reject, cancel, history, suggestions, reports |
+| Semesters | list/detail, create, update, set-current, archive |
+| Verification | review list/actions, document upload/list/download/delete |
+| Notifications | list and mark read |
+| Audit logs | `GET /api/admin/audit-logs`, `GET /api/admin/audit-logs/:id` |
+
+Use the route files in the backend as the authoritative endpoint contract:
+[backend routes](/home/nori/room-reserve-system/ROOMRESERVESYS/backend/src/routes).
+
 ### State management
 
 Keep authentication, notifications, rooms, and reservations in predictable
@@ -379,7 +420,9 @@ Before release, test:
 
 The backend/database is good enough for a controlled development or pilot
 environment. The migration runner, schema verification, database tests, and API
-tests are passing.
+tests are passing. No known core-flow database or backend blocker remains in
+the tested areas. Production hardening remains documented in the backend
+README.
 
 ### Full system
 
@@ -395,7 +438,8 @@ production release, implement at least:
 6. Room blackout management.
 7. Verification-document UI.
 8. Administrator audit-log viewing.
-9. Production security hardening and end-to-end testing.
+9. End-to-end testing against the backend.
+10. Production security hardening and deployment validation.
 
 ## Features intentionally not yet required
 

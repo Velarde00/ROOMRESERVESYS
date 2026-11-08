@@ -455,6 +455,14 @@ async function setCurrentSemester(req, res) {
       });
     }
 
+    const nowYMD = new Date().toISOString().slice(0, 10);
+    if (target.end_date < nowYMD) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        error: "Cannot activate a semester whose end date has already passed.",
+      });
+    }
+
     if (target.is_current) {
       await client.query("ROLLBACK");
       return res.status(200).json({

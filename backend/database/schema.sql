@@ -209,7 +209,8 @@ CHECK (
     )
 )
 );
--- PENDING and APPROVED reservations both block a room/time slot.
+-- Only APPROVED reservations block a room/time slot.
+-- PENDING reservations may overlap until one is approved.
 -- REJECTED and CANCELLED reservations release the slot.
 -- The '[)' range allows back-to-back reservations.
 
@@ -284,6 +285,52 @@ CREATE UNIQUE INDEX semesters_one_current_idx
 ALTER TABLE semesters
 ADD CONSTRAINT no_overlapping_semesters
 EXCLUDE USING gist (daterange(start_date, end_date, '[)') WITH &&);
+
+CREATE TABLE semester_archives (
+    semester_id INTEGER PRIMARY KEY REFERENCES semesters (semester_id) ON DELETE CASCADE,
+    is_archived BOOLEAN NOT NULL DEFAULT TRUE,
+    archived_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    archived_by INTEGER REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+-- Trigger: Prevent a semester from being active current and archived simultaneously
+CREATE OR REPLACE FUNCTION fn_trg_check_semester_archive_not_current()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_is_current BOOLEAN;
+BEGIN
+    IF TG_TABLE_NAME = 'semester_archives' THEN
+        IF NEW.is_archived = TRUE THEN
+            SELECT is_current INTO v_is_current FROM semesters WHERE semester_id = NEW.semester_id;
+            IF v_is_current = TRUE THEN
+                RAISE EXCEPTION 'A semester cannot be archived while marked as the active current semester.';
+            END IF;
+        END IF;
+    ELSIF TG_TABLE_NAME = 'semesters' AND NEW.is_current = TRUE THEN
+        IF EXISTS (
+            SELECT 1
+            FROM semester_archives
+            WHERE semester_id = NEW.semester_id
+              AND is_archived = TRUE
+        ) THEN
+            RAISE EXCEPTION 'An archived semester cannot be marked as the active current semester.';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_check_semester_archive_not_current ON semester_archives;
+CREATE TRIGGER trg_check_semester_archive_not_current
+    BEFORE INSERT OR UPDATE ON semester_archives
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_check_semester_archive_not_current();
+
+DROP TRIGGER IF EXISTS trg_check_current_semester_not_archived ON semesters;
+CREATE TRIGGER trg_check_current_semester_not_archived
+    BEFORE INSERT OR UPDATE OF is_current ON semesters
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_check_semester_archive_not_current();
 
 
 -- =====================================================
@@ -690,6 +737,8 @@ CREATE TABLE reservation_status_history (
     new_status VARCHAR(20) NOT NULL,
     changed_by INTEGER REFERENCES users (user_id) ON DELETE SET NULL,
     reason TEXT,
+    actor_role VARCHAR(50) DEFAULT 'UNKNOWN',
+    metadata JSONB DEFAULT '{}'::jsonb,
     changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -741,7 +790,12 @@ CREATE TABLE room_blackouts (
     reason TEXT NOT NULL,
     created_by INTEGER REFERENCES users (user_id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_blackout_dates CHECK (end_date >= start_date)
+    CONSTRAINT chk_blackout_dates CHECK (end_date >= start_date),
+    CONSTRAINT chk_blackout_chronology CHECK (start_date + start_time < end_date + end_time),
+    CONSTRAINT no_overlapping_room_blackouts EXCLUDE USING gist (
+        room_id WITH =,
+        tsrange(start_date + start_time, end_date + end_time) WITH &&
+    )
 );
 
 CREATE INDEX idx_room_blackouts_dates ON room_blackouts (room_id, start_date, end_date);

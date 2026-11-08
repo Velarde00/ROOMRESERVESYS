@@ -3,17 +3,26 @@
 ## Current readiness
 
 The backend and live PostgreSQL database are currently **functionally healthy
-for development and controlled testing**, but are not yet a complete production
-release. The latest validation results are:
+for development, demonstration, and controlled pilot testing**. No known
+functional database or backend blocker remains in the tested core flows. The
+latest validation results are:
 
-- Migration status: 6 applied, 0 pending.
-- Live schema verification: 34 checks passed.
-- Database suites: 3 suites passed.
-- API integration tests: 34 passed.
+- Migration status: 8 applied, 0 pending.
+- Live schema verification: 47 checks passed (tables, columns, constraints, exclusion rules, triggers, and audit indexes).
+- Database suites: 3 SQL suites passed (25 roomreserve_tests, 21 behavioral tests, CRUD suite).
+- API integration tests: 57 passed (100% PASS across authentication, authorization, reservations, state machine transitions, blackouts, audit logs, and semesters).
 
-The main remaining release blockers are frontend integration, destructive legacy
-data handling, archive-state duplication, document-upload hardening, and
-production security/operations.
+The main remaining work is frontend integration and production hardening. The
+backend must still be operated with safe legacy-data migration, secure document
+storage, session invalidation after password changes, and production security
+configuration.
+
+### Backend handoff status
+
+The backend provides the current frontend contract. Frontend work should use
+the versioned migrations and API routes, not write directly to PostgreSQL.
+Reservation behavior is intentional: overlapping `PENDING` requests are
+allowed; only `APPROVED` reservations block a room/time slot.
 
 The backend is an Express and PostgreSQL API for the RoomReserve campus
 room-booking system. It uses cookie-based sessions, role-based access, email
@@ -71,6 +80,7 @@ The server registers routes for:
 - Notifications: `/api/notifications`
 - Institutional verifications: `/api/institutional-verifications`
 - Semesters: `/api/semesters`
+- Administrator audit logs: `/api/admin/audit-logs`
 
 Main integration points:
 
@@ -201,6 +211,7 @@ There are multiple database files in this project:
 - `database/migrations/004_password_resets_and_audit_history.sql`
 - `database/migrations/005_persistent_sessions.sql`
 - `database/migrations/006_semester_archive_blackouts_audit.sql`
+- `database/migrations/007_blackout_exclusion_and_archive_guards.sql`
 
 The actual database dump is older than the current backend code and may not
 contain fields and tables now queried by the application, such as:
@@ -234,7 +245,7 @@ npm run migrate:verify
 npm test
 ```
 
-## Remaining backend work
+## Remaining backend hardening (not core-flow blockers)
 
 ### 1. Migration safety and legacy data
 
@@ -248,7 +259,7 @@ Add:
 - A documented production migration command.
 - A schema verification command.
 
-The migration runner exists and is working. Remaining work:
+The migration runner exists and is working. Remaining operational work:
 
 - Do not use destructive `DROP TABLE ... CASCADE` for legacy
   `faculty_requests` in new environments.
@@ -270,7 +281,8 @@ POST   /api/semesters/:id/set-current
 POST   /api/semesters/:id/archive
 ```
 
-Remaining requirements:
+The current-semester and archive guards now exist in both directions. Remaining
+cleanup:
 
 - Only one current semester.
 - No overlapping semester date ranges.
@@ -375,9 +387,8 @@ CANCELLED -> none
 DONE      -> none
 ```
 
-The database has consistency checks, but the API should also explicitly reject
-invalid transitions and return clear conflict responses. Add transition tests
-for every allowed and disallowed state change.
+The database and tested API transitions enforce the intended state machine.
+Continue adding transition tests whenever new workflow actions are introduced.
 
 ### 8. Room availability rules
 
@@ -409,18 +420,11 @@ If pending requests hold slots, add expiration and cleanup logic.
 
 ### 10. Reporting and audit endpoints
 
-The backend now has a reservation summary/report endpoint and audit data
-storage. Remaining work:
-
-- Date-range filters.
-- Room filters.
-- Status filters.
-- User/role filters.
-- Aggregated counts.
-- Export endpoints.
-- Pagination.
-- An administrator audit-log listing endpoint with filters and pagination.
-- Consistent authorization and response schemas for reports.
+The backend now has a reservation summary/report endpoint (`/api/reservations/reports/summary`)
+and dedicated administrator audit-log listing endpoints:
+- `GET /api/admin/audit-logs` with filters (`action_type`, `entity_type`, `entity_id`, `user_id`, `from`, `to`) and pagination (`page`, `pageSize`, `limit`).
+- `GET /api/admin/audit-logs/:id` for individual log inspection.
+- Filtered reservation reporting with status and date breakdown.
 
 ## Backend improvements
 
@@ -603,3 +607,23 @@ extend coverage for:
 6. Enforce production secrets, CSRF, session invalidation, and cleanup jobs.
 7. Add audit-log viewing and filtered reporting.
 8. Add deployment monitoring, backup/restore drills, and durable jobs.
+
+## Backend release statement
+
+The backend/database can be handed to the frontend team for integration. The
+following are confirmed working and should not be reimplemented in the
+frontend:
+
+- Authentication, sessions, logout, and current-user lookup.
+- Room listing and administrator room CRUD.
+- Reservation creation, listing, details, approval, rejection, cancellation,
+  completion, suggestions, and history.
+- Approved-only overlap blocking.
+- Semester CRUD, current-semester switching, and archiving.
+- Institutional verification review and document APIs.
+- Room blackouts and conflict protection.
+- Notifications, reporting, and administrator audit-log APIs.
+
+Frontend integration is still required before the full system is feature
+complete. Backend hardening items above are important for production, but they
+do not prevent the frontend team from implementing the current UI contract.

@@ -155,8 +155,11 @@ async function reviewInstitutionalVerification(req, res) {
     return res.status(400).json({ message: "Remarks must be a string." });
   }
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query("BEGIN");
+
+    const result = await client.query(
       `UPDATE public.institutional_verifications
        SET status = $1,
            reviewed_by = $2,
@@ -175,20 +178,43 @@ async function reviewInstitutionalVerification(req, res) {
     );
 
     if (!result.rowCount) {
+      await client.query("ROLLBACK");
       return res.status(404).json({
         message: "Pending institutional verification not found.",
       });
     }
+
+    await client.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address, user_agent)
+       VALUES ($1, $2, 'INSTITUTIONAL_VERIFICATION', $3, $4, $5, $6)`,
+      [
+        req.session.user.userId,
+        status === "APPROVED" ? "VERIFICATION_APPROVE" : "VERIFICATION_REJECT",
+        String(verificationId),
+        JSON.stringify({
+          status,
+          remarks: remarks?.trim() || null,
+          target_user_id: result.rows[0].user_id,
+        }),
+        req.ip || null,
+        req.headers["user-agent"] || null,
+      ]
+    );
+
+    await client.query("COMMIT");
 
     return res.json({
       message: `Institutional verification ${status.toLowerCase()}.`,
       verification: result.rows[0],
     });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     console.error("Review institutional verification error:", error);
     return res.status(500).json({
       message: "Failed to review institutional verification.",
     });
+  } finally {
+    client.release();
   }
 }
 
@@ -371,13 +397,31 @@ async function downloadVerificationDocument(req, res) {
       return res.status(403).json({ message: "You are not authorized to download this document." });
     }
 
-    if (!fs.existsSync(doc.file_path)) {
+    const resolvedPath = path.resolve(doc.file_path);
+    const uploadsDir = path.resolve(__dirname, "../../uploads");
+    if (!resolvedPath.startsWith(uploadsDir)) {
+      return res.status(403).json({ message: "Access to document path denied." });
+    }
+
+    if (!fs.existsSync(resolvedPath)) {
       return res.status(404).json({ message: "Document file not found on disk." });
     }
 
+    // Record document download audit log
+    await pool.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
+       VALUES ($1, 'DOCUMENT_DOWNLOAD', 'VERIFICATION_DOCUMENT', $2, $3, $4)`,
+      [
+        user.userId,
+        String(documentId),
+        JSON.stringify({ file_name: doc.file_name }),
+        req.ip || null,
+      ]
+    ).catch((err) => console.error("Audit error on document download:", err.message));
+
     res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(doc.file_name)}"`);
     res.setHeader("Content-Type", doc.mime_type);
-    return res.sendFile(path.resolve(doc.file_path));
+    return res.sendFile(resolvedPath);
   } catch (error) {
     console.error("Download verification document error:", error);
     return res.status(500).json({ message: "Failed to download document." });

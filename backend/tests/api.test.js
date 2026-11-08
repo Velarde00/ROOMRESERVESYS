@@ -259,7 +259,312 @@ async function runApiTests() {
     });
     assert("POST /api/semesters/:id/archive without admin session returns 401", unauthArchive.status === 401);
 
-    // 21. Database Tables checks
+    // 21. Admin Audit Logs - unauthorized
+    const unauthAuditLogs = await fetch(`${baseUrl}/api/admin/audit-logs`);
+    assert("GET /api/admin/audit-logs without admin session returns 401", unauthAuditLogs.status === 401);
+
+    const unauthAuditLogId = await fetch(`${baseUrl}/api/admin/audit-logs/1`);
+    assert("GET /api/admin/audit-logs/:id without admin session returns 401", unauthAuditLogId.status === 401);
+
+    // 22. Authenticated Session Tests (Admin & Student)
+    const signature = require("cookie-signature");
+    const sessionSecret = process.env.SESSION_SECRET || "temporary-development-secret-change-me";
+
+    function makeSessionCookie(sid) {
+      return `connect.sid=${encodeURIComponent("s:" + signature.sign(sid, sessionSecret))}`;
+    }
+
+    const testAdminSid = "test-admin-" + Date.now();
+    const testStudentSid = "test-student-" + Date.now();
+
+    await pool.query(
+      `INSERT INTO public.session (sid, sess, expire) VALUES
+       ($1, $2, NOW() + INTERVAL '1 hour'),
+       ($3, $4, NOW() + INTERVAL '1 hour')`,
+      [
+        testAdminSid,
+        JSON.stringify({
+          cookie: { originalMaxAge: 3600000, expires: new Date(Date.now() + 3600000).toISOString(), httpOnly: true, path: "/" },
+          user: { userId: 50, email: "admin@test.com", role: "ADMIN", firstName: "Admin", lastName: "User" }
+        }),
+        testStudentSid,
+        JSON.stringify({
+          cookie: { originalMaxAge: 3600000, expires: new Date(Date.now() + 3600000).toISOString(), httpOnly: true, path: "/" },
+          user: { userId: 52, email: "student@test.com", role: "STUDENT", firstName: "Student", lastName: "User" }
+        })
+      ]
+    );
+
+    const adminCookie = makeSessionCookie(testAdminSid);
+    const studentCookie = makeSessionCookie(testStudentSid);
+
+    try {
+      // Student attempting to access admin audit logs -> 403
+      const studentAuditRes = await fetch(`${baseUrl}/api/admin/audit-logs`, {
+        headers: { Cookie: studentCookie },
+      });
+      assert("GET /api/admin/audit-logs with student session returns 403", studentAuditRes.status === 403);
+
+      // Admin accessing audit logs -> 200 with pagination
+      const adminAuditRes = await fetch(`${baseUrl}/api/admin/audit-logs`, {
+        headers: { Cookie: adminCookie },
+      });
+      const adminAuditData = await adminAuditRes.json();
+      assert(
+        "GET /api/admin/audit-logs with admin session returns 200 and paginated logs",
+        adminAuditRes.status === 200 && Array.isArray(adminAuditData.logs) && adminAuditData.pagination?.total !== undefined
+      );
+
+      // Create a test room for blackout and reservation tests
+      const roomCreateRes = await fetch(`${baseUrl}/api/rooms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({
+          room_name: "Test Lab E2E",
+          room_type: "LABORATORY",
+          capacity: 35,
+          location: "Bldg 3 Room 301",
+          status: "ACTIVE",
+        }),
+      });
+      assert("POST /api/rooms with admin session creates room (201)", roomCreateRes.status === 201);
+      const createdRoom = await roomCreateRes.json();
+      const testRoomId = createdRoom.room_id;
+
+      // Room blackout: invalid date format -> 400
+      const badDateBlackout = await fetch(`${baseUrl}/api/rooms/${testRoomId}/blackouts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({
+          start_date: "not-a-date",
+          end_date: "invalid",
+          reason: "Renovation",
+        }),
+      });
+      assert("POST /api/rooms/:id/blackouts with invalid date returns 400", badDateBlackout.status === 400);
+
+      // Room blackout: same-day end_time <= start_time -> 400
+      const badTimeBlackout = await fetch(`${baseUrl}/api/rooms/${testRoomId}/blackouts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({
+          start_date: today,
+          end_date: today,
+          start_time: "14:00",
+          end_time: "10:00",
+          reason: "Renovation",
+        }),
+      });
+      assert("POST /api/rooms/:id/blackouts with end_time <= start_time returns 400", badTimeBlackout.status === 400);
+
+      // Room blackout: valid creation -> 201
+      const goodBlackout = await fetch(`${baseUrl}/api/rooms/${testRoomId}/blackouts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({
+          start_date: today,
+          end_date: today,
+          start_time: "12:00",
+          end_time: "14:00",
+          reason: "Scheduled Maintenance Window",
+        }),
+      });
+      assert("POST /api/rooms/:id/blackouts with valid window returns 201", goodBlackout.status === 201);
+      const goodBlackoutData = await goodBlackout.json();
+
+      // Room blackout: conflicting overlapping blackout schedule -> 409
+      const conflictBlackout = await fetch(`${baseUrl}/api/rooms/${testRoomId}/blackouts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({
+          start_date: today,
+          end_date: today,
+          start_time: "13:00",
+          end_time: "15:00",
+          reason: "Overlapping Maintenance",
+        }),
+      });
+      assert("POST /api/rooms/:id/blackouts with conflicting schedule returns 409", conflictBlackout.status === 409);
+
+      // Reservation: outside campus operating hours -> 400
+      const earlyRes = await fetch(`${baseUrl}/api/reservations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({
+          room_id: testRoomId,
+          reservation_date: today,
+          start_time: "05:00",
+          end_time: "06:30",
+          purpose: "Early study session",
+          attendee_count: 5,
+        }),
+      });
+      assert("POST /api/reservations outside campus operating hours returns 400", earlyRes.status === 400);
+
+      // Reservation: duration < 30 minutes -> 400
+      const shortRes = await fetch(`${baseUrl}/api/reservations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({
+          room_id: testRoomId,
+          reservation_date: today,
+          start_time: "09:00",
+          end_time: "09:15",
+          purpose: "Quick test",
+          attendee_count: 5,
+        }),
+      });
+      assert("POST /api/reservations with duration under minimum returns 400", shortRes.status === 400);
+
+      // Reservation: duration > 480 minutes (8 hours) -> 400
+      const longRes = await fetch(`${baseUrl}/api/reservations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({
+          room_id: testRoomId,
+          reservation_date: today,
+          start_time: "08:00",
+          end_time: "18:00",
+          purpose: "Marathon test session",
+          attendee_count: 5,
+        }),
+      });
+      assert("POST /api/reservations exceeding maximum duration returns 400", longRes.status === 400);
+
+      // Past semester activation guard
+      const pastSemRes = await pool.query(
+        `INSERT INTO public.semesters (academic_year, semester_name, start_date, end_date, is_current)
+         VALUES ('2019-2020', '1ST SEMESTER', '2019-06-01', '2019-10-31', FALSE)
+         RETURNING semester_id`
+      );
+      const pastSemId = pastSemRes.rows[0].semester_id;
+
+      const activatePastRes = await fetch(`${baseUrl}/api/semesters/${pastSemId}/set-current`, {
+        method: "POST",
+        headers: { Cookie: adminCookie },
+      });
+      assert("POST /api/semesters/:id/set-current for past semester returns 400", activatePastRes.status === 400);
+
+      // Reservation State Machine Transition Tests
+      const tomorrowDate = new Date();
+      tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+      const tomorrow = tomorrowDate.toISOString().slice(0, 10);
+
+      const validRes = await fetch(`${baseUrl}/api/reservations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({
+          room_id: testRoomId,
+          reservation_date: tomorrow,
+          start_time: "10:00",
+          end_time: "12:00",
+          purpose: "State machine testing",
+          attendee_count: 5,
+        }),
+      });
+      assert("POST /api/reservations creates valid pending reservation (201)", validRes.status === 201);
+      const validResData = await validRes.json();
+      const testResId = validResData.reservation_id;
+
+      // Transition: PENDING -> APPROVED
+      const approveRes = await fetch(`${baseUrl}/api/reservations/${testResId}/approve`, {
+        method: "POST",
+        headers: { Cookie: adminCookie },
+      });
+      assert("POST /api/reservations/:id/approve on PENDING succeeds (200)", approveRes.status === 200);
+
+      // Re-approving already APPROVED reservation -> 400
+      const reApproveRes = await fetch(`${baseUrl}/api/reservations/${testResId}/approve`, {
+        method: "POST",
+        headers: { Cookie: adminCookie },
+      });
+      assert("POST /api/reservations/:id/approve on already APPROVED reservation returns 400", reApproveRes.status === 400);
+
+      // Rejecting an APPROVED reservation -> 400
+      const rejectApprovedRes = await fetch(`${baseUrl}/api/reservations/${testResId}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({ reason: "Cannot reject approved" }),
+      });
+      assert("POST /api/reservations/:id/reject on APPROVED reservation returns 400", rejectApprovedRes.status === 400);
+
+      // Transition: APPROVED -> CANCELLED
+      const cancelRes = await fetch(`${baseUrl}/api/reservations/${testResId}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ cancellation_reason: "Plan cancelled by student" }),
+      });
+      assert("POST /api/reservations/:id/cancel on APPROVED reservation succeeds (200)", cancelRes.status === 200);
+
+      // Re-cancelling already CANCELLED reservation -> 400
+      const reCancelRes = await fetch(`${baseUrl}/api/reservations/${testResId}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ cancellation_reason: "Duplicate cancellation" }),
+      });
+      assert("POST /api/reservations/:id/cancel on already CANCELLED reservation returns 400", reCancelRes.status === 400);
+
+      // Approving a CANCELLED reservation -> 400
+      const approveCancelledRes = await fetch(`${baseUrl}/api/reservations/${testResId}/approve`, {
+        method: "POST",
+        headers: { Cookie: adminCookie },
+      });
+      assert("POST /api/reservations/:id/approve on CANCELLED reservation returns 400", approveCancelledRes.status === 400);
+
+      // Rejecting a CANCELLED reservation -> 400
+      const rejectCancelledRes = await fetch(`${baseUrl}/api/reservations/${testResId}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({ reason: "Cannot reject cancelled" }),
+      });
+      assert("POST /api/reservations/:id/reject on CANCELLED reservation returns 400", rejectCancelledRes.status === 400);
+
+      // Database GiST exclusion constraint on room_blackouts
+      let blackoutExclusionThrown = false;
+      try {
+        await pool.query(
+          `INSERT INTO public.room_blackouts (room_id, start_date, end_date, start_time, end_time, reason)
+           VALUES ($1, $2, $2, '12:30', '13:30', 'Overlapping Direct Insert')`,
+          [testRoomId, today]
+        );
+      } catch (err) {
+        if (err.code === "23P01") {
+          blackoutExclusionThrown = true;
+        }
+      }
+      assert("Database GiST exclusion constraint rejects overlapping blackout with 23P01", blackoutExclusionThrown);
+
+      // Semester Archive not current trigger
+      const curSem = await pool.query("SELECT semester_id FROM public.semesters WHERE is_current = TRUE LIMIT 1");
+      let archiveCurrentBlocked = false;
+      if (curSem.rows.length > 0) {
+        try {
+          await pool.query(
+            `INSERT INTO public.semester_archives (semester_id, is_archived, archived_by)
+             VALUES ($1, TRUE, 50)`,
+            [curSem.rows[0].semester_id]
+          );
+        } catch (err) {
+          if (err.message && err.message.includes("cannot be archived while marked as the active current semester")) {
+            archiveCurrentBlocked = true;
+          }
+        }
+      }
+      assert("Trigger trg_check_semester_archive_not_current blocks archiving active semester", archiveCurrentBlocked);
+
+      // Clean up past semester & blackout & test room & reservation
+      await pool.query("DELETE FROM public.reservations WHERE reservation_id = $1", [testResId]);
+      await pool.query("DELETE FROM public.semesters WHERE semester_id = $1", [pastSemId]);
+      if (goodBlackoutData.blackout?.blackout_id) {
+        await pool.query("DELETE FROM public.room_blackouts WHERE blackout_id = $1", [goodBlackoutData.blackout.blackout_id]);
+      }
+      await pool.query("DELETE FROM public.rooms WHERE room_id = $1", [testRoomId]);
+    } finally {
+      // Clean up test sessions
+      await pool.query("DELETE FROM public.session WHERE sid IN ($1, $2)", [testAdminSid, testStudentSid]);
+    }
+
+    // 23. Database Tables checks
     const sessCount = await pool.query("SELECT COUNT(*) FROM public.session");
     assert("Persistent PostgreSQL session table is accessible and ready", sessCount.rowCount > 0);
 
