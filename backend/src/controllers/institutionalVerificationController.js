@@ -1,4 +1,42 @@
 const pool = require("../../db");
+const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+const multer = require("multer");
+
+const UPLOADS_DIR = path.resolve(__dirname, "../../uploads/verification_documents");
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, UPLOADS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const safeName = `${crypto.randomUUID()}${ext}`;
+    cb(null, safeName);
+  },
+});
+
+const uploadMiddleware = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = [
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only PDF, JPEG, PNG, and WebP files are allowed."));
+    }
+  },
+});
 
 function requireAdmin(req, res) {
   if (!req.session?.user || req.session.user.role !== "ADMIN") {
@@ -124,7 +162,167 @@ async function reviewInstitutionalVerification(req, res) {
   }
 }
 
+// UPLOAD DOCUMENT
+async function uploadVerificationDocument(req, res) {
+  const user = req.session?.user;
+  if (!user) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+
+  const verificationId = Number(req.params.id);
+  if (!Number.isInteger(verificationId) || verificationId < 1) {
+    return res.status(400).json({ message: "Invalid verification ID." });
+  }
+
+  if (!req.file) {
+    return res.status(400).json({ message: "No document file was uploaded." });
+  }
+
+  try {
+    const verifRes = await pool.query(
+      `SELECT verification_id, user_id, status
+       FROM public.institutional_verifications
+       WHERE verification_id = $1`,
+      [verificationId]
+    );
+
+    if (verifRes.rowCount === 0) {
+      // Clean up uploaded file if verification not found
+      fs.unlink(req.file.path, () => {});
+      return res.status(404).json({ message: "Institutional verification not found." });
+    }
+
+    const verification = verifRes.rows[0];
+
+    // Only Admin or the applicant may upload
+    if (user.role !== "ADMIN" && Number(verification.user_id) !== Number(user.userId)) {
+      fs.unlink(req.file.path, () => {});
+      return res.status(403).json({ message: "You are not authorized to upload documents for this verification." });
+    }
+
+    if (verification.status !== "PENDING") {
+      fs.unlink(req.file.path, () => {});
+      return res.status(400).json({
+        message: `Cannot upload documents because verification status is already ${verification.status}.`,
+      });
+    }
+
+    const docResult = await pool.query(
+      `INSERT INTO public.verification_documents
+         (verification_id, file_name, file_path, mime_type)
+       VALUES ($1, $2, $3, $4)
+       RETURNING document_id, verification_id, file_name, mime_type, uploaded_at`,
+      [
+        verificationId,
+        req.file.originalname.slice(0, 255),
+        req.file.path,
+        req.file.mimetype,
+      ]
+    );
+
+    return res.status(201).json({
+      message: "Verification document uploaded successfully.",
+      document: docResult.rows[0],
+    });
+  } catch (error) {
+    if (req.file) {
+      fs.unlink(req.file.path, () => {});
+    }
+    console.error("Upload verification document error:", error);
+    return res.status(500).json({ message: "Failed to upload document." });
+  }
+}
+
+// GET DOCUMENTS FOR A VERIFICATION
+async function getVerificationDocuments(req, res) {
+  const user = req.session?.user;
+  if (!user) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+
+  const verificationId = Number(req.params.id);
+  if (!Number.isInteger(verificationId) || verificationId < 1) {
+    return res.status(400).json({ message: "Invalid verification ID." });
+  }
+
+  try {
+    const verifRes = await pool.query(
+      `SELECT verification_id, user_id FROM public.institutional_verifications WHERE verification_id = $1`,
+      [verificationId]
+    );
+
+    if (verifRes.rowCount === 0) {
+      return res.status(404).json({ message: "Institutional verification not found." });
+    }
+
+    if (user.role !== "ADMIN" && Number(verifRes.rows[0].user_id) !== Number(user.userId)) {
+      return res.status(403).json({ message: "You are not authorized to view these documents." });
+    }
+
+    const docs = await pool.query(
+      `SELECT document_id, verification_id, file_name, mime_type, uploaded_at
+       FROM public.verification_documents
+       WHERE verification_id = $1
+       ORDER BY uploaded_at ASC`,
+      [verificationId]
+    );
+
+    return res.json({ documents: docs.rows });
+  } catch (error) {
+    console.error("Get verification documents error:", error);
+    return res.status(500).json({ message: "Failed to load verification documents." });
+  }
+}
+
+// DOWNLOAD DOCUMENT
+async function downloadVerificationDocument(req, res) {
+  const user = req.session?.user;
+  if (!user) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+
+  const documentId = Number(req.params.documentId);
+  if (!Number.isInteger(documentId) || documentId < 1) {
+    return res.status(400).json({ message: "Invalid document ID." });
+  }
+
+  try {
+    const docRes = await pool.query(
+      `SELECT vd.document_id, vd.file_name, vd.file_path, vd.mime_type, iv.user_id
+       FROM public.verification_documents vd
+       JOIN public.institutional_verifications iv ON iv.verification_id = vd.verification_id
+       WHERE vd.document_id = $1`,
+      [documentId]
+    );
+
+    if (docRes.rowCount === 0) {
+      return res.status(404).json({ message: "Document not found." });
+    }
+
+    const doc = docRes.rows[0];
+
+    if (user.role !== "ADMIN" && Number(doc.user_id) !== Number(user.userId)) {
+      return res.status(403).json({ message: "You are not authorized to download this document." });
+    }
+
+    if (!fs.existsSync(doc.file_path)) {
+      return res.status(404).json({ message: "Document file not found on disk." });
+    }
+
+    res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(doc.file_name)}"`);
+    res.setHeader("Content-Type", doc.mime_type);
+    return res.sendFile(path.resolve(doc.file_path));
+  } catch (error) {
+    console.error("Download verification document error:", error);
+    return res.status(500).json({ message: "Failed to download document." });
+  }
+}
+
 module.exports = {
   getInstitutionalVerifications,
   reviewInstitutionalVerification,
+  uploadMiddleware,
+  uploadVerificationDocument,
+  getVerificationDocuments,
+  downloadVerificationDocument,
 };

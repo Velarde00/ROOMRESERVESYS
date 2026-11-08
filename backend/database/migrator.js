@@ -261,6 +261,9 @@ async function cmdVerify() {
       "institutional_verifications",
       "verification_documents",
       "reservation_suggestions",
+      "password_resets",
+      "reservation_status_history",
+      "session",
     ];
 
     const tablesRes = await client.query(`

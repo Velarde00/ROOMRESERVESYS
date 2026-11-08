@@ -731,6 +731,236 @@ function logout(req, res) {
   });
 }
 
+async function sendPasswordResetEmail({ email, firstName, token }) {
+  const frontendBaseUrl =
+    process.env.FRONTEND_BASE_URL || "http://localhost:5173";
+  const resetUrl = `${frontendBaseUrl}/reset-password?token=${encodeURIComponent(token)}`;
+
+  const mailInfo = await transporter.sendMail({
+    from: `"RoomReserve" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: "Reset your RoomReserve password",
+    text:
+      `Hello ${firstName || "there"},\n\n` +
+      "We received a request to reset your RoomReserve account password.\n" +
+      `Click the link below to set a new password:\n${resetUrl}\n\n` +
+      "This link expires in 30 minutes.\n\n" +
+      "If you did not request a password reset, you can safely ignore this email.",
+    html: `
+      <div style="margin:0;padding:32px 16px;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+        <div style="max-width:560px;margin:0 auto;background:#fcfaf5;border:1px solid #d8d0c0;border-radius:16px;overflow:hidden;box-shadow:0 10px 28px rgba(13,45,32,.12);">
+          <div style="padding:28px 32px;background:#123d2c;color:#ffffff;">
+            <div style="font-size:22px;font-weight:700;letter-spacing:.2px;">
+              <span style="display:inline-block;margin-right:8px;padding:7px 10px;background:#f5a524;border-radius:8px;color:#1e293b;">R</span>
+              RoomReserve
+            </div>
+            <p style="margin:18px 0 0;color:#d9ebe0;font-size:14px;line-height:1.5;">
+              Account Security & Password Recovery
+            </p>
+          </div>
+
+          <div style="padding:32px;">
+            <p style="margin:0 0 12px;font-size:16px;">Hello ${firstName || "there"},</p>
+            <h1 style="margin:0 0 14px;color:#0d2d20;font-size:24px;line-height:1.2;">
+              Password Reset Request
+            </h1>
+            <p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6;">
+              We received a request to reset the password for your RoomReserve account. Click the button below to choose a new password:
+            </p>
+
+            <div style="margin:0 0 24px;text-align:center;">
+              <a href="${resetUrl}" style="display:inline-block;padding:13px 22px;background:#166534;border-radius:8px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">
+                Reset Password
+              </a>
+            </div>
+
+            <div style="padding:14px 16px;background:#fff8e7;border-left:4px solid #f5a524;border-radius:6px;color:#475569;font-size:13px;line-height:1.5;">
+              This link is single-use and expires in <strong>30 minutes</strong>.
+            </div>
+
+            <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">
+              If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.
+            </p>
+          </div>
+
+          <div style="padding:18px 32px;background:#f1ede4;color:#64748b;font-size:12px;line-height:1.5;text-align:center;">
+            RoomReserve · Campus room reservations made simple
+          </div>
+        </div>
+      </div>
+    `,
+  });
+
+  return mailInfo;
+}
+
+// FORGOT PASSWORD
+async function forgotPassword(req, res) {
+  const { email } = req.body || {};
+
+  if (!email || typeof email !== "string" || !email.trim()) {
+    return res.status(400).json({
+      message: "Please provide a valid email address.",
+    });
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const genericMessage =
+    "If an account is associated with this email, a password reset link has been sent.";
+
+  try {
+    const userRes = await pool.query(
+      `SELECT user_id, first_name, email, account_status
+       FROM public.users
+       WHERE LOWER(email) = $1`,
+      [normalizedEmail]
+    );
+
+    if (userRes.rows.length === 0) {
+      return res.status(200).json({ message: genericMessage });
+    }
+
+    const user = userRes.rows[0];
+
+    if (user.account_status === "SUSPENDED") {
+      return res.status(403).json({
+        message: "This account has been suspended. Please contact an administrator.",
+      });
+    }
+
+    // Check cooldown: prevent sending more than once every 60 seconds
+    const recentToken = await pool.query(
+      `SELECT created_at
+       FROM public.password_resets
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [user.user_id]
+    );
+
+    if (
+      recentToken.rows.length > 0 &&
+      Date.now() - new Date(recentToken.rows[0].created_at).getTime() < 60_000
+    ) {
+      return res.status(429).json({
+        message: "Please wait at least 60 seconds before requesting another reset email.",
+      });
+    }
+
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+
+    await pool.query(
+      `INSERT INTO public.password_resets
+         (user_id, reset_token, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
+      [user.user_id, tokenHash]
+    );
+
+    try {
+      await sendPasswordResetEmail({
+        email: user.email,
+        firstName: user.first_name,
+        token,
+      });
+    } catch (mailError) {
+      console.error("Password reset mail error:", mailError);
+    }
+
+    return res.status(200).json({ message: genericMessage });
+  } catch (error) {
+    console.error("Forgot password error:", error);
+    return res.status(500).json({
+      message: "Unable to process password reset request. Please try again later.",
+    });
+  }
+}
+
+// RESET PASSWORD
+async function resetPassword(req, res) {
+  const { token, newPassword } = req.body || {};
+
+  if (!token || typeof token !== "string" || !token.trim()) {
+    return res.status(400).json({
+      message: "A reset token is required.",
+    });
+  }
+
+  if (!newPassword || typeof newPassword !== "string" || newPassword.length < 8) {
+    return res.status(400).json({
+      message: "New password must be at least 8 characters long.",
+    });
+  }
+
+  const tokenHash = crypto.createHash("sha256").update(token.trim()).digest("hex");
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const tokenRes = await client.query(
+      `SELECT pr.reset_id, pr.user_id, u.email
+       FROM public.password_resets pr
+       JOIN public.users u ON u.user_id = pr.user_id
+       WHERE pr.reset_token = $1
+         AND pr.expires_at > NOW()
+         AND pr.used_at IS NULL
+       FOR UPDATE OF pr`,
+      [tokenHash]
+    );
+
+    if (tokenRes.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        message: "The password reset link is invalid, expired, or has already been used.",
+      });
+    }
+
+    const { reset_id, user_id } = tokenRes.rows[0];
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    await client.query(
+      `UPDATE public.users
+       SET password_hash = $1
+       WHERE user_id = $2`,
+      [passwordHash, user_id]
+    );
+
+    await client.query(
+      `UPDATE public.password_resets
+       SET used_at = NOW()
+       WHERE reset_id = $1`,
+      [reset_id]
+    );
+
+    await client.query(
+      `INSERT INTO public.notifications (user_id, title, message, link)
+       VALUES ($1, $2, $3, $4)`,
+      [
+        user_id,
+        "Password changed",
+        "Your account password was successfully updated.",
+        "/login",
+      ]
+    );
+
+    await client.query("COMMIT");
+
+    return res.status(200).json({
+      message: "Your password has been reset successfully. You can now log in.",
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Reset password error:", error);
+    return res.status(500).json({
+      message: "Failed to reset password. Please try again later.",
+    });
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   register,
   resendVerification,
@@ -738,4 +968,6 @@ module.exports = {
   verifyEmail,
   getMe,
   logout,
+  forgotPassword,
+  resetPassword,
 };

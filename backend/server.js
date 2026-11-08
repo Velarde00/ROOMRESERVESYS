@@ -2,7 +2,12 @@
 const express = require("express");
 const cors = require("cors");
 const session = require("express-session");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const pgSession = require("connect-pg-simple")(session);
 require("dotenv").config();
+
+const pool = require("./db");
 
 console.log("Starting RoomReserve backend...");
 
@@ -31,6 +36,12 @@ const allowedOrigins = (
     ? process.env.CORS_ORIGINS.split(",")
     : defaultOrigins
 ).map((origin) => origin.trim()).filter(Boolean);
+
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 
 app.use(
   cors({
@@ -62,6 +73,10 @@ app.use((req, res, next) => {
 
 app.use(
   session({
+    store: new pgSession({
+      pool,
+      tableName: "session",
+    }),
     name: "connect.sid",
     secret:
       process.env.SESSION_SECRET ||
@@ -70,17 +85,55 @@ app.use(
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: false,
+      secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       maxAge: 24 * 60 * 60 * 1000,
     },
   })
 );
 
+// Rate limiter for authentication endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30, // 30 attempts per 15 minutes
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many authentication requests from this IP. Please try again after 15 minutes.",
+  },
+});
+
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/register", authLimiter);
+app.use("/api/auth/forgot-password", authLimiter);
+app.use("/api/auth/resend-verification", authLimiter);
+
 app.get("/", (req, res) => {
   res.status(200).json({
     message: "RoomReserve backend is running!",
   });
+});
+
+app.get("/health", async (req, res) => {
+  try {
+    const db = require("./db");
+    const dbRes = await db.query("SELECT 1 AS ok, CURRENT_TIMESTAMP AS db_time");
+    return res.status(200).json({
+      status: "healthy",
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+      database: dbRes.rows[0]?.ok === 1 ? "connected" : "unknown",
+      dbTime: dbRes.rows[0]?.db_time,
+    });
+  } catch (error) {
+    return res.status(503).json({
+      status: "degraded",
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+      database: "disconnected",
+      error: error.message,
+    });
+  }
 });
 
 app.use("/api/rooms", roomRoutes);
@@ -147,3 +200,6 @@ process.on("unhandledRejection", (reason) => {
 process.on("exit", (code) => {
   console.error("Node.js process exiting with code:", code);
 });
+
+module.exports = app;
+module.exports.server = server;

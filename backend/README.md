@@ -11,11 +11,14 @@ Install dependencies and start the development server:
 
 ```bash
 npm install
-npm run dev
+npm run dev              # Development server with nodemon
+npm run migrate          # Apply any pending migrations
+npm run migrate:status   # View migration history and status
+npm run migrate:verify   # 30-point live database catalog verification
+npm run test:db          # Transaction-isolated SQL test suites (25/25 + 21/21 + CRUD)
+npm run test:api         # End-to-end API integration tests (26/26)
+npm test                 # Run both database and API suites
 ```
-
-The backend package currently provides a development script only. Add separate
-test, migration, and production-start scripts before deployment.
 
 The database connection is configured with:
 

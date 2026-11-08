@@ -250,6 +250,15 @@ if (!semesterResult.rowCount) {
       [userId, roomId, reservation_date, start_time, end_time, purpose.trim(), attendee_count,],
     );
 
+    const createdReservation = result.rows[0];
+
+    await pool.query(
+      `INSERT INTO public.reservation_status_history
+         (reservation_id, old_status, new_status, changed_by, reason)
+       VALUES ($1, NULL, 'PENDING', $2, 'Reservation submitted')`,
+      [createdReservation.reservation_id, userId]
+    ).catch((err) => console.error("History log error on create:", err.message));
+
     const admins = await pool.query(
       `SELECT u.user_id
        FROM public.users u
@@ -561,6 +570,13 @@ const approveReservation = async (req, res) => {
       [req.session.user.userId, reservationId],
     );
 
+    await client.query(
+      `INSERT INTO public.reservation_status_history
+         (reservation_id, old_status, new_status, changed_by, reason)
+       VALUES ($1, 'PENDING', 'APPROVED', $2, 'Reservation approved by administrator')`,
+      [reservationId, req.session.user.userId]
+    );
+
     const approvedReservationResult = await client.query(
       `
     SELECT
@@ -734,6 +750,13 @@ WHERE reservation_id = $3
           rejection_reason
       `,
      [Number(req.session.user.userId), reason.trim(), Number(reservationId)],
+    );
+
+    await client.query(
+      `INSERT INTO public.reservation_status_history
+         (reservation_id, old_status, new_status, changed_by, reason)
+       VALUES ($1, 'PENDING', 'REJECTED', $2, $3)`,
+      [Number(reservationId), Number(req.session.user.userId), reason.trim()]
     );
 
     if (suggestions?.length) {
@@ -995,6 +1018,13 @@ const cancelReservation = async (req, res) => {
       [Number(user.userId), cancellation_reason.trim(), Number(reservationId)],
     );
 
+    await client.query(
+      `INSERT INTO public.reservation_status_history
+         (reservation_id, old_status, new_status, changed_by, reason)
+       VALUES ($1, $2, 'CANCELLED', $3, $4)`,
+      [Number(reservationId), reservation.status, Number(user.userId), cancellation_reason.trim()]
+    );
+
     if (isAdmin) {
       await createNotification(client, {
         userId: reservation.user_id,
@@ -1160,6 +1190,15 @@ const bookReservationSuggestion = async (req, res) => {
       ],
     );
 
+    const bookedReservation = reservation.rows[0];
+
+    await client.query(
+      `INSERT INTO public.reservation_status_history
+         (reservation_id, old_status, new_status, changed_by, reason)
+       VALUES ($1, NULL, 'PENDING', $2, 'Reservation submitted based on administrator suggestion')`,
+      [bookedReservation.reservation_id, user.userId]
+    );
+
     await client.query(
       `UPDATE reservation_suggestions
        SET used_at = CURRENT_TIMESTAMP, used_by = $1
@@ -1189,6 +1228,55 @@ const bookReservationSuggestion = async (req, res) => {
   }
 };
 
+const getReservationHistory = async (req, res) => {
+  const user = req.session?.user;
+  const reservationId = Number(req.params.id);
+
+  if (!user) return res.status(401).json({ error: "Authentication required" });
+  if (!Number.isInteger(reservationId) || reservationId < 1) {
+    return res.status(400).json({ error: "Invalid reservation ID" });
+  }
+
+  try {
+    const resCheck = await pool.query(
+      "SELECT reservation_id, user_id FROM public.reservations WHERE reservation_id = $1",
+      [reservationId]
+    );
+
+    if (resCheck.rowCount === 0) {
+      return res.status(404).json({ error: "Reservation not found" });
+    }
+
+    if (user.role !== "ADMIN" && Number(resCheck.rows[0].user_id) !== Number(user.userId)) {
+      return res.status(403).json({ error: "You are not authorized to view this reservation history" });
+    }
+
+    const history = await pool.query(
+      `SELECT
+         h.history_id,
+         h.reservation_id,
+         h.old_status,
+         h.new_status,
+         h.changed_by,
+         h.reason,
+         h.changed_at,
+         TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS changed_by_name,
+         r.role_name AS changed_by_role
+       FROM public.reservation_status_history h
+       LEFT JOIN public.users u ON u.user_id = h.changed_by
+       LEFT JOIN public.roles r ON r.role_id = u.role_id
+       WHERE h.reservation_id = $1
+       ORDER BY h.changed_at ASC, h.history_id ASC`,
+      [reservationId]
+    );
+
+    return res.json({ history: history.rows });
+  } catch (error) {
+    console.error("Get reservation history error:", error);
+    return res.status(500).json({ error: "Failed to load reservation history" });
+  }
+};
+
 module.exports = {
   createReservation,
   getReservations,
@@ -1199,4 +1287,5 @@ module.exports = {
   getReservationAvailability,
   getReservationSuggestions,
   bookReservationSuggestion,
+  getReservationHistory,
 };

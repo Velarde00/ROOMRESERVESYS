@@ -661,4 +661,51 @@ CREATE TRIGGER trg_prevent_invalid_room_capacity_update
 BEFORE UPDATE OF capacity ON rooms
 FOR EACH ROW EXECUTE FUNCTION prevent_invalid_room_capacity_update();
 
+
+-- =====================================================
+-- 14. PASSWORD RESETS
+-- =====================================================
+
+CREATE TABLE password_resets (
+    reset_id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    reset_token VARCHAR(64) NOT NULL UNIQUE,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX password_resets_user_idx ON password_resets (user_id, created_at DESC);
+CREATE INDEX password_resets_token_idx ON password_resets (reset_token);
+
+
+-- =====================================================
+-- 15. RESERVATION STATUS AUDIT HISTORY
+-- =====================================================
+
+CREATE TABLE reservation_status_history (
+    history_id SERIAL PRIMARY KEY,
+    reservation_id INTEGER NOT NULL REFERENCES reservations (reservation_id) ON DELETE CASCADE,
+    old_status VARCHAR(20),
+    new_status VARCHAR(20) NOT NULL,
+    changed_by INTEGER REFERENCES users (user_id) ON DELETE SET NULL,
+    reason TEXT,
+    changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX reservation_status_history_res_idx ON reservation_status_history (reservation_id, changed_at DESC);
+
+
+-- =====================================================
+-- 16. PERSISTENT SESSIONS
+-- =====================================================
+
+CREATE TABLE session (
+    sid VARCHAR NOT NULL COLLATE "default" PRIMARY KEY,
+    sess JSON NOT NULL,
+    expire TIMESTAMP(6) NOT NULL
+);
+
+CREATE INDEX IDX_session_expire ON session (expire);
+
 -- End of consolidated RoomReserve schema.

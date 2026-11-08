@@ -15,6 +15,13 @@ async function syncCompletedReservations(pool) {
 
   for (const reservation of completed) {
     await pool.query(
+      `INSERT INTO public.reservation_status_history
+         (reservation_id, old_status, new_status, changed_by, reason)
+       VALUES ($1, 'APPROVED', 'DONE', NULL, 'Automated completion after scheduled booking end')`,
+      [reservation.reservation_id]
+    ).catch((err) => console.error("History logging error:", err.message));
+
+    await pool.query(
       `INSERT INTO public.notifications (user_id, title, message, link)
        VALUES ($1, $2, $3, $4)`,
       [

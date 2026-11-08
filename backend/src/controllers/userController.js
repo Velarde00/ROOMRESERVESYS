@@ -243,4 +243,218 @@ async function rejectFaculty(req, res) {
   }
 }
 
-module.exports = { getUsers, updateUserStatus, approveFaculty, rejectFaculty };
+// GET MY PROFILE
+async function getMyProfile(req, res) {
+  const sessionUser = req.session?.user;
+  if (!sessionUser) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT
+         u.user_id,
+         u.first_name,
+         u.middle_name,
+         u.last_name,
+         u.email,
+         u.school_id,
+         u.phone_number,
+         u.account_status,
+         r.role_name,
+         EXISTS (
+           SELECT 1
+           FROM public.email_verifications ev
+           WHERE ev.user_id = u.user_id AND ev.verified_at IS NOT NULL
+         ) AS is_email_verified,
+         iv.status AS institutional_status,
+         iv.remarks AS institutional_remarks,
+         s.academic_year AS semester_academic_year,
+         s.semester_name AS semester_name
+       FROM public.users u
+       JOIN public.roles r ON r.role_id = u.role_id
+       LEFT JOIN LATERAL (
+         SELECT iv_inner.status, iv_inner.remarks, iv_inner.semester_id
+         FROM public.institutional_verifications iv_inner
+         WHERE iv_inner.user_id = u.user_id
+         ORDER BY iv_inner.submitted_at DESC, iv_inner.verification_id DESC
+         LIMIT 1
+       ) iv ON TRUE
+       LEFT JOIN public.semesters s ON s.semester_id = iv.semester_id
+       WHERE u.user_id = $1`,
+      [sessionUser.userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "User account not found." });
+    }
+
+    const row = result.rows[0];
+    return res.json({
+      user: {
+        userId: row.user_id,
+        firstName: row.first_name,
+        middleName: row.middle_name,
+        lastName: row.last_name,
+        email: row.email,
+        schoolId: row.school_id,
+        phoneNumber: row.phone_number,
+        accountStatus: row.account_status,
+        role: row.role_name,
+        isEmailVerified: row.is_email_verified,
+        institutionalStatus: row.institutional_status || null,
+        institutionalRemarks: row.institutional_remarks || null,
+        semester: row.semester_academic_year
+          ? `${row.semester_academic_year} ${row.semester_name}`
+          : null,
+      },
+    });
+  } catch (error) {
+    console.error("Get my profile error:", error);
+    return res.status(500).json({ message: "Failed to load profile." });
+  }
+}
+
+// UPDATE MY PROFILE
+async function updateMyProfile(req, res) {
+  const sessionUser = req.session?.user;
+  if (!sessionUser) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+
+  const { firstName, middleName, lastName, phoneNumber } = req.body || {};
+
+  if (firstName !== undefined && (typeof firstName !== "string" || !firstName.trim())) {
+    return res.status(400).json({ message: "First name cannot be empty." });
+  }
+
+  if (lastName !== undefined && (typeof lastName !== "string" || !lastName.trim())) {
+    return res.status(400).json({ message: "Last name cannot be empty." });
+  }
+
+  try {
+    const existing = await pool.query(
+      `SELECT first_name, middle_name, last_name, phone_number
+       FROM public.users WHERE user_id = $1`,
+      [sessionUser.userId]
+    );
+
+    if (existing.rowCount === 0) {
+      return res.status(404).json({ message: "User account not found." });
+    }
+
+    const current = existing.rows[0];
+
+    const updatedFirst = firstName !== undefined ? firstName.trim() : current.first_name;
+    const updatedMiddle = middleName !== undefined ? (middleName ? middleName.trim() : null) : current.middle_name;
+    const updatedLast = lastName !== undefined ? lastName.trim() : current.last_name;
+    const updatedPhone = phoneNumber !== undefined ? (phoneNumber ? phoneNumber.trim() : null) : current.phone_number;
+
+    const result = await pool.query(
+      `UPDATE public.users
+       SET first_name = $1,
+           middle_name = $2,
+           last_name = $3,
+           phone_number = $4
+       WHERE user_id = $5
+       RETURNING user_id, first_name, middle_name, last_name, email, school_id, phone_number, account_status`,
+      [updatedFirst, updatedMiddle, updatedLast, updatedPhone, sessionUser.userId]
+    );
+
+    // Refresh user session cache
+    req.session.user.firstName = updatedFirst;
+    req.session.user.middleName = updatedMiddle;
+    req.session.user.lastName = updatedLast;
+
+    return res.json({
+      message: "Profile updated successfully.",
+      user: {
+        userId: result.rows[0].user_id,
+        firstName: result.rows[0].first_name,
+        middleName: result.rows[0].middle_name,
+        lastName: result.rows[0].last_name,
+        email: result.rows[0].email,
+        schoolId: result.rows[0].school_id,
+        phoneNumber: result.rows[0].phone_number,
+        accountStatus: result.rows[0].account_status,
+      },
+    });
+  } catch (error) {
+    console.error("Update my profile error:", error);
+    return res.status(500).json({ message: "Failed to update profile." });
+  }
+}
+
+// CHANGE PASSWORD
+async function changePassword(req, res) {
+  const sessionUser = req.session?.user;
+  if (!sessionUser) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+
+  const bcrypt = require("bcrypt");
+  const { currentPassword, newPassword } = req.body || {};
+
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({
+      message: "Both current password and new password are required.",
+    });
+  }
+
+  if (typeof newPassword !== "string" || newPassword.length < 8) {
+    return res.status(400).json({
+      message: "New password must be at least 8 characters long.",
+    });
+  }
+
+  try {
+    const userResult = await pool.query(
+      `SELECT user_id, password_hash
+       FROM public.users
+       WHERE user_id = $1`,
+      [sessionUser.userId]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ message: "User account not found." });
+    }
+
+    const user = userResult.rows[0];
+    const passwordMatches = await bcrypt.compare(currentPassword, user.password_hash);
+
+    if (!passwordMatches) {
+      return res.status(400).json({ message: "Current password is incorrect." });
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 10);
+
+    await pool.query(
+      `UPDATE public.users
+       SET password_hash = $1
+       WHERE user_id = $2`,
+      [newHash, sessionUser.userId]
+    );
+
+    await createNotification(pool, {
+      userId: sessionUser.userId,
+      title: "Password updated",
+      message: "Your account password was successfully changed.",
+      link: "/settings",
+    });
+
+    return res.json({ message: "Password updated successfully." });
+  } catch (error) {
+    console.error("Change password error:", error);
+    return res.status(500).json({ message: "Failed to change password." });
+  }
+}
+
+module.exports = {
+  getUsers,
+  updateUserStatus,
+  approveFaculty,
+  rejectFaculty,
+  getMyProfile,
+  updateMyProfile,
+  changePassword,
+};

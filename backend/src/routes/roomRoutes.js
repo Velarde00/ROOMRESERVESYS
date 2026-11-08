@@ -1,4 +1,3 @@
-
 const express = require("express");
 
 const {
@@ -7,12 +6,13 @@ const {
   updateRoomStatus,
   updateRoom,
 } = require("../controllers/roomController");
+const { requireAdmin } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
 router.get("/", getRooms);
-router.post("/", createRoom);
-router.patch("/:id/status", updateRoomStatus);
-router.patch("/:id", updateRoom);
+router.post("/", requireAdmin, createRoom);
+router.patch("/:id/status", requireAdmin, updateRoomStatus);
+router.patch("/:id", requireAdmin, updateRoom);
 
 module.exports = router;
