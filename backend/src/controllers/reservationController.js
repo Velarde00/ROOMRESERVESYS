@@ -1,6 +1,18 @@
 const pool = require("../../db");
 const { createNotification } = require("../services/notificationService");
 const { syncCompletedReservations } = require("../services/reservationLifecycleService");
+const { handleErrorResponse } = require("../middleware/dbErrorMapper");
+
+const CAMPUS_OPEN_TIME = process.env.CAMPUS_OPEN_TIME || "07:00";
+const CAMPUS_CLOSE_TIME = process.env.CAMPUS_CLOSE_TIME || "22:00";
+const MIN_RESERVATION_DURATION_MINS = parseInt(process.env.MIN_RESERVATION_DURATION_MINS, 10) || 30;
+const MAX_RESERVATION_DURATION_MINS = parseInt(process.env.MAX_RESERVATION_DURATION_MINS, 10) || 480;
+
+function calculateMinutesBetweenTimes(startTime, endTime) {
+  const [sh, sm] = startTime.split(":").map(Number);
+  const [eh, em] = endTime.split(":").map(Number);
+  return (eh * 60 + em) - (sh * 60 + sm);
+}
 
 async function notifyAdmins(client, notification) {
   const admins = await client.query(
@@ -182,16 +194,18 @@ const createReservation = async (req, res) => {
 
 const semesterResult = await pool.query(
   `SELECT 1
-   FROM semesters
-   WHERE is_current = TRUE
-     AND $1::date >= start_date
-     AND $1::date < end_date`,
+   FROM public.semesters s
+   LEFT JOIN public.semester_archives sa ON sa.semester_id = s.semester_id
+   WHERE s.is_current = TRUE
+     AND COALESCE(sa.is_archived, FALSE) = FALSE
+     AND $1::date >= s.start_date
+     AND $1::date < s.end_date`,
   [reservation_date],
 );
 
 if (!semesterResult.rowCount) {
   return res.status(400).json({
-    error: "Reservation date must be within the current semester",
+    error: "Reservation date must be within the active, non-archived current semester",
   });
 }
 
@@ -203,6 +217,44 @@ if (!semesterResult.rowCount) {
     if (!timeResult.rows[0].valid) {
       return res.status(400).json({
         error: "End time must be later than start time",
+      });
+    }
+
+    // Operating hours check
+    if (start_time < CAMPUS_OPEN_TIME || end_time > CAMPUS_CLOSE_TIME) {
+      return res.status(400).json({
+        error: `Reservations must be within campus operating hours (${CAMPUS_OPEN_TIME} to ${CAMPUS_CLOSE_TIME})`,
+      });
+    }
+
+    // Reservation duration bounds check
+    const durationMinutes = calculateMinutesBetweenTimes(start_time, end_time);
+    if (durationMinutes < MIN_RESERVATION_DURATION_MINS) {
+      return res.status(400).json({
+        error: `Reservation duration must be at least ${MIN_RESERVATION_DURATION_MINS} minutes.`,
+      });
+    }
+
+    if (durationMinutes > MAX_RESERVATION_DURATION_MINS) {
+      return res.status(400).json({
+        error: `Reservation duration cannot exceed ${MAX_RESERVATION_DURATION_MINS} minutes (${Math.floor(MAX_RESERVATION_DURATION_MINS / 60)} hours).`,
+      });
+    }
+
+    // Check for room blackout or maintenance schedules (exact continuous timestamp range)
+    const blackoutResult = await pool.query(
+      `SELECT reason
+       FROM public.room_blackouts
+       WHERE room_id = $1
+         AND tsrange(start_date + start_time, end_date + end_time) &&
+             tsrange($2::date + $3::time, $2::date + $4::time)
+       LIMIT 1`,
+      [roomId, reservation_date, start_time, end_time],
+    );
+
+    if (blackoutResult.rows.length > 0) {
+      return res.status(409).json({
+        error: `Room is unavailable during this time due to scheduled blackout: ${blackoutResult.rows[0].reason}`,
       });
     }
 
@@ -250,6 +302,8 @@ if (!semesterResult.rowCount) {
       [userId, roomId, reservation_date, start_time, end_time, purpose.trim(), attendee_count,],
     );
 
+    const createdReservation = result.rows[0];
+
     const admins = await pool.query(
       `SELECT u.user_id
        FROM public.users u
@@ -267,11 +321,7 @@ if (!semesterResult.rowCount) {
 
     return res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error("Error creating reservation:", error);
-
-    return res.status(500).json({
-      error: "Failed to create reservation",
-    });
+    return handleErrorResponse(error, res, "Failed to create reservation");
   }
 };
 
@@ -1046,19 +1096,31 @@ const getReservationAvailability = async (req, res) => {
         room_id,
         TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
         TO_CHAR(start_time, 'HH24:MI') AS start_time,
-        TO_CHAR(end_time, 'HH24:MI') AS end_time
+        TO_CHAR(end_time, 'HH24:MI') AS end_time,
+        'APPROVED' AS status
       FROM reservations
       WHERE status = 'APPROVED'
+      UNION ALL
+      SELECT
+        b.room_id,
+        TO_CHAR(d.d::date, 'YYYY-MM-DD') AS reservation_date,
+        CASE
+          WHEN d.d::date = b.start_date THEN TO_CHAR(b.start_time, 'HH24:MI')
+          ELSE '00:00'
+        END AS start_time,
+        CASE
+          WHEN d.d::date = b.end_date THEN TO_CHAR(b.end_time, 'HH24:MI')
+          ELSE '23:59'
+        END AS end_time,
+        'BLACKOUT' AS status
+      FROM room_blackouts b
+      CROSS JOIN LATERAL generate_series(b.start_date::timestamp, b.end_date::timestamp, '1 day'::interval) d(d)
       ORDER BY reservation_date, start_time
     `);
 
     return res.json(result.rows);
   } catch (error) {
-    console.error("Error fetching reservation availability:", error);
-
-    return res.status(500).json({
-      error: "Failed to fetch reservation availability",
-    });
+    return handleErrorResponse(error, res, "Failed to fetch reservation availability");
   }
 };
 
@@ -1160,6 +1222,8 @@ const bookReservationSuggestion = async (req, res) => {
       ],
     );
 
+    const bookedReservation = reservation.rows[0];
+
     await client.query(
       `UPDATE reservation_suggestions
        SET used_at = CURRENT_TIMESTAMP, used_by = $1
@@ -1189,6 +1253,101 @@ const bookReservationSuggestion = async (req, res) => {
   }
 };
 
+const getReservationHistory = async (req, res) => {
+  const user = req.session?.user;
+  const reservationId = Number(req.params.id);
+
+  if (!user) return res.status(401).json({ error: "Authentication required" });
+  if (!Number.isInteger(reservationId) || reservationId < 1) {
+    return res.status(400).json({ error: "Invalid reservation ID" });
+  }
+
+  try {
+    const resCheck = await pool.query(
+      "SELECT reservation_id, user_id FROM public.reservations WHERE reservation_id = $1",
+      [reservationId]
+    );
+
+    if (resCheck.rowCount === 0) {
+      return res.status(404).json({ error: "Reservation not found" });
+    }
+
+    if (user.role !== "ADMIN" && Number(resCheck.rows[0].user_id) !== Number(user.userId)) {
+      return res.status(403).json({ error: "You are not authorized to view this reservation history" });
+    }
+
+    const history = await pool.query(
+      `SELECT
+         h.history_id,
+         h.reservation_id,
+         h.old_status,
+         h.new_status,
+         h.changed_by,
+         h.reason,
+         h.changed_at,
+         TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS changed_by_name,
+         r.role_name AS changed_by_role
+       FROM public.reservation_status_history h
+       LEFT JOIN public.users u ON u.user_id = h.changed_by
+       LEFT JOIN public.roles r ON r.role_id = u.role_id
+       WHERE h.reservation_id = $1
+       ORDER BY h.changed_at ASC, h.history_id ASC`,
+      [reservationId]
+    );
+
+    return res.json({ history: history.rows });
+  } catch (error) {
+    return handleErrorResponse(error, res, "Failed to load reservation history");
+  }
+};
+
+// GET /api/reservations/reports/summary (Admin only)
+const getReservationReports = async (req, res) => {
+  if (!req.session?.user || req.session.user.role !== "ADMIN") {
+    return res.status(403).json({ error: "Admin access required" });
+  }
+
+  try {
+    const statusCounts = await pool.query(`
+      SELECT status, COUNT(*)::int AS count
+      FROM public.reservations
+      GROUP BY status
+    `);
+
+    const roomUtilization = await pool.query(`
+      SELECT rm.room_id, rm.room_name, rm.room_type, COUNT(r.reservation_id)::int AS total_reservations
+      FROM public.rooms rm
+      LEFT JOIN public.reservations r ON r.room_id = rm.room_id
+      GROUP BY rm.room_id, rm.room_name, rm.room_type
+      ORDER BY total_reservations DESC
+    `);
+
+    const monthlyTrends = await pool.query(`
+      SELECT TO_CHAR(reservation_date, 'YYYY-MM') AS month, COUNT(*)::int AS total_reservations
+      FROM public.reservations
+      GROUP BY TO_CHAR(reservation_date, 'YYYY-MM')
+      ORDER BY month DESC
+      LIMIT 6
+    `);
+
+    const recentAuditActivity = await pool.query(`
+      SELECT log_id, action_type, entity_type, entity_id, created_at
+      FROM public.admin_audit_logs
+      ORDER BY created_at DESC
+      LIMIT 10
+    `);
+
+    return res.json({
+      statusCounts: statusCounts.rows,
+      roomUtilization: roomUtilization.rows,
+      monthlyTrends: monthlyTrends.rows,
+      recentAuditActivity: recentAuditActivity.rows,
+    });
+  } catch (error) {
+    return handleErrorResponse(error, res, "Failed to load reservation reports");
+  }
+};
+
 module.exports = {
   createReservation,
   getReservations,
@@ -1199,4 +1358,6 @@ module.exports = {
   getReservationAvailability,
   getReservationSuggestions,
   bookReservationSuggestion,
+  getReservationHistory,
+  getReservationReports,
 };

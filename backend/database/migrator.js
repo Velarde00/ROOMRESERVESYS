@@ -261,6 +261,12 @@ async function cmdVerify() {
       "institutional_verifications",
       "verification_documents",
       "reservation_suggestions",
+      "password_resets",
+      "reservation_status_history",
+      "session",
+      "admin_audit_logs",
+      "room_blackouts",
+      "semester_archives",
     ];
 
     const tablesRes = await client.query(`
@@ -287,6 +293,15 @@ async function cmdVerify() {
     report("Column reservations.rejected_at", colSet.has("reservations.rejected_at"));
     report("Column reservations.rejection_reason", colSet.has("reservations.rejection_reason"));
     report("Column reservations.attendee_count", colSet.has("reservations.attendee_count"));
+    report("Column admin_audit_logs.action_type", colSet.has("admin_audit_logs.action_type"));
+    report("Column admin_audit_logs.details", colSet.has("admin_audit_logs.details"));
+    report("Column room_blackouts.reason", colSet.has("room_blackouts.reason"));
+    report("Column reservation_status_history.actor_role", colSet.has("reservation_status_history.actor_role"));
+    report("Column reservation_status_history.metadata", colSet.has("reservation_status_history.metadata"));
+    report(
+      "Semester archive support (semesters.is_archived or semester_archives)",
+      colSet.has("semesters.is_archived") || liveTables.has("semester_archives")
+    );
 
     // 4. Critical Constraints
     const constraintsRes = await client.query(`
@@ -307,6 +322,18 @@ async function cmdVerify() {
     report(
       "Constraint no_overlapping_semesters (GiST exclusion)",
       constraints.has("no_overlapping_semesters") && constraints.get("no_overlapping_semesters").contype === "x"
+    );
+
+    // Exclusion: no_overlapping_room_blackouts
+    report(
+      "Constraint no_overlapping_room_blackouts (GiST exclusion)",
+      constraints.has("no_overlapping_room_blackouts") && constraints.get("no_overlapping_room_blackouts").contype === "x"
+    );
+
+    // Check: chk_blackout_chronology
+    report(
+      "Constraint chk_blackout_chronology",
+      constraints.has("chk_blackout_chronology")
     );
 
     // Check: chk_reservation_status contains DONE
@@ -337,10 +364,25 @@ async function cmdVerify() {
     report("Trigger reservations.trg_check_reservation_eligibility", triggerSet.has("reservations.trg_check_reservation_eligibility"));
     report("Trigger reservations.trg_check_reservation_admin_actions", triggerSet.has("reservations.trg_check_reservation_admin_actions"));
     report("Trigger reservations.trg_update_reservation_timestamp", triggerSet.has("reservations.trg_update_reservation_timestamp"));
+    report("Trigger reservations.trg_reservation_status_audit_log", triggerSet.has("reservations.trg_reservation_status_audit_log"));
     report("Trigger rooms.trg_prevent_invalid_room_capacity_update", triggerSet.has("rooms.trg_prevent_invalid_room_capacity_update"));
     report("Trigger institutional_verifications.trg_check_institutional_verification_reviewer", triggerSet.has("institutional_verifications.trg_check_institutional_verification_reviewer"));
+    report("Trigger semester_archives.trg_check_semester_archive_not_current", triggerSet.has("semester_archives.trg_check_semester_archive_not_current"));
+    report("Trigger semesters.trg_check_current_semester_not_archived", triggerSet.has("semesters.trg_check_current_semester_not_archived"));
 
-    // 6. Schema migrations table
+    // 6. Critical Performance & Audit Indexes
+    const indexesRes = await client.query(`
+      SELECT indexname
+      FROM pg_indexes
+      WHERE schemaname = 'public';
+    `);
+    const indexSet = new Set(indexesRes.rows.map((r) => r.indexname));
+
+    report("Index idx_admin_audit_action", indexSet.has("idx_admin_audit_action"));
+    report("Index idx_room_blackouts_dates", indexSet.has("idx_room_blackouts_dates"));
+    report("Index reservation_status_history_res_idx", indexSet.has("reservation_status_history_res_idx"));
+
+    // 7. Schema migrations table
     const hasMigrationsTable = liveTables.has("schema_migrations");
     if (hasMigrationsTable) {
       report("Tracking table schema_migrations", true, "initialized");

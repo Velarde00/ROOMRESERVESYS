@@ -2,7 +2,19 @@
 const express = require("express");
 const cors = require("cors");
 const session = require("express-session");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const pgSession = require("connect-pg-simple")(session);
 require("dotenv").config();
+
+const pool = require("./db");
+const { mapDbError } = require("./src/middleware/dbErrorMapper");
+
+// Fail fast in production if SESSION_SECRET is missing or using default fallback
+if (process.env.NODE_ENV === "production" && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET === "temporary-development-secret-change-me")) {
+  console.error("FATAL CONFIGURATION ERROR: SESSION_SECRET must be set to a secure, unique secret in production.");
+  process.exit(1);
+}
 
 console.log("Starting RoomReserve backend...");
 
@@ -13,6 +25,7 @@ const userRoutes = require("./src/routes/userRoutes");
 const notificationRoutes = require("./src/routes/notificationRoutes");
 const institutionalVerificationRoutes = require("./src/routes/institutionalVerificationRoutes");
 const semesterRoutes = require("./src/routes/semesterRoutes");
+const auditLogRoutes = require("./src/routes/auditLogRoutes");
 const { syncCompletedReservations } = require("./src/services/reservationLifecycleService");
 
 const app = express();
@@ -31,6 +44,12 @@ const allowedOrigins = (
     ? process.env.CORS_ORIGINS.split(",")
     : defaultOrigins
 ).map((origin) => origin.trim()).filter(Boolean);
+
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 
 app.use(
   cors({
@@ -62,6 +81,11 @@ app.use((req, res, next) => {
 
 app.use(
   session({
+    store: new pgSession({
+      pool,
+      tableName: "session",
+      pruneSessionInterval: 60 * 15, // Automatically prune expired sessions every 15 minutes
+    }),
     name: "connect.sid",
     secret:
       process.env.SESSION_SECRET ||
@@ -70,17 +94,89 @@ app.use(
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: false,
+      secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       maxAge: 24 * 60 * 60 * 1000,
     },
   })
 );
 
+// Rate limiters for authentication and sensitive operations
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30, // 30 attempts per 15 minutes
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many authentication requests from this IP. Please try again after 15 minutes.",
+  },
+});
+
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many password reset attempts. Please try again later.",
+  },
+});
+
+const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many upload requests. Please wait before uploading more files.",
+  },
+});
+
+const reservationCreationLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many reservation requests in a short time. Please slow down.",
+  },
+});
+
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/register", authLimiter);
+app.use("/api/auth/forgot-password", passwordResetLimiter);
+app.use("/api/auth/reset-password", passwordResetLimiter);
+app.use("/api/auth/resend-verification", authLimiter);
+app.use("/api/auth/verify-email", authLimiter);
+app.use("/api/institutional-verifications/:id/documents", uploadLimiter);
+app.post("/api/reservations", reservationCreationLimiter);
+
 app.get("/", (req, res) => {
   res.status(200).json({
     message: "RoomReserve backend is running!",
   });
+});
+
+app.get("/health", async (req, res) => {
+  try {
+    const db = require("./db");
+    const dbRes = await db.query("SELECT 1 AS ok, CURRENT_TIMESTAMP AS db_time");
+    return res.status(200).json({
+      status: "healthy",
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+      database: dbRes.rows[0]?.ok === 1 ? "connected" : "unknown",
+      dbTime: dbRes.rows[0]?.db_time,
+    });
+  } catch (error) {
+    return res.status(503).json({
+      status: "degraded",
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+      database: "disconnected",
+      error: error.message,
+    });
+  }
 });
 
 app.use("/api/rooms", roomRoutes);
@@ -90,6 +186,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/institutional-verifications", institutionalVerificationRoutes);
 app.use("/api/semesters", semesterRoutes);
+app.use("/api/admin/audit-logs", auditLogRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
@@ -104,8 +201,26 @@ app.use((err, req, res, next) => {
     return next(err);
   }
 
-  res.status(500).json({
-    message: "An unexpected server error occurred.",
+  // Handle Multer upload errors cleanly
+  if (err.name === "MulterError") {
+    return res.status(400).json({
+      error: `File upload error: ${err.message}`,
+      message: `File upload error: ${err.message}`,
+      code: err.code,
+    });
+  }
+
+  const mapped = mapDbError(err);
+  if (mapped) {
+    return res.status(mapped.status).json({
+      error: mapped.error,
+      message: mapped.error,
+      code: err.code,
+    });
+  }
+
+  res.status(err.status || 500).json({
+    message: err.message || "An unexpected server error occurred.",
   });
 });
 
@@ -147,3 +262,6 @@ process.on("unhandledRejection", (reason) => {
 process.on("exit", (code) => {
   console.error("Node.js process exiting with code:", code);
 });
+
+module.exports = app;
+module.exports.server = server;

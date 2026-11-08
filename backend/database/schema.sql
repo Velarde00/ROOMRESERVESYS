@@ -209,7 +209,8 @@ CHECK (
     )
 )
 );
--- PENDING and APPROVED reservations both block a room/time slot.
+-- Only APPROVED reservations block a room/time slot.
+-- PENDING reservations may overlap until one is approved.
 -- REJECTED and CANCELLED reservations release the slot.
 -- The '[)' range allows back-to-back reservations.
 
@@ -284,6 +285,52 @@ CREATE UNIQUE INDEX semesters_one_current_idx
 ALTER TABLE semesters
 ADD CONSTRAINT no_overlapping_semesters
 EXCLUDE USING gist (daterange(start_date, end_date, '[)') WITH &&);
+
+CREATE TABLE semester_archives (
+    semester_id INTEGER PRIMARY KEY REFERENCES semesters (semester_id) ON DELETE CASCADE,
+    is_archived BOOLEAN NOT NULL DEFAULT TRUE,
+    archived_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    archived_by INTEGER REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+-- Trigger: Prevent a semester from being active current and archived simultaneously
+CREATE OR REPLACE FUNCTION fn_trg_check_semester_archive_not_current()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_is_current BOOLEAN;
+BEGIN
+    IF TG_TABLE_NAME = 'semester_archives' THEN
+        IF NEW.is_archived = TRUE THEN
+            SELECT is_current INTO v_is_current FROM semesters WHERE semester_id = NEW.semester_id;
+            IF v_is_current = TRUE THEN
+                RAISE EXCEPTION 'A semester cannot be archived while marked as the active current semester.';
+            END IF;
+        END IF;
+    ELSIF TG_TABLE_NAME = 'semesters' AND NEW.is_current = TRUE THEN
+        IF EXISTS (
+            SELECT 1
+            FROM semester_archives
+            WHERE semester_id = NEW.semester_id
+              AND is_archived = TRUE
+        ) THEN
+            RAISE EXCEPTION 'An archived semester cannot be marked as the active current semester.';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_check_semester_archive_not_current ON semester_archives;
+CREATE TRIGGER trg_check_semester_archive_not_current
+    BEFORE INSERT OR UPDATE ON semester_archives
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_check_semester_archive_not_current();
+
+DROP TRIGGER IF EXISTS trg_check_current_semester_not_archived ON semesters;
+CREATE TRIGGER trg_check_current_semester_not_archived
+    BEFORE INSERT OR UPDATE OF is_current ON semesters
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_check_semester_archive_not_current();
 
 
 -- =====================================================
@@ -660,5 +707,170 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_prevent_invalid_room_capacity_update
 BEFORE UPDATE OF capacity ON rooms
 FOR EACH ROW EXECUTE FUNCTION prevent_invalid_room_capacity_update();
+
+
+-- =====================================================
+-- 14. PASSWORD RESETS
+-- =====================================================
+
+CREATE TABLE password_resets (
+    reset_id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    reset_token VARCHAR(64) NOT NULL UNIQUE,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX password_resets_user_idx ON password_resets (user_id, created_at DESC);
+CREATE INDEX password_resets_token_idx ON password_resets (reset_token);
+
+
+-- =====================================================
+-- 15. RESERVATION STATUS AUDIT HISTORY
+-- =====================================================
+
+CREATE TABLE reservation_status_history (
+    history_id SERIAL PRIMARY KEY,
+    reservation_id INTEGER NOT NULL REFERENCES reservations (reservation_id) ON DELETE CASCADE,
+    old_status VARCHAR(20),
+    new_status VARCHAR(20) NOT NULL,
+    changed_by INTEGER REFERENCES users (user_id) ON DELETE SET NULL,
+    reason TEXT,
+    actor_role VARCHAR(50) DEFAULT 'UNKNOWN',
+    metadata JSONB DEFAULT '{}'::jsonb,
+    changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX reservation_status_history_res_idx ON reservation_status_history (reservation_id, changed_at DESC);
+
+
+-- =====================================================
+-- 16. PERSISTENT SESSIONS
+-- =====================================================
+
+CREATE TABLE session (
+    sid VARCHAR NOT NULL COLLATE "default" PRIMARY KEY,
+    sess JSON NOT NULL,
+    expire TIMESTAMP(6) NOT NULL
+);
+
+CREATE INDEX IDX_session_expire ON session (expire);
+
+-- =====================================================
+-- 17. ADMIN AUDIT LOGS
+-- =====================================================
+
+CREATE TABLE admin_audit_logs (
+    log_id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users (user_id) ON DELETE SET NULL,
+    action_type VARCHAR(100) NOT NULL,
+    entity_type VARCHAR(50) NOT NULL,
+    entity_id VARCHAR(100),
+    details JSONB DEFAULT '{}'::jsonb,
+    ip_address VARCHAR(50),
+    user_agent TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_admin_audit_action ON admin_audit_logs (action_type, created_at DESC);
+CREATE INDEX idx_admin_audit_entity ON admin_audit_logs (entity_type, entity_id);
+
+-- =====================================================
+-- 18. ROOM BLACKOUTS
+-- =====================================================
+
+CREATE TABLE room_blackouts (
+    blackout_id SERIAL PRIMARY KEY,
+    room_id INTEGER NOT NULL REFERENCES rooms (room_id) ON DELETE CASCADE,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    start_time TIME DEFAULT '00:00:00',
+    end_time TIME DEFAULT '23:59:59',
+    reason TEXT NOT NULL,
+    created_by INTEGER REFERENCES users (user_id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_blackout_dates CHECK (end_date >= start_date),
+    CONSTRAINT chk_blackout_chronology CHECK (start_date + start_time < end_date + end_time),
+    CONSTRAINT no_overlapping_room_blackouts EXCLUDE USING gist (
+        room_id WITH =,
+        tsrange(start_date + start_time, end_date + end_time) WITH &&
+    )
+);
+
+CREATE INDEX idx_room_blackouts_dates ON room_blackouts (room_id, start_date, end_date);
+
+-- =====================================================
+-- 19. AUTOMATED RESERVATION AUDIT TRIGGER
+-- =====================================================
+
+CREATE OR REPLACE FUNCTION fn_trg_log_reservation_status_change()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_changed_by INT;
+    v_reason TEXT;
+    v_role VARCHAR(50);
+BEGIN
+    IF (TG_OP = 'INSERT') OR (OLD.status IS DISTINCT FROM NEW.status) THEN
+        IF NEW.status = 'APPROVED' THEN
+            v_changed_by := NEW.approved_by;
+            v_reason := 'Reservation approved';
+        ELSIF NEW.status = 'REJECTED' THEN
+            v_changed_by := NEW.rejected_by;
+            v_reason := NEW.rejection_reason;
+        ELSIF NEW.status = 'CANCELLED' THEN
+            v_changed_by := COALESCE(NEW.cancelled_by, NEW.user_id);
+            v_reason := NEW.cancellation_reason;
+        ELSIF NEW.status = 'DONE' THEN
+            v_changed_by := NULL;
+            v_reason := 'Reservation completed';
+        ELSE
+            v_changed_by := NEW.user_id;
+            v_reason := 'Initial reservation request';
+        END IF;
+
+        IF v_changed_by IS NOT NULL THEN
+            SELECT r.role_name INTO v_role
+            FROM users u
+            JOIN roles r ON r.role_id = u.role_id
+            WHERE u.user_id = v_changed_by;
+        ELSE
+            v_role := 'SYSTEM';
+        END IF;
+
+        INSERT INTO reservation_status_history (
+            reservation_id,
+            old_status,
+            new_status,
+            changed_by,
+            reason,
+            actor_role,
+            metadata
+        ) VALUES (
+            NEW.reservation_id,
+            CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE OLD.status END,
+            NEW.status,
+            v_changed_by,
+            v_reason,
+            COALESCE(v_role, 'UNKNOWN'),
+            jsonb_build_object(
+                'room_id', NEW.room_id,
+                'reservation_date', NEW.reservation_date,
+                'start_time', NEW.start_time,
+                'end_time', NEW.end_time,
+                'attendee_count', NEW.attendee_count,
+                'trigger_op', TG_OP
+            )
+        );
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_reservation_status_audit_log ON reservations;
+CREATE TRIGGER trg_reservation_status_audit_log
+    AFTER INSERT OR UPDATE OF status ON reservations
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_log_reservation_status_change();
 
 -- End of consolidated RoomReserve schema.

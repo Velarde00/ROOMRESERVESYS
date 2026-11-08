@@ -123,7 +123,7 @@ function Bell() {
 }
 
 function Sidebar() {
-	const { role } = useAuth() || {};
+	const { role, logout: contextLogout } = useAuth() || {};
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
 
@@ -142,9 +142,16 @@ function Sidebar() {
 	const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || "User";
 	const roleLabel = user.role ? user.role[0].toUpperCase() + user.role.slice(1).toLowerCase() : "User";
 
-	const logout = () => {
-		sessionStorage.removeItem("user");
-		navigate("/login");
+	const logout = async () => {
+		try {
+			if (contextLogout) {
+				await contextLogout();
+			} else {
+				sessionStorage.removeItem("user");
+			}
+		} finally {
+			navigate("/login");
+		}
 	};
 
 	return (

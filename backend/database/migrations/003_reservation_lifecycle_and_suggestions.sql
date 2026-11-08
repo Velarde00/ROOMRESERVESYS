@@ -3,8 +3,19 @@
 -- Adds DONE status, rejected_by/at, suggestions, exclusion constraint, triggers
 -- ============================================================================
 
--- 0. Safely drop legacy faculty_requests table if migrating from older dump
-DROP TABLE IF EXISTS public.faculty_requests CASCADE;
+-- 0. Safely rename legacy faculty_requests table if migrating from older dump
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.tables 
+        WHERE table_schema = 'public' AND table_name = 'faculty_requests'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM information_schema.tables 
+        WHERE table_schema = 'public' AND table_name = 'faculty_requests_legacy'
+    ) THEN
+        ALTER TABLE public.faculty_requests RENAME TO faculty_requests_legacy;
+    END IF;
+END $$;
 
 -- 1. Room Type Column & Constraint
 DO $$
@@ -52,6 +63,35 @@ BEGIN
             ADD COLUMN rejection_reason TEXT;
     END IF;
 END $$;
+
+-- 2b. Defensive data cleanup for legacy databases before applying constraints
+UPDATE public.reservations
+SET status = 'CANCELLED'
+WHERE status NOT IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'DONE');
+
+UPDATE public.reservations
+SET attendee_count = 1
+WHERE attendee_count IS NULL OR attendee_count <= 0;
+
+-- Clean rejected reservations missing metadata
+UPDATE public.reservations
+SET rejection_reason = 'Administrative rejection (legacy migration default)',
+    rejected_at = COALESCE(rejected_at, updated_at, created_at),
+    rejected_by = COALESCE(rejected_by, (SELECT user_id FROM public.users WHERE role_id = (SELECT role_id FROM public.roles WHERE role_name = 'ADMIN' LIMIT 1) LIMIT 1))
+WHERE status = 'REJECTED' AND (rejection_reason IS NULL OR LENGTH(TRIM(rejection_reason)) = 0 OR rejected_by IS NULL OR rejected_at IS NULL);
+
+-- Clean cancelled reservations missing metadata
+UPDATE public.reservations
+SET cancellation_reason = 'Cancelled by user or administrator (legacy migration default)',
+    cancelled_at = COALESCE(cancelled_at, updated_at, created_at),
+    cancelled_by = COALESCE(cancelled_by, user_id)
+WHERE status = 'CANCELLED' AND (cancellation_reason IS NULL OR LENGTH(TRIM(cancellation_reason)) = 0 OR cancelled_by IS NULL OR cancelled_at IS NULL);
+
+-- Clean approved reservations missing approved_by/at
+UPDATE public.reservations
+SET approved_by = COALESCE(approved_by, (SELECT user_id FROM public.users WHERE role_id = (SELECT role_id FROM public.roles WHERE role_name = 'ADMIN' LIMIT 1) LIMIT 1)),
+    approved_at = COALESCE(approved_at, created_at)
+WHERE status IN ('APPROVED', 'DONE') AND (approved_by IS NULL OR approved_at IS NULL);
 
 -- 3. Update chk_reservation_status to include DONE
 ALTER TABLE public.reservations
