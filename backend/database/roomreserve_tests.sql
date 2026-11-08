@@ -44,6 +44,12 @@ DECLARE
     v_faculty INTEGER;
     v_semester INTEGER;
 BEGIN
+    -- Transactional fixture isolation: safely clear pre-existing rows inside the transaction.
+    -- All changes are completely reverted upon final ROLLBACK.
+    DELETE FROM verification_documents;
+    DELETE FROM institutional_verifications;
+    DELETE FROM semesters;
+
     INSERT INTO users (
         first_name, last_name, email, password_hash, role_id
     )

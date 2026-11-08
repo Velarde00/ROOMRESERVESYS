@@ -4,7 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "migrate": "node database/migrator.js up",
+    "migrate:status": "node database/migrator.js status",
+    "migrate:verify": "node database/migrator.js verify",
+    "migrate:baseline": "node database/migrator.js baseline",
+    "test:db": "node database/test_runner.js"
   },
   "keywords": [],
   "author": "",
