@@ -224,13 +224,56 @@ async function runApiTests() {
     });
     assert("POST /api/notifications/read without session returns 401", unauthMarkRead.status === 401);
 
-    // 17. Persistent Sessions table check
+    // 17. Reservation Reports / Summary - unauthorized
+    const unauthReports = await fetch(`${baseUrl}/api/reservations/reports/summary`);
+    assert("GET /api/reservations/reports/summary without admin session returns 401", unauthReports.status === 401);
+
+    // 18. Room Blackouts
+    const roomBlackouts = await fetch(`${baseUrl}/api/rooms/1/blackouts`);
+    const blackoutsData = await roomBlackouts.json();
+    assert(
+      "GET /api/rooms/:id/blackouts returns 200 and blackouts array",
+      roomBlackouts.status === 200 && Array.isArray(blackoutsData.blackouts)
+    );
+
+    const unauthCreateBlackout = await fetch(`${baseUrl}/api/rooms/1/blackouts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        start_date: today,
+        end_date: today,
+        reason: "Maintenance",
+      }),
+    });
+    assert("POST /api/rooms/:id/blackouts without admin session returns 401", unauthCreateBlackout.status === 401);
+
+    // 19. Document Deletion - unauthorized
+    const unauthDelDoc = await fetch(`${baseUrl}/api/institutional-verifications/1/documents/1`, {
+      method: "DELETE",
+    });
+    assert("DELETE /api/institutional-verifications/:id/documents/:docId without session returns 401", unauthDelDoc.status === 401);
+
+    // 20. Semester Archive - unauthorized
+    const unauthArchive = await fetch(`${baseUrl}/api/semesters/1/archive`, {
+      method: "POST",
+    });
+    assert("POST /api/semesters/:id/archive without admin session returns 401", unauthArchive.status === 401);
+
+    // 21. Database Tables checks
     const sessCount = await pool.query("SELECT COUNT(*) FROM public.session");
     assert("Persistent PostgreSQL session table is accessible and ready", sessCount.rowCount > 0);
 
-    // 18. Status History audit trail check
     const auditCount = await pool.query("SELECT COUNT(*) FROM public.reservation_status_history");
     assert("Reservation audit history table is accessible and ready", auditCount.rowCount > 0);
+
+    const adminAuditCount = await pool.query("SELECT COUNT(*) FROM public.admin_audit_logs");
+    assert("Admin audit logs table is accessible and ready", adminAuditCount.rowCount > 0);
+
+    const blackoutCount = await pool.query("SELECT COUNT(*) FROM public.room_blackouts");
+    assert("Room blackouts table is accessible and ready", blackoutCount.rowCount > 0);
+
+    const semesterArchiveCount = await pool.query("SELECT COUNT(*) FROM public.semester_archives");
+    assert("Semester archives table is accessible and ready", semesterArchiveCount.rowCount > 0);
 
   } catch (error) {
     console.error("Test execution failed with error:", error);

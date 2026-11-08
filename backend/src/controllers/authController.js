@@ -2,6 +2,7 @@ const pool = require("../../db");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const transporter = require("../config/mailer");
+const { handleErrorResponse } = require("../middleware/dbErrorMapper");
 
 // REGISTER
 async function register(req, res) {
@@ -287,25 +288,7 @@ async function register(req, res) {
       }
     }
 
-    console.error("Registration error:", error);
-
-    if (error.code === "23505") {
-      return res.status(409).json({
-        message: "This email address or account is already registered.",
-      });
-    }
-
-    const response = {
-      message: "Registration failed. Please try again.",
-    };
-
-    // Development diagnostics only.
-    if (process.env.NODE_ENV !== "production") {
-      response.debug = error.message;
-      response.code = error.code || null;
-    }
-
-    return res.status(500).json(response);
+    return handleErrorResponse(error, res, "Registration failed. Please try again.");
   } finally {
     if (client) {
       client.release();
@@ -927,11 +910,12 @@ async function resetPassword(req, res) {
       [passwordHash, user_id]
     );
 
+    // Mark current reset token as used and invalidate all other pending tokens for this user
     await client.query(
       `UPDATE public.password_resets
        SET used_at = NOW()
-       WHERE reset_id = $1`,
-      [reset_id]
+       WHERE user_id = $1 AND used_at IS NULL`,
+      [user_id]
     );
 
     await client.query(
@@ -946,6 +930,13 @@ async function resetPassword(req, res) {
     );
 
     await client.query("COMMIT");
+
+    // Invalidate all active sessions for this user across all devices
+    await pool.query(
+      `DELETE FROM public.session 
+       WHERE (sess::jsonb -> 'user' ->> 'userId')::int = $1`,
+      [user_id]
+    ).catch((err) => console.error("Error invalidating sessions on password reset:", err.message));
 
     return res.status(200).json({
       message: "Your password has been reset successfully. You can now log in.",

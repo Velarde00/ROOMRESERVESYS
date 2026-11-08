@@ -1,5 +1,16 @@
 # RoomReserve frontend
 
+## Current readiness
+
+The frontend builds successfully, but it does not yet expose all of the
+capabilities now available in the backend. The backend/database update added
+semester administration, password reset, profile APIs, room blackouts,
+verification documents, audit history, and reporting, while the frontend still
+has placeholder routes and missing screens for most of those features.
+
+The frontend is therefore suitable for continued development and testing, but
+not yet feature-complete for the updated backend.
+
 The frontend is a React 19 application built with Vite. It provides the user
 and administrator interfaces for the RoomReserve room-booking system.
 
@@ -75,6 +86,8 @@ Relevant files include:
 - Account suspension and restoration.
 - Faculty application review.
 - Analytics page.
+- Existing backend features for semester and blackout management are not yet
+  represented by frontend pages.
 
 Relevant files include:
 
@@ -91,7 +104,7 @@ Relevant files include:
 - Notification polling.
 - Mark-all-as-read behavior.
 
-## Missing frontend features to add
+## Remaining frontend features to add
 
 ### 1. Protected routes and server-authenticated startup
 
@@ -239,6 +252,24 @@ The current code reads user data from several possible property names. Normalize
 the response once in the authentication context instead of making each
 component handle different shapes.
 
+### 11. New backend features with no frontend route
+
+The following backend capabilities need matching frontend services and pages:
+
+| Backend capability | Suggested frontend route |
+|---|---|
+| Password reset | `/forgot-password`, `/reset-password` |
+| Semester administration | `/admin/semesters` |
+| Room blackout schedules | Room-control blackout modal or `/admin/room-blackouts` |
+| Verification documents | `/verification` and admin verification modal |
+| Reservation history timeline | `/history` |
+| Administrator audit logs | `/admin/audit-logs` |
+| Reservation summary reports | Analytics/report filters |
+
+Currently, the reset link target `/reset-password` and the semester notification
+target `/admin/semesters` are not defined in `App.jsx`, so they will be caught
+by the wildcard redirect until those routes are added.
+
 ## Frontend improvements
 
 ### Authentication state
@@ -266,6 +297,33 @@ provide:
 - Pause polling when the page is hidden.
 - Use request cancellation when leaving a page.
 
+### Backend contract handling
+
+Add frontend services for the new APIs:
+
+```text
+POST /api/auth/forgot-password
+POST /api/auth/reset-password
+GET  /api/users/me
+PATCH /api/users/me
+POST /api/users/me/change-password
+GET  /api/semesters
+POST /api/semesters
+PATCH /api/semesters/:id
+POST /api/semesters/:id/set-current
+POST /api/semesters/:id/archive
+GET  /api/rooms/:id/blackouts
+POST /api/rooms/:id/blackouts
+DELETE /api/rooms/blackouts/:blackoutId
+POST /api/institutional-verifications/:id/documents
+GET  /api/institutional-verifications/:id/documents
+GET  /api/institutional-verifications/documents/:documentId
+GET  /api/reservations/:id/history
+```
+
+Every service should handle `401`, `403`, `404`, `409`, validation errors, and
+upload-specific errors consistently.
+
 ### State management
 
 Keep authentication, notifications, rooms, and reservations in predictable
@@ -285,15 +343,15 @@ Standardize:
 ## Recommended implementation order
 
 1. Add protected routes and server-authenticated startup.
-2. Fix logout so it always calls the backend.
-3. Implement profile, settings, history, and help pages.
-4. Add password-reset screens.
-5. Add institutional-verification status and review pages.
-6. Add verification-document upload and review.
-7. Improve room filtering and reservation validation UX.
-8. Add accessibility and responsive audits.
-9. Add frontend component and integration tests.
-10. Add server-side pagination and reporting APIs.
+2. Add `/forgot-password` and `/reset-password`.
+3. Implement profile and settings using the existing backend APIs.
+4. Implement reservation history and status timelines.
+5. Add `/admin/semesters` and semester actions.
+6. Add room blackout management.
+7. Add user/admin verification and document workflows.
+8. Add audit-log and report views.
+9. Improve room filtering and reservation validation UX.
+10. Add accessibility, responsive, component, and integration tests.
 
 ## Testing checklist
 
@@ -309,4 +367,46 @@ Before release, test:
 - Notifications and read state.
 - Empty, loading, error, and offline states.
 - Mobile, keyboard, and screen-reader workflows.
+- Password-reset links and expired tokens.
+- Semester switching and archiving.
+- Blackout creation, conflict warnings, and deletion.
+- Verification-document upload, preview, download, and authorization.
+- Audit-log and reservation-history display.
 
+## Is the system good enough now?
+
+### Backend/database
+
+The backend/database is good enough for a controlled development or pilot
+environment. The migration runner, schema verification, database tests, and API
+tests are passing.
+
+### Full system
+
+The complete system is not ready to be called feature-complete because the
+frontend does not yet expose the latest backend functionality. Before a
+production release, implement at least:
+
+1. Protected routes and server-authenticated startup.
+2. Password-reset pages.
+3. Profile and settings pages.
+4. Reservation history.
+5. Semester administration.
+6. Room blackout management.
+7. Verification-document UI.
+8. Administrator audit-log viewing.
+9. Production security hardening and end-to-end testing.
+
+## Features intentionally not yet required
+
+These are useful future enhancements, but should follow completion of the
+current backend/frontend contract:
+
+- Recurring reservations.
+- Waitlists.
+- Calendar integration.
+- QR-code check-in.
+- No-show tracking.
+- Department or organization quotas.
+- Bulk room/user imports.
+- Advanced email and notification preferences.

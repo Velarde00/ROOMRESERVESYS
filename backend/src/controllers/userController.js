@@ -1,5 +1,6 @@
 const pool = require("../../db");
 const { createNotification } = require("../services/notificationService");
+const { handleErrorResponse } = require("../middleware/dbErrorMapper");
 
 // ADMIN CHECK
 function requireAdmin(req, res) {
@@ -441,6 +442,15 @@ async function changePassword(req, res) {
       message: "Your account password was successfully changed.",
       link: "/settings",
     });
+
+    // Invalidate all OTHER sessions for this user so only current session remains valid
+    if (req.sessionID) {
+      await pool.query(
+        `DELETE FROM public.session 
+         WHERE (sess::jsonb -> 'user' ->> 'userId')::int = $1 AND sid != $2`,
+        [sessionUser.userId, req.sessionID]
+      ).catch((err) => console.error("Error invalidating alternate sessions on password change:", err.message));
+    }
 
     return res.json({ message: "Password updated successfully." });
   } catch (error) {

@@ -38,6 +38,23 @@ function mapDbError(error) {
   }
 }
 
+function handleErrorResponse(err, res, defaultMessage = "An unexpected error occurred.") {
+  console.error("Database/Operation error:", err);
+  const mapped = mapDbError(err);
+  if (mapped) {
+    return res.status(mapped.status).json({
+      error: mapped.error,
+      message: mapped.error,
+      code: err.code,
+    });
+  }
+  return res.status(500).json({
+    error: defaultMessage,
+    message: defaultMessage,
+  });
+}
+
 module.exports = {
   mapDbError,
+  handleErrorResponse,
 };

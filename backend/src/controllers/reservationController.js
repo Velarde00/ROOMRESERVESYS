@@ -1,6 +1,7 @@
 const pool = require("../../db");
 const { createNotification } = require("../services/notificationService");
 const { syncCompletedReservations } = require("../services/reservationLifecycleService");
+const { handleErrorResponse } = require("../middleware/dbErrorMapper");
 
 async function notifyAdmins(client, notification) {
   const admins = await client.query(
@@ -182,16 +183,18 @@ const createReservation = async (req, res) => {
 
 const semesterResult = await pool.query(
   `SELECT 1
-   FROM semesters
-   WHERE is_current = TRUE
-     AND $1::date >= start_date
-     AND $1::date < end_date`,
+   FROM public.semesters s
+   LEFT JOIN public.semester_archives sa ON sa.semester_id = s.semester_id
+   WHERE s.is_current = TRUE
+     AND COALESCE(sa.is_archived, FALSE) = FALSE
+     AND $1::date >= s.start_date
+     AND $1::date < s.end_date`,
   [reservation_date],
 );
 
 if (!semesterResult.rowCount) {
   return res.status(400).json({
-    error: "Reservation date must be within the current semester",
+    error: "Reservation date must be within the active, non-archived current semester",
   });
 }
 
@@ -203,6 +206,32 @@ if (!semesterResult.rowCount) {
     if (!timeResult.rows[0].valid) {
       return res.status(400).json({
         error: "End time must be later than start time",
+      });
+    }
+
+    // Operating hours check (07:00 to 22:00)
+    if (start_time < "07:00" || end_time > "22:00") {
+      return res.status(400).json({
+        error: "Reservations must be within campus operating hours (07:00 to 22:00)",
+      });
+    }
+
+    // Check for room blackout or maintenance schedules
+    const blackoutResult = await pool.query(
+      `SELECT reason
+       FROM public.room_blackouts
+       WHERE room_id = $1
+         AND $2::date >= start_date
+         AND $2::date <= end_date
+         AND start_time < $4::time
+         AND end_time > $3::time
+       LIMIT 1`,
+      [roomId, reservation_date, start_time, end_time],
+    );
+
+    if (blackoutResult.rows.length > 0) {
+      return res.status(409).json({
+        error: `Room is unavailable during this time due to scheduled blackout: ${blackoutResult.rows[0].reason}`,
       });
     }
 
@@ -254,9 +283,17 @@ if (!semesterResult.rowCount) {
 
     await pool.query(
       `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason)
-       VALUES ($1, NULL, 'PENDING', $2, 'Reservation submitted')`,
-      [createdReservation.reservation_id, userId]
+         (reservation_id, old_status, new_status, changed_by, reason, actor_role, metadata)
+       VALUES ($1, NULL, 'PENDING', $2, 'Reservation submitted', $3, $4)`,
+      [
+        createdReservation.reservation_id,
+        userId,
+        user.role,
+        JSON.stringify({
+          ip: req.ip || null,
+          user_agent: req.headers["user-agent"] || null,
+        }),
+      ]
     ).catch((err) => console.error("History log error on create:", err.message));
 
     const admins = await pool.query(
@@ -276,11 +313,7 @@ if (!semesterResult.rowCount) {
 
     return res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error("Error creating reservation:", error);
-
-    return res.status(500).json({
-      error: "Failed to create reservation",
-    });
+    return handleErrorResponse(error, res, "Failed to create reservation");
   }
 };
 
@@ -572,9 +605,16 @@ const approveReservation = async (req, res) => {
 
     await client.query(
       `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason)
-       VALUES ($1, 'PENDING', 'APPROVED', $2, 'Reservation approved by administrator')`,
-      [reservationId, req.session.user.userId]
+         (reservation_id, old_status, new_status, changed_by, reason, actor_role, metadata)
+       VALUES ($1, 'PENDING', 'APPROVED', $2, 'Reservation approved by administrator', 'ADMIN', $3)`,
+      [
+        reservationId,
+        req.session.user.userId,
+        JSON.stringify({
+          ip: req.ip || null,
+          user_agent: req.headers["user-agent"] || null,
+        }),
+      ]
     );
 
     const approvedReservationResult = await client.query(
@@ -754,9 +794,18 @@ WHERE reservation_id = $3
 
     await client.query(
       `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason)
-       VALUES ($1, 'PENDING', 'REJECTED', $2, $3)`,
-      [Number(reservationId), Number(req.session.user.userId), reason.trim()]
+         (reservation_id, old_status, new_status, changed_by, reason, actor_role, metadata)
+       VALUES ($1, 'PENDING', 'REJECTED', $2, $3, 'ADMIN', $4)`,
+      [
+        Number(reservationId),
+        Number(req.session.user.userId),
+        reason.trim(),
+        JSON.stringify({
+          ip: req.ip || null,
+          user_agent: req.headers["user-agent"] || null,
+          has_suggestions: Boolean(suggestions?.length),
+        }),
+      ]
     );
 
     if (suggestions?.length) {
@@ -1020,9 +1069,19 @@ const cancelReservation = async (req, res) => {
 
     await client.query(
       `INSERT INTO public.reservation_status_history
-         (reservation_id, old_status, new_status, changed_by, reason)
-       VALUES ($1, $2, 'CANCELLED', $3, $4)`,
-      [Number(reservationId), reservation.status, Number(user.userId), cancellation_reason.trim()]
+         (reservation_id, old_status, new_status, changed_by, reason, actor_role, metadata)
+       VALUES ($1, $2, 'CANCELLED', $3, $4, $5, $6)`,
+      [
+        Number(reservationId),
+        reservation.status,
+        Number(user.userId),
+        cancellation_reason.trim(),
+        user.role,
+        JSON.stringify({
+          ip: req.ip || null,
+          user_agent: req.headers["user-agent"] || null,
+        }),
+      ]
     );
 
     if (isAdmin) {
@@ -1076,19 +1135,25 @@ const getReservationAvailability = async (req, res) => {
         room_id,
         TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
         TO_CHAR(start_time, 'HH24:MI') AS start_time,
-        TO_CHAR(end_time, 'HH24:MI') AS end_time
+        TO_CHAR(end_time, 'HH24:MI') AS end_time,
+        'APPROVED' AS status
       FROM reservations
       WHERE status = 'APPROVED'
+      UNION ALL
+      SELECT
+        b.room_id,
+        TO_CHAR(d.d::date, 'YYYY-MM-DD') AS reservation_date,
+        TO_CHAR(b.start_time, 'HH24:MI') AS start_time,
+        TO_CHAR(b.end_time, 'HH24:MI') AS end_time,
+        'BLACKOUT' AS status
+      FROM room_blackouts b
+      CROSS JOIN LATERAL generate_series(b.start_date::timestamp, b.end_date::timestamp, '1 day'::interval) d(d)
       ORDER BY reservation_date, start_time
     `);
 
     return res.json(result.rows);
   } catch (error) {
-    console.error("Error fetching reservation availability:", error);
-
-    return res.status(500).json({
-      error: "Failed to fetch reservation availability",
-    });
+    return handleErrorResponse(error, res, "Failed to fetch reservation availability");
   }
 };
 
@@ -1272,8 +1337,54 @@ const getReservationHistory = async (req, res) => {
 
     return res.json({ history: history.rows });
   } catch (error) {
-    console.error("Get reservation history error:", error);
-    return res.status(500).json({ error: "Failed to load reservation history" });
+    return handleErrorResponse(error, res, "Failed to load reservation history");
+  }
+};
+
+// GET /api/reservations/reports/summary (Admin only)
+const getReservationReports = async (req, res) => {
+  if (!req.session?.user || req.session.user.role !== "ADMIN") {
+    return res.status(403).json({ error: "Admin access required" });
+  }
+
+  try {
+    const statusCounts = await pool.query(`
+      SELECT status, COUNT(*)::int AS count
+      FROM public.reservations
+      GROUP BY status
+    `);
+
+    const roomUtilization = await pool.query(`
+      SELECT rm.room_id, rm.room_name, rm.room_type, COUNT(r.reservation_id)::int AS total_reservations
+      FROM public.rooms rm
+      LEFT JOIN public.reservations r ON r.room_id = rm.room_id
+      GROUP BY rm.room_id, rm.room_name, rm.room_type
+      ORDER BY total_reservations DESC
+    `);
+
+    const monthlyTrends = await pool.query(`
+      SELECT TO_CHAR(reservation_date, 'YYYY-MM') AS month, COUNT(*)::int AS total_reservations
+      FROM public.reservations
+      GROUP BY TO_CHAR(reservation_date, 'YYYY-MM')
+      ORDER BY month DESC
+      LIMIT 6
+    `);
+
+    const recentAuditActivity = await pool.query(`
+      SELECT log_id, action_type, entity_type, entity_id, created_at
+      FROM public.admin_audit_logs
+      ORDER BY created_at DESC
+      LIMIT 10
+    `);
+
+    return res.json({
+      statusCounts: statusCounts.rows,
+      roomUtilization: roomUtilization.rows,
+      monthlyTrends: monthlyTrends.rows,
+      recentAuditActivity: recentAuditActivity.rows,
+    });
+  } catch (error) {
+    return handleErrorResponse(error, res, "Failed to load reservation reports");
   }
 };
 
@@ -1288,4 +1399,5 @@ module.exports = {
   getReservationSuggestions,
   bookReservationSuggestion,
   getReservationHistory,
+  getReservationReports,
 };

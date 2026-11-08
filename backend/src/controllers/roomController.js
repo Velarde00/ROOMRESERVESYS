@@ -1,4 +1,5 @@
 const pool = require("../../db");
+const { handleErrorResponse } = require("../middleware/dbErrorMapper");
 
 const getRooms = async (req, res) => {
   try {
@@ -193,9 +194,140 @@ const updateRoom = async (req, res) => {
 };
 
 
+// GET /api/rooms/:id/blackouts
+const getRoomBlackouts = async (req, res) => {
+  const roomId = Number(req.params.id);
+  if (!Number.isInteger(roomId) || roomId < 1) {
+    return res.status(400).json({ error: "Invalid room ID" });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT
+         b.blackout_id,
+         b.room_id,
+         TO_CHAR(b.start_date, 'YYYY-MM-DD') AS start_date,
+         TO_CHAR(b.end_date, 'YYYY-MM-DD') AS end_date,
+         TO_CHAR(b.start_time, 'HH24:MI') AS start_time,
+         TO_CHAR(b.end_time, 'HH24:MI') AS end_time,
+         b.reason,
+         b.created_at,
+         TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS created_by_name
+       FROM public.room_blackouts b
+       LEFT JOIN public.users u ON u.user_id = b.created_by
+       WHERE b.room_id = $1
+       ORDER BY b.start_date ASC, b.start_time ASC`,
+      [roomId]
+    );
+
+    return res.json({ blackouts: result.rows });
+  } catch (error) {
+    return handleErrorResponse(error, res, "Failed to load room blackouts");
+  }
+};
+
+// POST /api/rooms/:id/blackouts (Admin only)
+const createRoomBlackout = async (req, res) => {
+  const roomId = Number(req.params.id);
+  if (!Number.isInteger(roomId) || roomId < 1) {
+    return res.status(400).json({ error: "Invalid room ID" });
+  }
+
+  const { start_date, end_date, start_time = "00:00:00", end_time = "23:59:59", reason } = req.body || {};
+
+  if (!start_date || !end_date || !reason || typeof reason !== "string" || !reason.trim()) {
+    return res.status(400).json({
+      error: "start_date, end_date, and reason are required for a room blackout schedule.",
+    });
+  }
+
+  try {
+    const roomCheck = await pool.query("SELECT room_id, room_name FROM public.rooms WHERE room_id = $1", [roomId]);
+    if (roomCheck.rowCount === 0) {
+      return res.status(404).json({ error: "Room not found." });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO public.room_blackouts
+         (room_id, start_date, end_date, start_time, end_time, reason, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING blackout_id, room_id,
+                 TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
+                 TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date,
+                 TO_CHAR(start_time, 'HH24:MI') AS start_time,
+                 TO_CHAR(end_time, 'HH24:MI') AS end_time,
+                 reason, created_at`,
+      [
+        roomId,
+        start_date,
+        end_date,
+        start_time,
+        end_time,
+        reason.trim(),
+        req.session?.user?.userId || null,
+      ]
+    );
+
+    await pool.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
+       VALUES ($1, 'ROOM_BLACKOUT_CREATE', 'ROOM', $2, $3, $4)`,
+      [
+        req.session?.user?.userId || null,
+        String(roomId),
+        JSON.stringify(result.rows[0]),
+        req.ip || null,
+      ]
+    );
+
+    return res.status(201).json({
+      message: "Room blackout schedule created successfully.",
+      blackout: result.rows[0],
+    });
+  } catch (error) {
+    return handleErrorResponse(error, res, "Failed to create room blackout schedule");
+  }
+};
+
+// DELETE /api/rooms/blackouts/:blackoutId (Admin only)
+const deleteRoomBlackout = async (req, res) => {
+  const blackoutId = Number(req.params.blackoutId);
+  if (!Number.isInteger(blackoutId) || blackoutId < 1) {
+    return res.status(400).json({ error: "Invalid blackout ID" });
+  }
+
+  try {
+    const delRes = await pool.query(
+      "DELETE FROM public.room_blackouts WHERE blackout_id = $1 RETURNING room_id, reason",
+      [blackoutId]
+    );
+
+    if (delRes.rowCount === 0) {
+      return res.status(404).json({ error: "Room blackout schedule not found." });
+    }
+
+    await pool.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
+       VALUES ($1, 'ROOM_BLACKOUT_DELETE', 'ROOM_BLACKOUT', $2, $3, $4)`,
+      [
+        req.session?.user?.userId || null,
+        String(blackoutId),
+        JSON.stringify(delRes.rows[0]),
+        req.ip || null,
+      ]
+    );
+
+    return res.json({ message: "Room blackout schedule removed successfully." });
+  } catch (error) {
+    return handleErrorResponse(error, res, "Failed to delete room blackout schedule");
+  }
+};
+
 module.exports = {
   getRooms,
   createRoom,
   updateRoomStatus,
   updateRoom,
+  getRoomBlackouts,
+  createRoomBlackout,
+  deleteRoomBlackout,
 };

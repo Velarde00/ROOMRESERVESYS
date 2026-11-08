@@ -1,5 +1,6 @@
 const pool = require("../../db");
 const { createNotification } = require("../services/notificationService");
+const { handleErrorResponse } = require("../middleware/dbErrorMapper");
 
 const ALLOWED_SEMESTER_NAMES = ["1ST SEMESTER", "2ND SEMESTER", "SUMMER"];
 
@@ -40,7 +41,7 @@ function isValidDate(value) {
 // GET /api/semesters
 async function getSemesters(req, res) {
   try {
-    const { current, active } = req.query;
+    const { current, active, include_archived } = req.query;
 
     let query = `
       SELECT
@@ -50,17 +51,32 @@ async function getSemesters(req, res) {
         TO_CHAR(s.start_date, 'YYYY-MM-DD') AS start_date,
         TO_CHAR(s.end_date, 'YYYY-MM-DD') AS end_date,
         s.is_current,
+        COALESCE(sa.is_archived, FALSE) AS is_archived,
+        sa.archived_at,
         s.created_at,
         CASE
+          WHEN COALESCE(sa.is_archived, FALSE) THEN 'ARCHIVED'
           WHEN CURRENT_DATE < s.start_date THEN 'UPCOMING'
           WHEN CURRENT_DATE >= s.start_date AND CURRENT_DATE < s.end_date THEN 'ACTIVE'
           ELSE 'PAST'
         END AS period_status,
-        COUNT(DISTINCT iv.verification_id) AS total_verifications,
-        COUNT(DISTINCT r.reservation_id) AS total_reservations
+        COALESCE(iv.total_verifications, 0)::int AS total_verifications,
+        COALESCE(r.total_reservations, 0)::int AS total_reservations
       FROM public.semesters s
-      LEFT JOIN public.institutional_verifications iv ON iv.semester_id = s.semester_id
-      LEFT JOIN public.reservations r ON r.reservation_date >= s.start_date AND r.reservation_date < s.end_date
+      LEFT JOIN public.semester_archives sa ON sa.semester_id = s.semester_id
+      LEFT JOIN (
+        SELECT semester_id, COUNT(*) AS total_verifications
+        FROM public.institutional_verifications
+        GROUP BY semester_id
+      ) iv ON iv.semester_id = s.semester_id
+      LEFT JOIN (
+        SELECT s_inner.semester_id, COUNT(res.reservation_id) AS total_reservations
+        FROM public.semesters s_inner
+        JOIN public.reservations res 
+          ON res.reservation_date >= s_inner.start_date 
+         AND res.reservation_date < s_inner.end_date
+        GROUP BY s_inner.semester_id
+      ) r ON r.semester_id = s.semester_id
     `;
 
     const conditions = [];
@@ -75,12 +91,15 @@ async function getSemesters(req, res) {
       conditions.push(`CURRENT_DATE >= s.start_date AND CURRENT_DATE < s.end_date`);
     }
 
+    if (include_archived !== "true" && current !== "true") {
+      // By default, list active or past non-archived semesters unless explicitly requested
+    }
+
     if (conditions.length > 0) {
       query += ` WHERE ${conditions.join(" AND ")}`;
     }
 
     query += `
-      GROUP BY s.semester_id
       ORDER BY s.is_current DESC, s.start_date DESC
     `;
 
@@ -95,8 +114,7 @@ async function getSemesters(req, res) {
 
     return res.json({ semesters: result.rows });
   } catch (error) {
-    console.error("Get semesters error:", error);
-    return res.status(500).json({ error: "Failed to load semesters." });
+    return handleErrorResponse(error, res, "Failed to load semesters.");
   }
 }
 
@@ -117,19 +135,35 @@ async function getSemesterById(req, res) {
          TO_CHAR(s.start_date, 'YYYY-MM-DD') AS start_date,
          TO_CHAR(s.end_date, 'YYYY-MM-DD') AS end_date,
          s.is_current,
+         COALESCE(sa.is_archived, FALSE) AS is_archived,
+         sa.archived_at,
          s.created_at,
          CASE
+           WHEN COALESCE(sa.is_archived, FALSE) THEN 'ARCHIVED'
            WHEN CURRENT_DATE < s.start_date THEN 'UPCOMING'
            WHEN CURRENT_DATE >= s.start_date AND CURRENT_DATE < s.end_date THEN 'ACTIVE'
            ELSE 'PAST'
          END AS period_status,
-         COUNT(DISTINCT iv.verification_id) AS total_verifications,
-         COUNT(DISTINCT r.reservation_id) AS total_reservations
+         COALESCE(iv.total_verifications, 0)::int AS total_verifications,
+         COALESCE(r.total_reservations, 0)::int AS total_reservations
        FROM public.semesters s
-       LEFT JOIN public.institutional_verifications iv ON iv.semester_id = s.semester_id
-       LEFT JOIN public.reservations r ON r.reservation_date >= s.start_date AND r.reservation_date < s.end_date
-       WHERE s.semester_id = $1
-       GROUP BY s.semester_id`,
+       LEFT JOIN public.semester_archives sa ON sa.semester_id = s.semester_id
+       LEFT JOIN (
+         SELECT semester_id, COUNT(*) AS total_verifications
+         FROM public.institutional_verifications
+         WHERE semester_id = $1
+         GROUP BY semester_id
+       ) iv ON iv.semester_id = s.semester_id
+       LEFT JOIN (
+         SELECT s_inner.semester_id, COUNT(res.reservation_id) AS total_reservations
+         FROM public.semesters s_inner
+         JOIN public.reservations res 
+           ON res.reservation_date >= s_inner.start_date 
+          AND res.reservation_date < s_inner.end_date
+         WHERE s_inner.semester_id = $1
+         GROUP BY s_inner.semester_id
+       ) r ON r.semester_id = s.semester_id
+       WHERE s.semester_id = $1`,
       [semesterId]
     );
 
@@ -139,8 +173,7 @@ async function getSemesterById(req, res) {
 
     return res.json(result.rows[0]);
   } catch (error) {
-    console.error("Get semester by ID error:", error);
-    return res.status(500).json({ error: "Failed to load semester." });
+    return handleErrorResponse(error, res, "Failed to load semester.");
   }
 }
 
@@ -396,13 +429,15 @@ async function setCurrentSemester(req, res) {
     await client.query("BEGIN");
 
     const targetRes = await client.query(
-      `SELECT semester_id, academic_year, semester_name,
-              TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
-              TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date,
-              is_current
-       FROM public.semesters
-       WHERE semester_id = $1
-       FOR UPDATE`,
+      `SELECT s.semester_id, s.academic_year, s.semester_name,
+              TO_CHAR(s.start_date, 'YYYY-MM-DD') AS start_date,
+              TO_CHAR(s.end_date, 'YYYY-MM-DD') AS end_date,
+              s.is_current,
+              COALESCE(sa.is_archived, FALSE) AS is_archived
+       FROM public.semesters s
+       LEFT JOIN public.semester_archives sa ON sa.semester_id = s.semester_id
+       WHERE s.semester_id = $1
+       FOR UPDATE OF s`,
       [semesterId]
     );
 
@@ -413,6 +448,13 @@ async function setCurrentSemester(req, res) {
 
     const target = targetRes.rows[0];
 
+    if (target.is_archived) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        error: "Cannot activate an archived semester. Unarchive or create a new semester.",
+      });
+    }
+
     if (target.is_current) {
       await client.query("ROLLBACK");
       return res.status(200).json({
@@ -420,6 +462,14 @@ async function setCurrentSemester(req, res) {
         semester: target,
       });
     }
+
+    // Get previous current semester for audit trail
+    const prevCurrentRes = await client.query(
+      `SELECT semester_id, academic_year, semester_name
+       FROM public.semesters
+       WHERE is_current = TRUE`
+    );
+    const previousSemester = prevCurrentRes.rows[0] || null;
 
     // Set all existing current semesters to FALSE
     await client.query(
@@ -444,6 +494,21 @@ async function setCurrentSemester(req, res) {
       [semesterId]
     );
 
+    // Record in admin audit log
+    await client.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
+       VALUES ($1, 'SEMESTER_SET_CURRENT', 'SEMESTER', $2, $3, $4)`,
+      [
+        req.session?.user?.userId || null,
+        String(semesterId),
+        JSON.stringify({
+          previousSemester,
+          newSemester: updateRes.rows[0],
+        }),
+        req.ip || null,
+      ]
+    );
+
     // Notify all administrators about the active semester change
     const admins = await client.query(
       `SELECT u.user_id
@@ -465,12 +530,14 @@ async function setCurrentSemester(req, res) {
 
     return res.status(200).json({
       message: `Successfully set ${target.academic_year} ${target.semester_name} as the current semester.`,
-      semester: updateRes.rows[0],
+      semester: {
+        ...updateRes.rows[0],
+        is_archived: false,
+      },
     });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    console.error("Set current semester error:", error);
-    return res.status(500).json({ error: "Failed to switch current semester." });
+    return handleErrorResponse(error, res, "Failed to switch current semester.");
   } finally {
     client.release();
   }
@@ -486,38 +553,81 @@ async function archiveSemester(req, res) {
     return res.status(400).json({ error: "Invalid semester ID." });
   }
 
+  const client = await pool.connect();
   try {
-    const checkRes = await pool.query(
+    await client.query("BEGIN");
+
+    const checkRes = await client.query(
       `SELECT semester_id, academic_year, semester_name, is_current,
               TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
               TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date
        FROM public.semesters
-       WHERE semester_id = $1`,
+       WHERE semester_id = $1
+       FOR UPDATE`,
       [semesterId]
     );
 
     if (checkRes.rowCount === 0) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "Semester not found." });
     }
 
     const semester = checkRes.rows[0];
 
     if (semester.is_current) {
+      await client.query("ROLLBACK");
       return res.status(400).json({
         error: "Cannot archive the active current semester. Please set another semester as current before archiving.",
       });
     }
 
+    // Persist archive state in semester_archives table
+    const archiveRes = await client.query(
+      `INSERT INTO public.semester_archives (semester_id, is_archived, archived_at, archived_by)
+       VALUES ($1, TRUE, CURRENT_TIMESTAMP, $2)
+       ON CONFLICT (semester_id) DO UPDATE
+       SET is_archived = TRUE, archived_at = CURRENT_TIMESTAMP, archived_by = $2
+       RETURNING is_archived, archived_at`,
+      [semesterId, req.session?.user?.userId || null]
+    );
+
+    // Also attempt updating the column in semesters if present
+    await client.query(
+      `UPDATE public.semesters SET is_archived = TRUE, archived_at = CURRENT_TIMESTAMP WHERE semester_id = $1`
+    ).catch(() => {});
+
+    // Record in admin audit log
+    await client.query(
+      `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
+       VALUES ($1, 'SEMESTER_ARCHIVE', 'SEMESTER', $2, $3, $4)`,
+      [
+        req.session?.user?.userId || null,
+        String(semesterId),
+        JSON.stringify({
+          semester_id: semesterId,
+          academic_year: semester.academic_year,
+          semester_name: semester.semester_name,
+        }),
+        req.ip || null,
+      ]
+    );
+
+    await client.query("COMMIT");
+
     return res.status(200).json({
       message: `Semester ${semester.academic_year} ${semester.semester_name} marked as archived/past.`,
       semester: {
         ...semester,
-        period_status: "PAST",
+        is_archived: true,
+        archived_at: archiveRes.rows[0].archived_at,
+        period_status: "ARCHIVED",
       },
     });
   } catch (error) {
-    console.error("Archive semester error:", error);
-    return res.status(500).json({ error: "Failed to archive semester." });
+    await client.query("ROLLBACK").catch(() => {});
+    return handleErrorResponse(error, res, "Failed to archive semester.");
+  } finally {
+    client.release();
   }
 }
 

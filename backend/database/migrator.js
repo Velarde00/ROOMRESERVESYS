@@ -264,6 +264,8 @@ async function cmdVerify() {
       "password_resets",
       "reservation_status_history",
       "session",
+      "admin_audit_logs",
+      "room_blackouts",
     ];
 
     const tablesRes = await client.query(`
@@ -290,6 +292,10 @@ async function cmdVerify() {
     report("Column reservations.rejected_at", colSet.has("reservations.rejected_at"));
     report("Column reservations.rejection_reason", colSet.has("reservations.rejection_reason"));
     report("Column reservations.attendee_count", colSet.has("reservations.attendee_count"));
+    report(
+      "Semester archive support (semesters.is_archived or semester_archives)",
+      colSet.has("semesters.is_archived") || liveTables.has("semester_archives")
+    );
 
     // 4. Critical Constraints
     const constraintsRes = await client.query(`
@@ -340,6 +346,7 @@ async function cmdVerify() {
     report("Trigger reservations.trg_check_reservation_eligibility", triggerSet.has("reservations.trg_check_reservation_eligibility"));
     report("Trigger reservations.trg_check_reservation_admin_actions", triggerSet.has("reservations.trg_check_reservation_admin_actions"));
     report("Trigger reservations.trg_update_reservation_timestamp", triggerSet.has("reservations.trg_update_reservation_timestamp"));
+    report("Trigger reservations.trg_reservation_status_audit_log", triggerSet.has("reservations.trg_reservation_status_audit_log"));
     report("Trigger rooms.trg_prevent_invalid_room_capacity_update", triggerSet.has("rooms.trg_prevent_invalid_room_capacity_update"));
     report("Trigger institutional_verifications.trg_check_institutional_verification_reviewer", triggerSet.has("institutional_verifications.trg_check_institutional_verification_reviewer"));
 

@@ -11,12 +11,14 @@ const {
   getReservationSuggestions,
   bookReservationSuggestion,
   getReservationHistory,
+  getReservationReports,
 } = require("../controllers/reservationController");
 const { requireAuth, requireAdmin } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
 router.get("/availability", getReservationAvailability);
+router.get("/reports/summary", requireAdmin, getReservationReports);
 router.get("/", requireAuth, getReservations);
 router.get("/:id", requireAuth, getReservationById);
 router.get("/:id/history", requireAuth, getReservationHistory);
