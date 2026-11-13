@@ -1,104 +1,315 @@
-# RoomReserve Frontend — Complete Architecture & Integration Guide
+# RoomReserve Frontend — Complete Master Architecture & Integration Guide
 
-## 1. System Readiness: Is Backend and Database Done?
+## 1. System Readiness: Is the Backend & Database Done?
 
 **YES. The backend and PostgreSQL database are 100% complete, fully implemented, and validated.**
 
-| Validation Suite | Status | What It Proves |
+| Validation Suite | Status | What It Validates |
 | :--- | :---: | :--- |
-| **Database Migrations** | **9 applied, 0 pending** (`001` through `009`) | Full database schema including Multi-College, Super Admin, Soft-Deletes, Amenities, Blackouts, Semesters, and Universal Change History (`entity_change_logs`). |
-| **Live Schema Verification** | **57 / 57 PASS** | All tables, extension tables, columns, GiST exclusion constraints, foreign keys, and audit triggers are healthy. |
-| **Database SQL Unit Tests** | **25 / 25 PASS** | Core reservation eligibility, semester boundaries, back-to-back booking, and exclusion rules. |
+| **Database Migrations** | **9 applied, 0 pending** (`001` through `009`) | Full schema: Multi-College hierarchy, Super Admin, Soft-Deletes, Amenities, Blackouts, Semesters, GiST exclusions, and Universal Change History (`entity_change_logs`). |
+| **Live Schema Verification** | **57 / 57 PASS** | All tables, extension tables, columns, foreign keys, GiST exclusion constraints, and triggers are healthy. |
+| **Database SQL Unit Tests** | **25 / 25 PASS** | Core reservation eligibility, semester boundaries, back-to-back reservations, and exclusion rules. |
 | **Database Behavioral Tests** | **21 / 21 PASS** | Rollbacks, state transitions (`PENDING`, `APPROVED`, `DONE`, `REJECTED`, `CANCELLED`), room capacity protections. |
-| **API Integration Test Suite** | **72 / 72 PASS** | 100% pass across authentication, authorization, super admin routes, college admin scoping, amenities queries, COR upload gate, and restore APIs. |
+| **API Integration Test Suite** | **72 / 72 PASS** | 100% pass across authentication, password resets, Super Admin routes, college admin scoping, amenities queries, COR upload gate, blackouts, and restore APIs. |
 
-> **Frontend Developer Takeaway:** You do **not** need to touch, write, or fix backend code or database migrations. All endpoints, business rules, RBAC guards, and database transactions are live and ready on `http://localhost:5000`. Your goal is to build the UI screens, connect the services, handle states, and expose these features to users.
-
----
-
-## 2. University Multi-College Model & Scoping Architecture
-
-The university facility management system operates under a **decentralized hierarchy**:
-
-```
-                         ┌────────────────────────┐
-                         │      SUPER ADMIN       │
-                         │ (Global Oversight & IT)│
-                         └───────────┬────────────┘
-                                     │
-           ┌─────────────────────────┼─────────────────────────┐
-           ▼                         ▼                         ▼
-  ┌──────────────────┐      ┌──────────────────┐      ┌──────────────────┐
-  │  COLLEGE ADMIN   │      │  COLLEGE ADMIN   │      │  SHARED VENUES   │
-  │ (Computer Studies│      │  (Engineering)   │      │ (Auditorium, Gym,│
-  └────────┬─────────┘      └────────┬─────────┘      │   Central AVR)   │
-           │                         │                └──────────────────┘
-      ┌────┴────┐               ┌────┴────┐
-      ▼         ▼               ▼         ▼
-    Rooms    Faculty/         Rooms    Faculty/
-  & Bookings Students       & Bookings Students
-```
-
-### Roles & Responsibilities
-
-1. **`SUPER_ADMIN`:**
-   - Manages Colleges and Academic Programs (`/api/super-admin/colleges`).
-   - Appoints and suspends **1 College Admin per college** (`/api/super-admin/admins`).
-   - Manages University-Wide Shared Venues (`college_id = NULL`, e.g., Main Auditorium, Gymnasium, Central Library AVR).
-   - Views master system change logs (`/api/super-admin/audit/history`) with JSON diffs and record restoration.
-   - Emergency Acting Authority: Can approve/reject bookings and CORs for any college if the assigned College Admin is absent.
-
-2. **`ADMIN` (College Admin):**
-   - Strictly scoped to **one assigned college**.
-   - Manages their college's rooms, amenities, and blackout maintenance schedules.
-   - Vets and approves their college's faculty members (`/api/users/:id/approve`).
-   - Reviews and approves/rejects Certificate of Registration (COR) submissions for students in their college (`/api/institutional-verifications`).
-   - Approves/rejects reservation requests for rooms within their college.
-   - Proposes alternative room suggestions scoped **exclusively** to their college or shared campus venues.
-
-3. **`FACULTY`:**
-   - Affiliated with a college and department.
-   - Must be verified via email and approved by their College Admin before booking rooms.
-
-4. **`STUDENT`:**
-   - Affiliated with a college and academic program.
-   - **Onboarding Gate (`PENDING_VERIFICATION`):** Once email is verified, the student logs in to a restricted onboarding view. They cannot reserve rooms until they upload their Certificate of Registration (COR) and their assigned College Admin approves it.
-   - **Semester Rollover:** Student accounts are permanent, but COR approval is required every active semester.
+> **Frontend Developer Takeaway:** You do **not** need to touch, write, or fix backend code or database migrations. All endpoints, business rules, RBAC guards, and database transactions are live and ready on `http://localhost:5000`. Your sole task is building the user interface screens, wiring the services, handling API states, and exposing these features to users.
 
 ---
 
-## 3. What Is Currently Missing in the Frontend
+## 2. Master Gap Analysis: What Is Missing & Needs to Connect
 
-A thorough review of `frontend/src` reveals the following gaps between frontend and backend:
+Below is the complete inventory of all missing or partially connected frontend features across both the **foundational systems (Migrations 001–008)** and the **recent Multi-College additions (Migration 009)**:
 
-| Area | Current Frontend State | What Needs to Be Added |
-| :--- | :--- | :--- |
-| **Authentication & Role Navigation** | `Login.jsx` only recognizes `student`, `faculty`, `admin`. Super Admin login fails with *"This account type is not supported yet."*. | Add `SUPER_ADMIN` routing to `/super-admin`. Detect `requiresVerification: true` and redirect students to `/onboarding/upload-cor`. |
-| **Registration Affiliation** | `Register.jsx` has no dropdowns for College or Academic Program. | Fetch `GET /api/colleges` and `GET /api/colleges/:id/departments` to populate College and Program dropdowns in the signup form. |
-| **Student COR Onboarding** | Completely missing. No upload page or document status tracking. | Create `/onboarding/upload-cor` with file dropzone, preview, and status card (`PENDING`, `APPROVED`, `REJECTED`). |
-| **College Admin COR Queue** | Completely missing. `/api/institutional-verifications` is never called. | Create `/admin/cor-queue` (or tab in `/user-control`) where College Admins preview COR documents and approve/reject with feedback. |
-| **Super Admin Portal** | Completely missing. No routes or navigation exist for Super Admin. | Create `/super-admin` with tabs for Colleges, Academic Programs, College Admin Assignments, and Master Audit Change Logs. |
-| **Room Amenities & Soft Delete** | `ManageRooms.jsx` has no checkboxes for amenities, no soft-delete button, no restore action, and no college assignment. | Add amenities checklist (Aircon, Projector, Sound System, PC Lab, Whiteboard, Smart TV). Add college picker (or "Shared Venue" for Super Admin). Add Delete & Restore buttons. |
-| **Room Blackouts** | Completely missing. Backend `/api/rooms/:id/blackouts` is never called. | Add a "Maintenance / Blackout" modal in `ManageRooms.jsx` to schedule maintenance windows and view active blackouts. |
-| **Room Browsing Filters** | `BrowseRooms.jsx` hardcodes `facilities: []` and `type: "All"`. | Map `room.amenities` and `room.room_type`. Add amenity filter checkboxes (❄️ Aircon, 📽️ Projector, 💻 PCs) and College filter. |
-| **Semester Management** | Completely missing. `/api/semesters` is never called. | Create `/admin/semesters` to view, create, activate, and archive semesters. |
-| **Admin Audit Logs** | Completely missing. `/api/admin/audit-logs` is never called. | Create `/admin/audit-logs` to view chronological admin actions. |
-| **Account & Password Management** | `/history`, `/profile`, `/settings`, `/help` in `App.jsx` are placeholders (`Soon`). | Build actual Profile edit, Password change (`/api/users/me`), and Password reset screens (`/forgot-password`, `/reset-password`). |
+| # | Feature Domain | Status in Frontend | Backend Endpoints | Frontend Target Component / Route |
+| :-: | :--- | :---: | :--- | :--- |
+| **1** | **Password Reset Workflow** | ❌ Missing UI | `POST /api/auth/forgot-password`<br>`POST /api/auth/reset-password` | Create `src/pages/authentication/ForgotPassword.jsx` (`/forgot-password`) and `ResetPassword.jsx` (`/reset-password`) |
+| **2** | **Profile & Security Settings** | ⚠️ Placeholder (`Soon`) | `GET /api/users/me`<br>`PATCH /api/users/me`<br>`POST /api/users/me/change-password` | Build `src/pages/user/Profile/Profile.jsx` (`/profile`) and `Settings.jsx` (`/settings`) |
+| **3** | **Reservation History Timeline** | ⚠️ Placeholder (`Soon`) | `GET /api/reservations`<br>`GET /api/reservations/:id/history` | Build `src/pages/user/History/History.jsx` (`/history`) showing chronological status transitions |
+| **4** | **Room Maintenance Blackouts** | ❌ Missing UI | `GET /api/rooms/:id/blackouts`<br>`POST /api/rooms/:id/blackouts`<br>`DELETE /api/rooms/:id/blackouts/:blackoutId` | Add "Schedule Maintenance" modal to `src/pages/admin/ManageRooms/ManageRooms.jsx` |
+| **5** | **Semester Administration & Rollover** | ❌ Missing UI | `GET /api/semesters`<br>`POST /api/semesters`<br>`POST /api/semesters/:id/set-current`<br>`POST /api/semesters/:id/archive` | Create `src/pages/admin/Semesters/Semesters.jsx` (`/admin/semesters`) |
+| **6** | **Admin Audit Logs Stream** | ❌ Missing UI | `GET /api/admin/audit-logs`<br>`GET /api/admin/audit-logs/:id` | Create `src/pages/admin/AuditLogs/AuditLogs.jsx` (`/admin/audit-logs`) |
+| **7** | **Advanced Analytics & Reports** | ⚠️ Partial / Static | `GET /api/reservations/reports/summary` | Connect `src/pages/admin/Analytics/Analytics.jsx` to live summary aggregation API |
+| **8** | **Help & Reservation Policies** | ⚠️ Placeholder (`Soon`) | Static Markdown / Policy docs | Build `src/pages/user/Help/Help.jsx` (`/help`) explaining booking rules, 7am-7pm hours, etc. |
+| **9** | **Route Guards & Session Handshake** | ⚠️ Partial | `GET /api/auth/me` | Add `ProtectedRoute`, `AdminRoute`, `SuperAdminRoute` in `src/App.jsx` |
+| **10** | **College & Program Registration** | ❌ Missing Dropdowns | `GET /api/colleges`<br>`GET /api/colleges/:id/departments`<br>`POST /api/auth/register` | Update `src/pages/authentication/Register.jsx` with dynamic cascading dropdowns |
+| **11** | **Role Routing & Super Admin Support** | ⚠️ Broken for Super Admin | `POST /api/auth/login` | Fix `HOME` role mapping in `Login.jsx` (`SUPER_ADMIN` $\rightarrow$ `/super-admin`); gate unverified students |
+| **12** | **Student COR Onboarding Gate** | ❌ Missing UI | `GET /api/institutional-verifications`<br>`POST /api/institutional-verifications/:id/documents`<br>`GET /api/institutional-verifications/documents/:id` | Create `src/pages/user/Onboarding/UploadCOR.jsx` (`/onboarding/upload-cor`) |
+| **13** | **College Admin COR Queue** | ❌ Missing UI | `GET /api/institutional-verifications?status=PENDING`<br>`PATCH /api/institutional-verifications/:id/review` | Create `src/pages/admin/CORQueue/CORQueue.jsx` (`/admin/cor-queue` or tab in `ManageUsers.jsx`) |
+| **14** | **Super Admin University Portal** | ❌ Missing UI | `GET/POST/PATCH /api/super-admin/colleges`<br>`POST/PATCH /api/super-admin/admins`<br>`GET /api/super-admin/audit/history` | Create `src/pages/superadmin/SuperAdminPortal.jsx` (`/super-admin/*`) |
+| **15** | **Room Amenities & Soft Delete** | ⚠️ Disconnected | `POST/PATCH /api/rooms` (`amenities` JSONB)<br>`DELETE /api/rooms/:id`<br>`POST /api/history/restore?table=rooms&id=:id` | Update `ManageRooms.jsx` with amenities checklist, Delete button, and Restore modal |
+| **16** | **Room Browsing Filter Mapping** | ⚠️ Disconnected | `GET /api/rooms?amenity=...&college_id=...` | Fix `facilities: []` and `type: "All"` mapping in `BrowseRooms.jsx`; add amenity filter pills |
+| **17** | **Scoped Alternative Suggestions** | ⚠️ Partial | `POST /api/reservations/:id/reject`<br>`GET /api/reservations/:id/suggestions` | Filter room options in `ManageReservation.jsx` to admin's college; connect pre-filled booking in `MyReservations.jsx` |
 
 ---
 
-## 4. Feature-by-Feature Frontend Implementation Guide
+## 3. Foundation Features Integration Guide (Missing Base UI)
 
-### Feature 1: Registration with College & Department Affiliation
+### 3.1 Route Guards & Server-Authenticated Startup Handshake
 
-**Business Purpose:** Every student and faculty member belongs to an academic college and degree program so their verification and room bookings are routed to the proper administrator.
+**Business Purpose:** The browser should not rely purely on `sessionStorage` for user roles, which can be edited via browser DevTools. The backend session and `/api/auth/me` are authoritative.
+
+- **Component to Create:** `src/components/ProtectedRoute.jsx`
+- **Backend Endpoint:** `GET /api/auth/me`
+- **Implementation Logic:**
+  ```jsx
+  // src/components/ProtectedRoute.jsx
+  import { Navigate, Outlet } from "react-router-dom";
+  import { useAuth } from "@/context/Authcontext.jsx";
+
+  export function ProtectedRoute({ allowedRoles = [] }) {
+    const { user, loading, isAuthenticated } = useAuth();
+
+    if (loading) return <div className="loading-spinner">Verifying session...</div>;
+    if (!isAuthenticated) return <Navigate to="/login" replace />;
+
+    const role = String(user?.role || "").toUpperCase();
+    if (allowedRoles.length > 0 && !allowedRoles.includes(role)) {
+      return <Navigate to="/unauthorized" replace />;
+    }
+
+    return <Outlet />;
+  }
+  ```
+- **Updates to `App.jsx`:**
+  Wrap routes with `<ProtectedRoute allowedRoles={['STUDENT', 'FACULTY']} />`, `<ProtectedRoute allowedRoles={['ADMIN']} />`, and `<ProtectedRoute allowedRoles={['SUPER_ADMIN']} />`.
+
+---
+
+### 3.2 Self-Service Password Reset Workflow
+
+**Business Purpose:** Allow students and faculty to securely regain account access without administrative intervention.
+
+- **Components to Create:**
+  - `src/pages/authentication/ForgotPassword.jsx` (Route: `/forgot-password`)
+  - `src/pages/authentication/ResetPassword.jsx` (Route: `/reset-password?token=...`)
+- **Backend Endpoints:**
+  - `POST /api/auth/forgot-password`:
+    * Request Body: `{ "email": "student@university.edu" }`
+    * Response: Always returns HTTP 200 with `{ "message": "If this email is registered, a password reset link has been sent." }` (anti-enumeration protection).
+  - `POST /api/auth/reset-password`:
+    * Request Body: `{ "token": "abc123token...", "password": "NewSecurePassword123!" }`
+    * Responses:
+      - HTTP 200: `{ "message": "Password has been successfully reset. You can now log in." }`
+      - HTTP 400: `{ "message": "This password reset link is invalid, expired, or has already been used." }`
+- **UI Requirements:**
+  1. `ForgotPassword.jsx`: Email input form styled identically to `Login.jsx` using `AuthHero.jsx`.
+  2. `ResetPassword.jsx`: Extracts `?token=...` from URL query parameters. Inputs for "New Password" and "Confirm Password". Validates minimum 8 characters before submitting.
+
+---
+
+### 3.3 User Profile & Security Settings
+
+**Business Purpose:** Allow users to view their institutional details (name, email, school ID, college, department) and update their password.
+
+- **Components to Update:**
+  - Replace `<Soon title="Profile" />` with `src/pages/user/Profile/Profile.jsx` (`/profile`)
+  - Replace `<Soon title="Settings" />` with `src/pages/user/Settings/Settings.jsx` (`/settings`)
+- **Backend Endpoints:**
+  - `GET /api/users/me` — Fetches current user record:
+    ```json
+    {
+      "user": {
+        "user_id": 15,
+        "school_id": "2024-00123",
+        "first_name": "Jane",
+        "last_name": "Smith",
+        "email": "jane@university.edu",
+        "role": "STUDENT",
+        "college_name": "College of Computer Studies",
+        "department_name": "BS Computer Science",
+        "status": "ACTIVE"
+      }
+    }
+    ```
+  - `PATCH /api/users/me` — Updates profile info (`first_name`, `last_name`, `middle_name`).
+  - `POST /api/users/me/change-password` — Change password:
+    ```json
+    {
+      "currentPassword": "OldPassword123!",
+      "newPassword": "NewPassword123!"
+    }
+    ```
+- **UI Requirements:**
+  - Institutional badge showing College, Program, and Verification status.
+  - Form with inputs for Current Password, New Password, and Confirm Password with validation alerts.
+
+---
+
+### 3.4 Reservation History & Status Transition Timeline
+
+**Business Purpose:** Users and admins need full visibility into the lifecycle of past bookings, including who approved, rejected, or cancelled them.
+
+- **Component to Update:** Replace `<Soon title="History" />` with `src/pages/user/History/History.jsx` (`/history`)
+- **Backend Endpoints:**
+  - `GET /api/reservations?status=all` — Lists all user reservations across all statuses (`DONE`, `CANCELLED`, `REJECTED`, `APPROVED`).
+  - `GET /api/reservations/:id/history` — Fetches the finite-state-machine audit log for a specific booking:
+    ```json
+    {
+      "history": [
+        { "from_status": null, "to_status": "PENDING", "actor_role": "STUDENT", "created_at": "2026-11-10T08:00:00Z" },
+        { "from_status": "PENDING", "to_status": "APPROVED", "actor_role": "ADMIN", "created_at": "2026-11-10T10:15:00Z" },
+        { "from_status": "APPROVED", "to_status": "DONE", "actor_role": "SYSTEM", "created_at": "2026-11-12T16:00:00Z" }
+      ]
+    }
+    ```
+- **UI Requirements:**
+  - Vertical timeline component showing each status step, actor, and timestamp.
+  - Search filter by date range, room name, and status badge.
+
+---
+
+### 3.5 Room Maintenance Blackout Management
+
+**Business Purpose:** Facilities management needs to schedule maintenance windows (painting, rewiring, disinfection, exams) that physically prevent students from booking rooms during those times.
+
+- **Component to Update:** `src/pages/admin/ManageRooms/ManageRooms.jsx`
+- **Backend Endpoints:**
+  - `GET /api/rooms/:id/blackouts` — Fetch active blackouts for a room:
+    ```json
+    {
+      "blackouts": [
+        {
+          "blackout_id": 3,
+          "room_id": 5,
+          "start_date": "2026-11-20",
+          "end_date": "2026-11-20",
+          "start_time": "08:00:00",
+          "end_time": "12:00:00",
+          "reason": "Air conditioner overhaul"
+        }
+      ]
+    }
+    ```
+  - `POST /api/rooms/:id/blackouts` — Create a blackout schedule:
+    ```json
+    {
+      "start_date": "2026-11-20",
+      "end_date": "2026-11-20",
+      "start_time": "08:00",
+      "end_time": "12:00",
+      "reason": "Air conditioner overhaul"
+    }
+    ```
+    *(Backend uses PostgreSQL GiST exclusion constraint; returns `409 Conflict` if the blackout conflicts with an approved booking or another blackout).*
+  - `DELETE /api/rooms/:id/blackouts/:blackoutId` — Cancel/remove a blackout schedule.
+- **UI Requirements:**
+  1. Add a **"Maintenance / Blackouts"** button on each room row in `ManageRooms.jsx`.
+  2. Modal opens displaying:
+     - Table of upcoming blackout periods with date, time, reason, and a Delete/Cancel button.
+     - Form to add a new blackout window with Date Picker, Start/End Time pickers, and Reason text box.
+
+---
+
+### 3.6 Academic Semester Administration & Rollover
+
+**Business Purpose:** Configure university academic terms (e.g. First Semester 2024–2025). When a new semester is activated, all student accounts rollover and require a fresh COR upload.
+
+- **Component to Create:** `src/pages/admin/Semesters/Semesters.jsx` (Route: `/admin/semesters`)
+- **Backend Endpoints:**
+  - `GET /api/semesters` — List all semesters.
+  - `GET /api/semesters?current=true` — Get active semester.
+  - `POST /api/semesters`:
+    ```json
+    {
+      "semester_name": "Second Semester",
+      "academic_year": "2024-2025",
+      "start_date": "2025-01-15",
+      "end_date": "2025-05-30"
+    }
+    ```
+  - `POST /api/semesters/:id/set-current` — Make this semester active (triggers rollover).
+  - `POST /api/semesters/:id/archive` — Archive a completed semester.
+- **UI Requirements:**
+  1. Active semester banner displayed across the top of admin dashboards.
+  2. Table of semesters with status badges (`CURRENT`, `UPCOMING`, `ARCHIVED`).
+  3. Action buttons: "Set as Active Term" (prompts confirmation modal explaining rollover) and "Archive Term".
+
+---
+
+### 3.7 Admin Audit Logs Viewer
+
+**Business Purpose:** Permanent audit trail for compliance and security forensics (who approved/rejected reservations, suspended users, or created blackouts).
+
+- **Component to Create:** `src/pages/admin/AuditLogs/AuditLogs.jsx` (Route: `/admin/audit-logs`)
+- **Backend Endpoints:**
+  - `GET /api/admin/audit-logs?page=1&limit=20&action_type=...`:
+    ```json
+    {
+      "logs": [
+        {
+          "log_id": 105,
+          "admin_name": "Dr. Alan Turing",
+          "action_type": "RESERVATION_APPROVE",
+          "details": { "reservation_id": 42, "room_name": "CCS Lab 3" },
+          "ip_address": "127.0.0.1",
+          "created_at": "2026-11-13T10:30:00Z"
+        }
+      ],
+      "pagination": { "page": 1, "limit": 20, "total": 105 }
+    }
+    ```
+- **UI Requirements:**
+  - Paginated table showing Date/Time, Administrator, Action Type, Target Record, IP Address.
+  - Filter dropdown by Action Type (`RESERVATION_APPROVE`, `RESERVATION_REJECT`, `USER_SUSPEND`, `BLACKOUT_CREATE`).
+
+---
+
+### 3.8 Advanced Analytics & Utilization Reports
+
+**Business Purpose:** Provide facilities planning metrics (peak utilization hours, most booked rooms, cancellation rates) so deans and chairs can allocate room budgets.
+
+- **Component to Update:** `src/pages/admin/Analytics/Analytics.jsx`
+- **Backend Endpoint:** `GET /api/reservations/reports/summary`
+- **Response Structure:**
+  ```json
+  {
+    "summary": {
+      "total_reservations": 142,
+      "approved_count": 98,
+      "rejected_count": 18,
+      "cancelled_count": 12,
+      "completed_count": 14,
+      "peak_hours": [
+        { "hour": "10:00", "booking_count": 34 },
+        { "hour": "14:00", "booking_count": 29 }
+      ],
+      "most_requested_rooms": [
+        { "room_name": "Main Auditorium", "bookings": 45 },
+        { "room_name": "CCS Lab 1", "bookings": 32 }
+      ]
+    }
+  }
+  ```
+- **UI Requirements:**
+  - Stat cards: Total Bookings, Approval Rate %, Cancellation Rate %.
+  - Visual bar charts / graphs for Peak Hours and Most Requested Rooms.
+
+---
+
+### 3.9 Help & Reservation Policies
+
+**Business Purpose:** Clear documentation of booking rules (7 AM – 7 PM hours, 30-min minimum duration, cancellation rules) so users do not submit invalid requests.
+
+- **Component to Update:** Replace `<Soon title="Help" />` with `src/pages/user/Help/Help.jsx` (`/help`)
+- **Content:**
+  - Operating Hours: Monday through Saturday, 7:00 AM to 7:00 PM.
+  - Booking Limits: Minimum 30 minutes, maximum 4 hours per reservation.
+  - Booking Horizon: Reservations accepted up to 30 days in advance.
+  - Cancellation Policy: Cancel at least 2 hours before the start time with a documented reason.
+  - Institutional Verification: How to obtain and upload your Certificate of Registration (COR).
+
+---
+
+## 4. Multi-College & Super Admin Features Integration Guide
+
+### 4.1 Registration with College & Program Affiliation
 
 - **Component:** `src/pages/authentication/Register.jsx`
 - **Backend Endpoints:**
-  - `GET /api/colleges` — Fetch list of active colleges: `[{ college_id: 1, college_name: "College of Computer Studies", college_code: "CCS" }, ...]`.
-  - `GET /api/colleges/:collegeId/departments` — Fetch degree programs for the selected college: `[{ department_id: 1, department_name: "BS Computer Science", program_code: "BSCS" }, ...]`.
-  - `POST /api/auth/register` — Submit registration with college info.
-- **Request Payload:**
+  - `GET /api/colleges`
+  - `GET /api/colleges/:id/departments`
+  - `POST /api/auth/register`
+- **Request Body:**
   ```json
   {
     "firstName": "John",
@@ -113,43 +324,18 @@ A thorough review of `frontend/src` reveals the following gaps between frontend 
   }
   ```
 - **UI Requirements:**
-  1. On mount, fetch active colleges from `GET /api/colleges` and populate `<select name="college_id">`.
-  2. When the user selects a college, fetch that college's programs from `GET /api/colleges/${collegeId}/departments` and populate `<select name="department_id">`.
-  3. Include `college_id` and `department_id` in form submission.
+  1. On mount, fetch active colleges from `GET /api/colleges` to populate `<select name="college_id">`.
+  2. When the college changes, fetch programs from `GET /api/colleges/${collegeId}/departments` to populate `<select name="department_id">`.
+  3. Include both IDs in the registration payload.
 
 ---
 
-### Feature 2: Role-Based Routing & Session Startup
+### 4.2 Role Routing & Student COR Onboarding Interceptor
 
-**Business Purpose:** The system has 4 roles with distinct navigation hierarchies. Unverified students must be intercepted and sent to upload their COR before they can access room booking.
-
-- **Components:** `src/App.jsx`, `src/pages/authentication/Login.jsx`, `src/components/sidebar.jsx`
-- **Backend Endpoints:**
-  - `POST /api/auth/login`
-  - `GET /api/auth/me` (or `GET /api/users/me`)
-- **Login Response Structure:**
-  ```json
-  {
-    "message": "Login successful.",
-    "user": {
-      "id": 15,
-      "email": "student@university.edu",
-      "firstName": "Jane",
-      "lastName": "Smith",
-      "role": "STUDENT",
-      "collegeId": 1,
-      "collegeName": "College of Computer Studies",
-      "collegeCode": "CCS",
-      "departmentId": 2,
-      "isVerified": false,
-      "emailVerified": true,
-      "requiresVerification": true
-    }
-  }
-  ```
-- **Navigation Logic:**
+- **Component:** `src/pages/authentication/Login.jsx`
+- **Backend Endpoint:** `POST /api/auth/login`
+- **Implementation:**
   ```javascript
-  // src/pages/authentication/Login.jsx
   const HOME = {
     student: "/userRoom",
     faculty: "/faculty-dashboard",
@@ -159,7 +345,7 @@ A thorough review of `frontend/src` reveals the following gaps between frontend 
 
   const role = String(user.role || "").toLowerCase();
 
-  // If student email is verified but institutional verification (COR) is pending:
+  // If student email is verified but semester COR is pending:
   if (role === "student" && user.requiresVerification) {
     navigate("/onboarding/upload-cor");
     return;
@@ -167,114 +353,65 @@ A thorough review of `frontend/src` reveals the following gaps between frontend 
 
   navigate(HOME[role] || "/login");
   ```
-- **Sidebar Navigation by Role:**
-  - **`SUPER_ADMIN`:** Colleges & Programs (`/super-admin/colleges`), College Admins (`/super-admin/admins`), Shared Venues (`/super-admin/venues`), System Audit History (`/super-admin/audit`), Semesters (`/admin/semesters`).
-  - **`ADMIN` (College Admin):** Dashboard (`/AdminDash`), Manage Reservations (`/manage-reservations`), Room Control (`/room-control`), Student COR Queue (`/admin/cor-queue`), Faculty Review (`/user-control`), Analytics (`/admin-analytics`).
-  - **`STUDENT`:** Browse Rooms (`/userRoom`), Make Reservation (`/reservation`), My Reservations (`/my-reservations`), COR Status (`/onboarding/upload-cor`).
-  - **`FACULTY`:** Browse Rooms (`/userRoom`), Make Reservation (`/reservation`), My Reservations (`/my-reservations`).
 
 ---
 
-### Feature 3: Student COR Upload & Onboarding Gate (`/onboarding/upload-cor`)
+### 4.3 Mandatory Student COR Upload Screen (`/onboarding/upload-cor`)
 
-**Business Purpose:** Students must submit proof of current semester enrollment (Certificate of Registration). Booking is locked until approved by their College Admin.
-
-- **Component:** `src/pages/user/Onboarding/UploadCOR.jsx`
-- **Route:** `/onboarding/upload-cor`
+- **Component to Create:** `src/pages/user/Onboarding/UploadCOR.jsx` (Route: `/onboarding/upload-cor`)
 - **Backend Endpoints:**
-  - `GET /api/institutional-verifications` — Check current semester verification status:
-    ```json
-    {
-      "verifications": [
-        {
-          "verification_id": 42,
-          "semester_name": "First Semester 2024-2025",
-          "status": "PENDING",
-          "rejection_reason": null,
-          "documents": [
-            {
-              "document_id": 10,
-              "file_name": "cor_first_sem.pdf",
-              "uploaded_at": "2026-11-13T10:00:00Z"
-            }
-          ]
-        }
-      ]
-    }
-    ```
-  - `POST /api/institutional-verifications/:id/documents` — Upload COR file (`multipart/form-data` with field name `document`).
+  - `GET /api/institutional-verifications` — Current semester status.
+  - `POST /api/institutional-verifications/:id/documents` — File upload (`multipart/form-data`, field name `document`).
   - `GET /api/institutional-verifications/documents/:documentId` — View/download document.
   - `DELETE /api/institutional-verifications/:id/documents/:documentId` — Remove uploaded document before review.
 - **UI States:**
-  1. **Not Submitted:** Large drag-and-drop file upload zone (accepts PDF, JPG, PNG up to 10MB). Information banner: *"Upload your Certificate of Registration (COR) for the active semester. Your College Admin will review your document within 24–48 hours."*
-  2. **Pending Review:** Status badge `PENDING` (yellow). Message: *"Your COR has been submitted to the College of [Name] Admin for review. Room reservations will unlock once approved."* Shows uploaded document name, preview link, and a "Replace Document" button.
-  3. **Approved:** Status badge `APPROVED` (green). Success card with button: *"Proceed to Book Rooms"*, redirecting to `/userRoom`.
-  4. **Rejected:** Status badge `REJECTED` (red). Prominently displays the admin's `rejection_reason` (e.g., *"Uploaded document is blurry / from past semester"*), with an "Upload New Document" button.
+  1. **Not Submitted:** File drag-and-drop area (PDF, JPG, PNG up to 10MB).
+  2. **Pending Review:** Yellow badge `PENDING`. Document preview link. Info message explaining review takes 24–48 hours.
+  3. **Approved:** Green badge `APPROVED`. "Proceed to Book Rooms" button linking to `/userRoom`.
+  4. **Rejected:** Red badge `REJECTED`. Prominent display of `rejection_reason` with an "Upload New Document" button.
 
 ---
 
-### Feature 4: College Admin COR Review Queue (`/admin/cor-queue`)
+### 4.4 College Admin Scoped COR Review Queue (`/admin/cor-queue`)
 
-**Business Purpose:** College Admins review COR documents submitted by students in their college to approve or reject their access for the semester.
-
-- **Component:** `src/pages/admin/CORQueue/CORQueue.jsx`
-- **Route:** `/admin/cor-queue` (or a dedicated tab in `ManageUsers.jsx`)
+- **Component to Create:** `src/pages/admin/CORQueue/CORQueue.jsx` (Route: `/admin/cor-queue` or tab in `ManageUsers.jsx`)
 - **Backend Endpoints:**
-  - `GET /api/institutional-verifications?status=PENDING` — Automatically scoped by the backend to the College Admin's assigned college.
-  - `PATCH /api/institutional-verifications/:id/review` — Submit approval or rejection:
-    ```json
-    // Approval:
-    { "status": "APPROVED" }
-
-    // Rejection:
-    {
-      "status": "REJECTED",
-      "rejection_reason": "The uploaded COR is for the 2023 semester, please upload the current 2024-2025 COR."
-    }
-    ```
+  - `GET /api/institutional-verifications?status=PENDING` — Scoped by backend strictly to the admin's college.
+  - `PATCH /api/institutional-verifications/:id/review`:
+    * Approve: `{ "status": "APPROVED" }`
+    * Reject: `{ "status": "REJECTED", "rejection_reason": "Uploaded document is illegible / from previous term." }`
 - **UI Requirements:**
-  1. Table listing pending student submissions: Student Name, School ID, Program/Degree, Upload Date, Document link.
-  2. Click document link to preview in a modal or new tab (`GET /api/institutional-verifications/documents/:docId`).
-  3. Action buttons:
-     - **Approve:** One-click approval with confirmation toast.
-     - **Decline:** Opens a modal requiring a mandatory rejection reason text box before submitting.
+  - Table of pending students: Name, School ID, Program, Upload Date, Preview link.
+  - Click to preview document in a modal.
+  - "Approve" button and "Decline" button (opens reason prompt modal).
 
 ---
 
-### Feature 5: Super Admin University Oversight Portal (`/super-admin`)
+### 4.5 Super Admin University Oversight Portal (`/super-admin/*`)
 
-**Business Purpose:** Central oversight for university leadership and IT admins to configure colleges, degree programs, appoint 1 College Admin per college, oversee shared venues, and inspect the master audit trail.
-
-- **Components:**
+- **Components to Create:**
   - `src/pages/superadmin/SuperAdminPortal.jsx`
   - `src/pages/superadmin/CollegeManagement.jsx`
   - `src/pages/superadmin/AdminAppointments.jsx`
   - `src/pages/superadmin/MasterAuditHistory.jsx`
 - **Backend Endpoints:**
-  - `GET /api/super-admin/colleges` — List all colleges and degree programs.
-  - `POST /api/super-admin/colleges` — Add a college (`{ college_name, college_code, description }`).
-  - `PATCH /api/super-admin/colleges/:id` — Update college info or toggle active status.
-  - `POST /api/super-admin/colleges/:id/departments` — Add an academic program (`{ department_name, program_code }`).
-  - `POST /api/super-admin/admins` — Appoint College Admin:
-    ```json
-    { "user_id": 12, "college_id": 1 }
-    ```
-    *(Backend strictly enforces 1 active admin per college; returns 409 if a college already has an active admin).*
-  - `PATCH /api/super-admin/admins/:id/reassign` — Reassign admin to another college (`{ "college_id": 2 }`).
-  - `PATCH /api/super-admin/admins/:id/suspend` — Suspend College Admin (`{ "is_suspended": true }`).
-  - `GET /api/super-admin/audit/history?table=rooms&limit=50` — Master change log with point-in-time JSON diffs.
-  - `POST /api/history/restore?table=rooms&id=5` — One-click restore for accidentally deleted records.
+  - `GET /api/super-admin/colleges` — List all colleges and departments.
+  - `POST /api/super-admin/colleges` — Create college (`{ college_name, college_code, description }`).
+  - `PATCH /api/super-admin/colleges/:id` — Edit college.
+  - `POST /api/super-admin/colleges/:id/departments` — Add academic program.
+  - `POST /api/super-admin/admins` — Appoint College Admin (`{ user_id, college_id }`). Enforces 1 admin per college.
+  - `PATCH /api/super-admin/admins/:id/reassign` — Reassign admin to another college.
+  - `PATCH /api/super-admin/admins/:id/suspend` — Suspend College Admin.
+  - `GET /api/super-admin/audit/history?table=rooms` — Universal change logs with before/after JSON diffs.
+  - `POST /api/history/restore?table=rooms&id=5` — Restore soft-deleted records.
 
 ---
 
-### Feature 6: Room Management, Amenities & Maintenance Blackouts
-
-**Business Purpose:** Allow College Admins to tag room equipment (Projector, Aircon, etc.), schedule maintenance blackout windows, and soft-delete/restore rooms.
+### 4.6 Room Amenities, College Assignment & Soft Delete
 
 - **Component:** `src/pages/admin/ManageRooms/ManageRooms.jsx`
 - **Backend Endpoints:**
-  - `GET /api/rooms` — Load rooms.
-  - `POST /api/rooms` — Create room with amenities:
+  - `POST /api/rooms` & `PATCH /api/rooms/:id`:
     ```json
     {
       "room_name": "CCS Lab 301",
@@ -286,50 +423,30 @@ A thorough review of `frontend/src` reveals the following gaps between frontend 
       "college_id": 1
     }
     ```
-  - `PATCH /api/rooms/:id` — Update room fields and amenities.
-  - `DELETE /api/rooms/:id` — Soft-delete room (moves to inactive, preserves all history).
-  - `GET /api/rooms/:id/blackouts` — List active maintenance blackouts.
-  - `POST /api/rooms/:id/blackouts` — Schedule blackout:
-    ```json
-    {
-      "start_date": "2026-11-20",
-      "end_date": "2026-11-20",
-      "start_time": "08:00",
-      "end_time": "12:00",
-      "reason": "Air conditioner maintenance & rewiring"
-    }
-    ```
-  - `DELETE /api/rooms/:id/blackouts/:blackoutId` — Cancel maintenance blackout.
+  - `DELETE /api/rooms/:id` — Soft-delete room (hides room, preserves booking history).
+  - `POST /api/history/restore?table=rooms&id=:id` — Restore soft-deleted room.
 - **UI Requirements:**
-  1. **Amenities Checklist in Room Create/Edit Modal:** Add checkboxes for:
-     - ❄️ `AIR_CONDITIONED` (Air Conditioned)
-     - 📽️ `PROJECTOR` (LCD / Laser Projector)
-     - 🔊 `SOUND_SYSTEM` (Microphone & Audio System)
-     - 💻 `PC_WORKSTATIONS` (Desktop Computers)
-     - 📝 `WHITEBOARD` (Whiteboard & Markers)
-     - 📺 `SMART_TV` (Smart Television / Display)
-  2. **Soft-Delete & Restore UI:**
-     - Replace hard-delete with a "Delete Room" button that prompts confirmation and calls `DELETE /api/rooms/:id`.
-     - Add a toggle checkbox: *"Show deleted rooms"*. For soft-deleted rooms, show a "Restore" button that calls `POST /api/history/restore?table=rooms&id=:id`.
-  3. **Blackout Schedule Modal:**
-     - Add a "Schedule Maintenance" button on each room row.
-     - Modal displays active blackouts with date, time, and reason, plus a form to schedule a new blackout window.
+  1. Add equipment checkboxes in Room Create/Edit modal:
+     - ❄️ `AIR_CONDITIONED`
+     - 📽️ `PROJECTOR`
+     - 🔊 `SOUND_SYSTEM`
+     - 💻 `PC_WORKSTATIONS`
+     - 📝 `WHITEBOARD`
+     - 📺 `SMART_TV`
+  2. If user is Super Admin, display a College dropdown or a checkbox: `[ ] Shared University Venue (Auditorium/Gym/AVR)`.
+  3. Replace hard delete with soft-delete "Delete Room" button.
+  4. Add a "Show Deleted Rooms" toggle with a "Restore" button.
 
 ---
 
-### Feature 7: Student Room Browsing with College & Amenities Filters
-
-**Business Purpose:** Allow students and faculty to find suitable rooms by filtering for equipment (e.g. rooms with Projector and Aircon) and viewing Shared University Venues.
+### 4.7 Room Browsing with Amenities & College Filters
 
 - **Component:** `src/pages/user/BrowseRooms/BrowseRooms.jsx`
 - **Backend Endpoints:**
-  - `GET /api/rooms` — Supports query parameters:
-    - `?amenity=PROJECTOR` — Filter by amenity tag.
-    - `?college_id=1` — Filter by college.
-    - `?shared_only=true` — Show only campus-wide shared venues (Auditorium, Gym).
-- **Data Model Mapping in `BrowseRooms.jsx`:**
+  - `GET /api/rooms` (supports query params: `?amenity=PROJECTOR`, `?college_id=1`, `?shared_only=true`).
+- **Data Mapping Fix in `BrowseRooms.jsx`:**
   ```javascript
-  // Fix the mapping: Replace AMENITY_FALLBACK with actual room amenities
+  // Replace hardcoded empty array with live data
   const mappedRooms = data.map((room) => ({
     id: room.room_id,
     code: room.room_name,
@@ -344,137 +461,64 @@ A thorough review of `frontend/src` reveals the following gaps between frontend 
   }));
   ```
 - **UI Requirements:**
-  1. **Amenity Filter Pills:** Add clickable filter badges above room cards for ❄️ Air-Con, 📽️ Projector, 💻 PC Lab, 🔊 Audio System.
-  2. **Shared Venue Badge:** Display a distinct badge: `🏛️ University Shared Venue` on rooms where `is_shared === true`.
-  3. **College Badge:** Display the owning college (e.g., `CCS`, `Engineering`).
+  - Amenity filter pills: Clickable tags for Air-con, Projector, PCs, Sound System.
+  - Distinct badge: `🏛️ University Shared Venue` on rooms with `is_shared === true`.
 
 ---
 
-### Feature 8: Scoped Alternative Suggestions on Rejection
-
-**Business Purpose:** When a College Admin rejects a reservation, they can propose alternative times and rooms. These alternatives must belong strictly to their college or shared campus venues.
+### 4.8 Scoped Alternative Suggestions on Rejection
 
 - **Components:** `src/pages/admin/ManageReservation/ManageReservation.jsx`, `src/pages/user/MyReservations/MyReservations.jsx`
 - **Backend Endpoints:**
-  - `POST /api/reservations/:id/reject` — Submit rejection with scoped suggestions:
-    ```json
-    {
-      "reason": "Room booked for departmental conference.",
-      "suggestions": [
-        {
-          "room_id": 4,
-          "suggested_date": "2026-11-18",
-          "suggested_start_time": "14:00",
-          "suggested_end_time": "16:00",
-          "message": "Alternative room CCS Lab 302 available at 2 PM."
-        }
-      ]
-    }
-    ```
-  - `GET /api/reservations/:id/suggestions` — User retrieves suggestions.
+  - `POST /api/reservations/:id/reject` with `{ reason, suggestions: [...] }`.
+  - `GET /api/reservations/:id/suggestions`.
 - **UI Requirements:**
-  1. In `ManageReservation.jsx`, populate the alternative room dropdown only with rooms from the admin's college or shared venues (`GET /api/rooms`).
-  2. In `MyReservations.jsx`, render the proposed alternatives under the rejected booking with a one-click **"Accept & Book Alternative"** button that pre-fills the reservation form.
+  - In `ManageReservation.jsx`, when the admin declines with alternatives, the room selector dropdown only contains rooms from the admin's college or shared venues.
+  - In `MyReservations.jsx`, render the proposed alternatives under the rejected booking with an "Accept & Book Alternative" button.
 
 ---
 
-### Feature 9: Semester Administration & Rollover UI (`/admin/semesters`)
+## 5. Complete Step-by-Step Feature Verification Checklist
 
-**Business Purpose:** Super Admins configure university academic terms (e.g., First Semester 2024-2025). When a new semester is set as current, all students must upload a fresh COR for the new term.
+Use this testing plan to verify every feature in the browser:
 
-- **Component:** `src/pages/admin/Semesters/Semesters.jsx`
-- **Route:** `/admin/semesters`
-- **Backend Endpoints:**
-  - `GET /api/semesters` — List all semesters.
-  - `GET /api/semesters?current=true` — Get current active semester.
-  - `POST /api/semesters` — Create semester:
-    ```json
-    {
-      "semester_name": "Second Semester",
-      "academic_year": "2024-2025",
-      "start_date": "2025-01-15",
-      "end_date": "2025-05-30"
-    }
-    ```
-  - `POST /api/semesters/:id/set-current` — Make this semester active (triggers rollover).
-  - `POST /api/semesters/:id/archive` — Archive an old completed semester.
-- **UI Requirements:**
-  1. Header banner indicating the currently active semester across the app.
-  2. Semester list with badges for `ACTIVE`, `UPCOMING`, `ARCHIVED`.
-  3. Action buttons to "Set as Active Term" and "Archive Term".
+### Part 1: Foundation Features
+1. **Password Reset:**
+   - Go to `/forgot-password`, enter email, check backend log for reset URL.
+   - Open reset URL, enter new password $\rightarrow$ verify successful login with new password.
+2. **Profile & Settings:**
+   - Go to `/profile` $\rightarrow$ verify institutional details (School ID, College, Program) match database.
+   - Go to `/settings` $\rightarrow$ change password and verify updated password works on next login.
+3. **Room Availability & Operating Hours:**
+   - Open `/reservation` $\rightarrow$ verify time pickers strictly enforce 7:00 AM to 7:00 PM in 30-min steps.
+   - Try booking overlapping times $\rightarrow$ verify immediate availability conflict feedback.
+4. **Maintenance Blackouts:**
+   - Go to `/room-control`, click "Schedule Maintenance" on a room from 9:00 AM to 11:00 AM.
+   - Try booking that room during that window as a student $\rightarrow$ verify 409 Conflict with maintenance reason.
+5. **Semester Rollover:**
+   - Go to `/admin/semesters`, create a new semester, and click "Set as Active Term".
+   - Verify active semester banner updates across all screens.
+6. **Admin Audit Logs:**
+   - Go to `/admin/audit-logs` $\rightarrow$ verify every approval, rejection, and blackout appears with IP address and timestamp.
+7. **Analytics Summary:**
+   - Go to `/admin-analytics` $\rightarrow$ verify stat cards and peak hour charts match live booking data.
 
----
-
-### Feature 10: Admin Audit Logs & Universal History
-
-**Business Purpose:** Transparent audit logging of every admin action and database modification.
-
-- **Components:** `src/pages/admin/AuditLogs/AuditLogs.jsx`, `src/pages/admin/History/EntityHistoryModal.jsx`
-- **Backend Endpoints:**
-  - `GET /api/admin/audit-logs?page=1&limit=20` — Chronological administrative logs.
-  - `GET /api/history?table=rooms&id=5` — Field-by-field JSON diffs for a specific room or reservation.
-- **UI Requirements:**
-  1. Table showing timestamp, administrator name, action type (`APPROVE`, `REJECT`, `BLACKOUT_CREATE`, `ROOM_UPDATE`), affected record, and IP address.
-  2. "View Changes" modal that shows JSON diff comparisons (old value vs new value).
-
----
-
-## 5. Complete Step-by-Step Verification & Testing Guide
-
-Use this checklist to test each feature in the browser and verify full integration with the backend.
-
-### Test 1: Public Registration with College & Program
-1. Navigate to `http://localhost:5173/register`.
-2. Verify the **College** dropdown is loaded from `GET /api/colleges` (e.g., CCS, COE, CAS, CBA).
-3. Select "College of Computer Studies (CCS)".
-4. Verify the **Degree Program** dropdown immediately updates with programs for CCS (BSCS, BSIT).
-5. Fill out the form as a student and click "Create Account".
-6. Verify success toast and check backend terminal for the verification email log.
-
-### Test 2: Email Verification & Student COR Onboarding Gate
-1. Copy the email verification link logged in the backend terminal (e.g. `http://localhost:5000/api/auth/verify-email?token=...`).
-2. Open it in the browser — verify it redirects to `/login?verification=success`.
-3. Log in with the newly registered student account.
-4. Verify the student is **not** taken to `/userRoom`, but is intercepted and redirected to `/onboarding/upload-cor`.
-5. Try navigating directly to `/reservation` — verify the backend rejects booking creation with a 403 Forbidden (*"Student requires institutional approval"*).
-
-### Test 3: Upload COR Document
-1. On `/onboarding/upload-cor`, upload a sample PDF or image document.
-2. Verify the document uploads successfully to `POST /api/institutional-verifications/:id/documents`.
-3. Verify the page updates to display status badge `PENDING` with the uploaded file name and preview link.
-
-### Test 4: College Admin Reviews COR
-1. Open an incognito/secondary browser window and log in as the College Admin for CCS.
-2. Navigate to the COR Queue (`/admin/cor-queue`).
-3. Verify the student registered under CCS appears in the queue.
-4. Click to preview the uploaded document.
-5. Click **Approve**.
-6. Switch back to the student window and refresh `/onboarding/upload-cor`: verify status updates to `APPROVED` and shows the "Proceed to Book Rooms" button.
-7. Click "Proceed to Book Rooms" — verify the student can now successfully access `/reservation` and book a room.
-
-### Test 5: Super Admin Portal & 1-Admin-Per-College Enforcement
-1. Log in as Super Admin (`superadmin@roomreserve.edu` / `Admin@123456`).
-2. Verify sidebar displays Super Admin controls (`/super-admin`).
-3. Open College Management: create a new college "College of Architecture" (`COA`).
-4. Add degree program "BS Architecture" (`BSARCH`).
-5. In Admin Appointments, attempt to appoint an admin to a college that already has an assigned admin: verify the UI warns and the backend returns `409 Conflict`.
-6. Assign an admin to the new college (`COA`).
-
-### Test 6: Room Amenities & Filtering
-1. Log in as a College Admin and go to `/room-control`.
-2. Click "Add Room". Check the amenities checkboxes: `[x] Air-Conditioned`, `[x] Projector`. Save the room.
-3. Log in as a student and go to `/userRoom`.
-4. Click the `Projector` amenity filter pill: verify the newly created room appears with the projector tag.
-5. Click `Sound System`: verify the room is filtered out if it lacks that amenity.
-
-### Test 7: Soft Delete & History Restore
-1. In `/room-control`, click "Delete" on a test room.
-2. Verify the room disappears from the public student listing on `/userRoom`.
-3. In `/room-control`, enable "Show Deleted Rooms".
-4. Click "Restore" on the deleted room: verify it calls `POST /api/history/restore?table=rooms&id=:id` and reappears in both admin and student views.
-
-### Test 8: Room Blackout Maintenance
-1. In `/room-control`, select a room and click "Schedule Maintenance".
-2. Pick tomorrow's date from `09:00` to `12:00` with reason *"AC Filter Replacement"*.
-3. Verify the blackout is saved (`POST /api/rooms/:id/blackouts`).
-4. Attempt to book that room during the blackout window as a student: verify the reservation is blocked with a 409 Conflict.
+### Part 2: Multi-College & Super Admin Features
+8. **Registration Cascading Dropdowns:**
+   - Open `/register` $\rightarrow$ select College $\rightarrow$ verify Program dropdown cascades immediately.
+9. **Student COR Onboarding Gate:**
+   - Register a student $\rightarrow$ verify email $\rightarrow$ log in $\rightarrow$ verify user is gated to `/onboarding/upload-cor`.
+   - Verify attempting to open `/reservation` returns 403 Forbidden.
+10. **COR Document Upload & College Admin Review:**
+    - Student uploads COR document on `/onboarding/upload-cor`.
+    - College Admin opens `/admin/cor-queue` $\rightarrow$ previews document $\rightarrow$ clicks "Approve".
+    - Student refreshes $\rightarrow$ status changes to `APPROVED` $\rightarrow$ room booking unlocks.
+11. **Super Admin 1-Admin-Per-College Enforcement:**
+    - Log in as Super Admin (`superadmin@roomreserve.edu`).
+    - Attempt to appoint a second admin to an existing college $\rightarrow$ verify system blocks with 409 Conflict.
+12. **Room Amenities & Scoped Browsing:**
+    - Admin creates room with `[x] Projector` and `[x] Air-Conditioned`.
+    - Student filters rooms by `Projector` on `/userRoom` $\rightarrow$ verify room appears.
+13. **Soft Delete & Restore:**
+    - Admin soft-deletes a room $\rightarrow$ verify it disappears from student view.
+    - Admin toggles "Show Deleted" $\rightarrow$ clicks "Restore" $\rightarrow$ verify room reappears in student browser.
