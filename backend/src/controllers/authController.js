@@ -414,82 +414,102 @@ async function register(req, res) {
 
 async function sendVerificationEmail({ email, firstName, token }) {
   const verificationUrl =
-    `${process.env.APP_BASE_URL}/api/auth/verify-email` +
+    `${process.env.APP_BASE_URL || "http://localhost:5000"}/api/auth/verify-email` +
     `?token=${encodeURIComponent(token)}`;
 
-  const mailInfo = await transporter.sendMail({
-    from: `"RoomReserve" <${process.env.EMAIL_USER}>`,
-    to: email,
-    subject: "Verify your RoomReserve account",
-    text:
-      `Hello ${firstName},\n\n` +
-      "Welcome to RoomReserve. Please verify your email address using the link below:\n" +
-      `${verificationUrl}\n\n` +
-      "This link expires in 60 minutes.\n\n" +
-      "If you did not create a RoomReserve account, you can ignore this email.",
-    html: `
-      <div style="margin:0;padding:32px 16px;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
-        <div style="max-width:560px;margin:0 auto;background:#fcfaf5;border:1px solid #d8d0c0;border-radius:16px;overflow:hidden;box-shadow:0 10px 28px rgba(13,45,32,.12);">
-          <div style="padding:28px 32px;background:#123d2c;color:#ffffff;">
-            <div style="font-size:22px;font-weight:700;letter-spacing:.2px;">
-              <span style="display:inline-block;margin-right:8px;padding:7px 10px;background:#f5a524;border-radius:8px;color:#1e293b;">R</span>
-              Roomly
-            </div>
-            <p style="margin:18px 0 0;color:#d9ebe0;font-size:14px;line-height:1.5;">
-              Every room, every hour, no double bookings.
-            </p>
-          </div>
+  const isDevOrMissingConfig =
+    !process.env.EMAIL_USER ||
+    process.env.EMAIL_USER.includes("example.com") ||
+    process.env.NODE_ENV !== "production";
 
-          <div style="padding:32px;">
-            <p style="margin:0 0 12px;font-size:16px;">Hello ${firstName},</p>
-            <h1 style="margin:0 0 14px;color:#0d2d20;font-size:26px;line-height:1.2;">
-              Verify your email address
-            </h1>
-            <p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6;">
-              Welcome to RoomReserve. Confirm your email to activate your account
-              and start reserving campus rooms.
-            </p>
-
-            <div style="margin:0 0 24px;text-align:center;">
-              <a href="${verificationUrl}" style="display:inline-block;padding:13px 22px;background:#166534;border-radius:8px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">
-                Verify My Email
-              </a>
-            </div>
-
-            <div style="padding:14px 16px;background:#fff8e7;border-left:4px solid #f5a524;border-radius:6px;color:#475569;font-size:13px;line-height:1.5;">
-              This verification link expires in <strong>60 minutes</strong>.
-            </div>
-
-            <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">
-              If you did not create a RoomReserve account, you can safely ignore
-              this email.
-            </p>
-          </div>
-
-          <div style="padding:18px 32px;background:#f1ede4;color:#64748b;font-size:12px;line-height:1.5;text-align:center;">
-            RoomReserve · Campus room reservations made simple
-          </div>
-        </div>
-      </div>
-    `,
-  });
-
-  if (!mailInfo.accepted?.includes(email) || mailInfo.rejected?.includes(email)) {
-    throw new Error(
-      `SMTP did not accept verification recipient ${email}. ` +
-        `Accepted: ${mailInfo.accepted?.join(", ") || "none"}; ` +
-        `Rejected: ${mailInfo.rejected?.join(", ") || "none"}`,
-    );
+  if (isDevOrMissingConfig) {
+    console.log("------------------------------------------------------------------");
+    console.log(`[DEV MODE] Verification URL for ${email}:`);
+    console.log(verificationUrl);
+    console.log("------------------------------------------------------------------");
   }
 
-  console.log(
-    "Verification email accepted by SMTP:",
-    mailInfo.messageId,
-    "recipient:",
-    email,
-    "response:",
-    mailInfo.response,
-  );
+  try {
+    const mailInfo = await transporter.sendMail({
+      from: `"RoomReserve" <${process.env.EMAIL_USER || "noreply@roomreserve.edu"}>`,
+      to: email,
+      subject: "Verify your RoomReserve account",
+      text:
+        `Hello ${firstName},\n\n` +
+        "Welcome to RoomReserve. Please verify your email address using the link below:\n" +
+        `${verificationUrl}\n\n` +
+        "This link expires in 60 minutes.\n\n" +
+        "If you did not create a RoomReserve account, you can ignore this email.",
+      html: `
+        <div style="margin:0;padding:32px 16px;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+          <div style="max-width:560px;margin:0 auto;background:#fcfaf5;border:1px solid #d8d0c0;border-radius:16px;overflow:hidden;box-shadow:0 10px 28px rgba(13,45,32,.12);">
+            <div style="padding:28px 32px;background:#123d2c;color:#ffffff;">
+              <div style="font-size:22px;font-weight:700;letter-spacing:.2px;">
+                <span style="display:inline-block;margin-right:8px;padding:7px 10px;background:#f5a524;border-radius:8px;color:#1e293b;">R</span>
+                Roomly
+              </div>
+              <p style="margin:18px 0 0;color:#d9ebe0;font-size:14px;line-height:1.5;">
+                Every room, every hour, no double bookings.
+              </p>
+            </div>
+
+            <div style="padding:32px;">
+              <p style="margin:0 0 12px;font-size:16px;">Hello ${firstName},</p>
+              <h1 style="margin:0 0 14px;color:#0d2d20;font-size:26px;line-height:1.2;">
+                Verify your email address
+              </h1>
+              <p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6;">
+                Welcome to RoomReserve. Confirm your email to activate your account
+                and start reserving campus rooms.
+              </p>
+
+              <div style="margin:0 0 24px;text-align:center;">
+                <a href="${verificationUrl}" style="display:inline-block;padding:13px 22px;background:#166534;border-radius:8px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">
+                  Verify My Email
+                </a>
+              </div>
+
+              <div style="padding:14px 16px;background:#fff8e7;border-left:4px solid #f5a524;border-radius:6px;color:#475569;font-size:13px;line-height:1.5;">
+                This verification link expires in <strong>60 minutes</strong>.
+              </div>
+
+              <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">
+                If you did not create a RoomReserve account, you can safely ignore
+                this email.
+              </p>
+            </div>
+
+            <div style="padding:18px 32px;background:#f1ede4;color:#64748b;font-size:12px;line-height:1.5;text-align:center;">
+              RoomReserve · Campus room reservations made simple
+            </div>
+          </div>
+        </div>
+      `,
+    });
+
+    if (!mailInfo.accepted?.includes(email) || mailInfo.rejected?.includes(email)) {
+      throw new Error(
+        `SMTP did not accept verification recipient ${email}. ` +
+          `Accepted: ${mailInfo.accepted?.join(", ") || "none"}; ` +
+          `Rejected: ${mailInfo.rejected?.join(", ") || "none"}`,
+      );
+    }
+
+    console.log(
+      "Verification email accepted by SMTP:",
+      mailInfo.messageId,
+      "recipient:",
+      email,
+      "response:",
+      mailInfo.response,
+    );
+  } catch (error) {
+    if (!process.env.EMAIL_USER || process.env.EMAIL_USER.includes("example.com") || process.env.NODE_ENV !== "production") {
+      console.warn("[DEV MODE] SMTP connection skipped or unavailable. Verification link logged above.");
+      return;
+    }
+    throw error;
+  }
 }
 
 async function resendVerification(req, res) {
@@ -853,62 +873,82 @@ async function sendPasswordResetEmail({ email, firstName, token }) {
     process.env.FRONTEND_BASE_URL || "http://localhost:5173";
   const resetUrl = `${frontendBaseUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
-  const mailInfo = await transporter.sendMail({
-    from: `"RoomReserve" <${process.env.EMAIL_USER}>`,
-    to: email,
-    subject: "Reset your RoomReserve password",
-    text:
-      `Hello ${firstName || "there"},\n\n` +
-      "We received a request to reset your RoomReserve account password.\n" +
-      `Click the link below to set a new password:\n${resetUrl}\n\n` +
-      "This link expires in 30 minutes.\n\n" +
-      "If you did not request a password reset, you can safely ignore this email.",
-    html: `
-      <div style="margin:0;padding:32px 16px;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
-        <div style="max-width:560px;margin:0 auto;background:#fcfaf5;border:1px solid #d8d0c0;border-radius:16px;overflow:hidden;box-shadow:0 10px 28px rgba(13,45,32,.12);">
-          <div style="padding:28px 32px;background:#123d2c;color:#ffffff;">
-            <div style="font-size:22px;font-weight:700;letter-spacing:.2px;">
-              <span style="display:inline-block;margin-right:8px;padding:7px 10px;background:#f5a524;border-radius:8px;color:#1e293b;">R</span>
-              RoomReserve
-            </div>
-            <p style="margin:18px 0 0;color:#d9ebe0;font-size:14px;line-height:1.5;">
-              Account Security & Password Recovery
-            </p>
-          </div>
+  const isDevOrMissingConfig =
+    !process.env.EMAIL_USER ||
+    process.env.EMAIL_USER.includes("example.com") ||
+    process.env.NODE_ENV !== "production";
 
-          <div style="padding:32px;">
-            <p style="margin:0 0 12px;font-size:16px;">Hello ${firstName || "there"},</p>
-            <h1 style="margin:0 0 14px;color:#0d2d20;font-size:24px;line-height:1.2;">
-              Password Reset Request
-            </h1>
-            <p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6;">
-              We received a request to reset the password for your RoomReserve account. Click the button below to choose a new password:
-            </p>
+  if (isDevOrMissingConfig) {
+    console.log("------------------------------------------------------------------");
+    console.log(`[DEV MODE] Password Reset URL for ${email}:`);
+    console.log(resetUrl);
+    console.log("------------------------------------------------------------------");
+  }
 
-            <div style="margin:0 0 24px;text-align:center;">
-              <a href="${resetUrl}" style="display:inline-block;padding:13px 22px;background:#166534;border-radius:8px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">
-                Reset Password
-              </a>
+  try {
+    const mailInfo = await transporter.sendMail({
+      from: `"RoomReserve" <${process.env.EMAIL_USER || "noreply@roomreserve.edu"}>`,
+      to: email,
+      subject: "Reset your RoomReserve password",
+      text:
+        `Hello ${firstName || "there"},\n\n` +
+        "We received a request to reset your RoomReserve account password.\n" +
+        `Click the link below to set a new password:\n${resetUrl}\n\n` +
+        "This link expires in 30 minutes.\n\n" +
+        "If you did not request a password reset, you can safely ignore this email.",
+      html: `
+        <div style="margin:0;padding:32px 16px;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+          <div style="max-width:560px;margin:0 auto;background:#fcfaf5;border:1px solid #d8d0c0;border-radius:16px;overflow:hidden;box-shadow:0 10px 28px rgba(13,45,32,.12);">
+            <div style="padding:28px 32px;background:#123d2c;color:#ffffff;">
+              <div style="font-size:22px;font-weight:700;letter-spacing:.2px;">
+                <span style="display:inline-block;margin-right:8px;padding:7px 10px;background:#f5a524;border-radius:8px;color:#1e293b;">R</span>
+                RoomReserve
+              </div>
+              <p style="margin:18px 0 0;color:#d9ebe0;font-size:14px;line-height:1.5;">
+                Account Security & Password Recovery
+              </p>
             </div>
 
-            <div style="padding:14px 16px;background:#fff8e7;border-left:4px solid #f5a524;border-radius:6px;color:#475569;font-size:13px;line-height:1.5;">
-              This link is single-use and expires in <strong>30 minutes</strong>.
+            <div style="padding:32px;">
+              <p style="margin:0 0 12px;font-size:16px;">Hello ${firstName || "there"},</p>
+              <h1 style="margin:0 0 14px;color:#0d2d20;font-size:24px;line-height:1.2;">
+                Password Reset Request
+              </h1>
+              <p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6;">
+                We received a request to reset the password for your RoomReserve account. Click the button below to choose a new password:
+              </p>
+
+              <div style="margin:0 0 24px;text-align:center;">
+                <a href="${resetUrl}" style="display:inline-block;padding:13px 22px;background:#166534;border-radius:8px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">
+                  Reset Password
+                </a>
+              </div>
+
+              <div style="padding:14px 16px;background:#fff8e7;border-left:4px solid #f5a524;border-radius:6px;color:#475569;font-size:13px;line-height:1.5;">
+                This link is single-use and expires in <strong>30 minutes</strong>.
+              </div>
+
+              <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">
+                If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.
+              </p>
             </div>
 
-            <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">
-              If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.
-            </p>
-          </div>
-
-          <div style="padding:18px 32px;background:#f1ede4;color:#64748b;font-size:12px;line-height:1.5;text-align:center;">
-            RoomReserve · Campus room reservations made simple
+            <div style="padding:18px 32px;background:#f1ede4;color:#64748b;font-size:12px;line-height:1.5;text-align:center;">
+              RoomReserve · Campus room reservations made simple
+            </div>
           </div>
         </div>
-      </div>
-    `,
-  });
+      `,
+    });
 
-  return mailInfo;
+    return mailInfo;
+  } catch (error) {
+    if (!process.env.EMAIL_USER || process.env.EMAIL_USER.includes("example.com") || process.env.NODE_ENV !== "production") {
+      console.warn("[DEV MODE] SMTP connection skipped or unavailable. Password reset link logged above.");
+      return { accepted: [email], devMode: true };
+    }
+    throw error;
+  }
 }
 
 // FORGOT PASSWORD

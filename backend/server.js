@@ -34,13 +34,15 @@ const { syncCompletedReservations } = require("./src/services/reservationLifecyc
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
+if (process.env.NODE_ENV === "production" || process.env.TRUST_PROXY === "true") {
+  app.set("trust proxy", 1);
+}
+
 const defaultOrigins = [
   "http://localhost:5173",
   "http://localhost:5174",
   "http://127.0.0.1:5173",
   "http://127.0.0.1:5174",
-  "http://192.168.1.29:5173",
-  "http://192.168.1.29:5174",
 ];
 const allowedOrigins = (
   process.env.CORS_ORIGINS
@@ -233,7 +235,6 @@ app.use((err, req, res, next) => {
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log("Server running on port", PORT);
   console.log("Local URL: http://localhost:" + PORT);
-  console.log("Network URL: http://192.168.1.29:" + PORT);
 });
 
 const completionInterval = setInterval(async () => {
