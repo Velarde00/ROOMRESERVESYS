@@ -33,12 +33,17 @@ function requireRole(...allowedRoles) {
   };
 }
 
-const requireAdmin = requireRole("ADMIN");
+// Administrators (both College Admin and Super Admin)
+const requireAdmin = requireRole("ADMIN", "SUPER_ADMIN");
+const requireCollegeAdmin = requireRole("ADMIN", "SUPER_ADMIN");
+const requireSuperAdmin = requireRole("SUPER_ADMIN");
 const requireStudentOrFaculty = requireRole("STUDENT", "FACULTY");
 
 module.exports = {
   requireAuth,
   requireRole,
   requireAdmin,
+  requireCollegeAdmin,
+  requireSuperAdmin,
   requireStudentOrFaculty,
 };

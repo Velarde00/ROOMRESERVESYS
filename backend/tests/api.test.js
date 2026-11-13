@@ -559,6 +559,163 @@ async function runApiTests() {
         await pool.query("DELETE FROM public.room_blackouts WHERE blackout_id = $1", [goodBlackoutData.blackout.blackout_id]);
       }
       await pool.query("DELETE FROM public.rooms WHERE room_id = $1", [testRoomId]);
+
+      // =======================================================
+      // 24. Multi-College & Super Admin Integration Tests
+      // =======================================================
+      const testSuperAdminSid = "test-superadmin-sid-" + Date.now();
+      const superAdminExpire = new Date(Date.now() + 3600000);
+      await pool.query(
+        `INSERT INTO public.session (sid, sess, expire) VALUES ($1, $2, $3)`,
+        [
+          testSuperAdminSid,
+          JSON.stringify({
+            cookie: { originalMaxAge: 3600000, expires: superAdminExpire.toISOString() },
+            user: { userId: 477, email: "superadmin@roomreserve.edu", role: "SUPER_ADMIN", firstName: "Super", lastName: "Admin" },
+          }),
+          superAdminExpire,
+        ]
+      );
+      const superAdminCookie = makeSessionCookie(testSuperAdminSid);
+
+      // A. Public colleges listing
+      const pubCollegesRes = await fetch(`${baseUrl}/api/colleges`);
+      const pubCollegesData = await pubCollegesRes.json();
+      assert(
+        "GET /api/colleges returns 200 with colleges array",
+        pubCollegesRes.status === 200 && Array.isArray(pubCollegesData) && pubCollegesData.length >= 4
+      );
+
+      // B. Super Admin route guarded from non-super-admin
+      const regularAdminSuperRes = await fetch(`${baseUrl}/api/super-admin/colleges`, {
+        headers: { Cookie: adminCookie },
+      });
+      assert(
+        "GET /api/super-admin/colleges with regular admin returns 403",
+        regularAdminSuperRes.status === 403
+      );
+
+      // C. Super Admin route accessible with SUPER_ADMIN role
+      const saCollegesRes = await fetch(`${baseUrl}/api/super-admin/colleges`, {
+        headers: { Cookie: superAdminCookie },
+      });
+      const saCollegesData = await saCollegesRes.json();
+      assert(
+        "GET /api/super-admin/colleges with SUPER_ADMIN session returns 200",
+        saCollegesRes.status === 200 && Array.isArray(saCollegesData)
+      );
+
+      // D. Super Admin creates college
+      const newCollegeCode = "TCOL" + Math.floor(Math.random() * 10000);
+      const createColRes = await fetch(`${baseUrl}/api/super-admin/colleges`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: superAdminCookie },
+        body: JSON.stringify({
+          college_name: "Test College " + newCollegeCode,
+          college_code: newCollegeCode,
+          description: "College for automated tests",
+        }),
+      });
+      const createdColData = await createColRes.json();
+      assert(
+        "POST /api/super-admin/colleges creates new college (201)",
+        createColRes.status === 201 && createdColData.college_code === newCollegeCode
+      );
+      const testColId = createdColData.college_id;
+
+      // E. Super Admin adds department under college
+      const createDeptRes = await fetch(`${baseUrl}/api/super-admin/colleges/${testColId}/departments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: superAdminCookie },
+        body: JSON.stringify({
+          department_name: "Bachelor of Test Engineering",
+          program_code: "BSTE",
+        }),
+      });
+      assert(
+        "POST /api/super-admin/colleges/:id/departments creates program (201)",
+        createDeptRes.status === 201
+      );
+
+      // F. Room creation with Amenities and College Scoping
+      const amenityRoomRes = await fetch(`${baseUrl}/api/rooms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: superAdminCookie },
+        body: JSON.stringify({
+          room_name: "Multimedia Lab " + newCollegeCode,
+          room_type: "LABORATORY",
+          capacity: 40,
+          location: "Building T Room 101",
+          college_id: testColId,
+          amenities: ["AIR_CONDITIONED", "PROJECTOR", "SOUND_SYSTEM"],
+        }),
+      });
+      const amenityRoomData = await amenityRoomRes.json();
+      assert(
+        "POST /api/rooms with amenities and college_id creates scoped room (201)",
+        amenityRoomRes.status === 201 && Array.isArray(amenityRoomData.amenities) && amenityRoomData.amenities.includes("PROJECTOR")
+      );
+      const amenityRoomId = amenityRoomData.room_id;
+
+      // G. Filter rooms by amenity
+      const filterAmenityRes = await fetch(`${baseUrl}/api/rooms?amenity=PROJECTOR`);
+      const filterAmenityData = await filterAmenityRes.json();
+      assert(
+        "GET /api/rooms?amenity=PROJECTOR returns matching rooms with amenity tag",
+        filterAmenityRes.status === 200 && filterAmenityData.some((r) => r.room_id === amenityRoomId)
+      );
+
+      // H. Filter rooms by college_id
+      const filterColRes = await fetch(`${baseUrl}/api/rooms?college_id=${testColId}`);
+      const filterColData = await filterColRes.json();
+      assert(
+        "GET /api/rooms?college_id=:id filters rooms by college",
+        filterColRes.status === 200 && filterColData.every((r) => r.college_id === testColId)
+      );
+
+      // I. Soft Delete Room
+      const softDeleteRes = await fetch(`${baseUrl}/api/rooms/${amenityRoomId}`, {
+        method: "DELETE",
+        headers: { Cookie: superAdminCookie },
+      });
+      assert(
+        "DELETE /api/rooms/:id soft-deletes the room (200)",
+        softDeleteRes.status === 200
+      );
+
+      // Verify soft-deleted room excluded from public listing
+      const publicAfterDeleteRes = await fetch(`${baseUrl}/api/rooms`);
+      const publicAfterDeleteData = await publicAfterDeleteRes.json();
+      assert(
+        "Public room listing excludes soft-deleted rooms",
+        !publicAfterDeleteData.some((r) => r.room_id === amenityRoomId)
+      );
+
+      // J. Entity Change Log Audit Retrieval
+      const historyRes = await fetch(`${baseUrl}/api/history?table=rooms&id=${amenityRoomId}`, {
+        headers: { Cookie: superAdminCookie },
+      });
+      const historyData = await historyRes.json();
+      assert(
+        "GET /api/history returns point-in-time change logs for entity",
+        historyRes.status === 200 && Array.isArray(historyData.history) && historyData.history.some((h) => h.action === "DELETE")
+      );
+
+      // K. Restore soft-deleted room
+      const restoreRes = await fetch(`${baseUrl}/api/history/restore`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: superAdminCookie },
+        body: JSON.stringify({ table: "rooms", id: amenityRoomId }),
+      });
+      assert(
+        "POST /api/history/restore reverts soft-deleted record (200)",
+        restoreRes.status === 200
+      );
+
+      // Clean up test room, college, and superadmin session
+      await pool.query("DELETE FROM public.rooms WHERE room_id = $1", [amenityRoomId]);
+      await pool.query("DELETE FROM public.colleges WHERE college_id = $1", [testColId]);
+      await pool.query("DELETE FROM public.session WHERE sid = $1", [testSuperAdminSid]);
     } finally {
       // Clean up test sessions
       await pool.query("DELETE FROM public.session WHERE sid IN ($1, $2)", [testAdminSid, testStudentSid]);
@@ -579,6 +736,15 @@ async function runApiTests() {
 
     const semesterArchiveCount = await pool.query("SELECT COUNT(*) FROM public.semester_archives");
     assert("Semester archives table is accessible and ready", semesterArchiveCount.rowCount > 0);
+
+    const collegeCount = await pool.query("SELECT COUNT(*) FROM public.colleges");
+    assert("Colleges table is accessible and populated", collegeCount.rowCount > 0);
+
+    const deptCount = await pool.query("SELECT COUNT(*) FROM public.departments");
+    assert("Departments table is accessible and populated", deptCount.rowCount > 0);
+
+    const changeLogCount = await pool.query("SELECT COUNT(*) FROM public.entity_change_logs");
+    assert("Universal entity change logs table is accessible and ready", changeLogCount.rowCount > 0);
 
   } catch (error) {
     console.error("Test execution failed with error:", error);

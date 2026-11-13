@@ -441,6 +441,16 @@ production release, implement at least:
 9. End-to-end testing against the backend.
 10. Production security hardening and deployment validation.
 
+## Upcoming UI Architecture: Multi-College, Super Admin, & Student Onboarding
+
+For the next implementation phase, the frontend team will implement the screens and workflows defined in [`frontend.md`](../frontend.md):
+
+1. **Super Admin Dashboard (`/super-admin`):** College management, program configuration, College Admin appointment/suspension (1 admin per college), shared venue controls, and master change data audit logs.
+2. **College Admin Scoped Portal (`/admin`):** Badge showing assigned college, scoped room creation with amenities checklist (Air-Con, Projector, Sound System, PCs), scoped student COR approval queue with document preview, and scoped faculty vetting.
+3. **Student Registration & Onboarding (`/onboarding/upload-cor`):** Dropdowns for College and Academic Program selection during registration. Mandatory COR upload screen that blocks room bookings until approved by their College Admin.
+4. **Semester Rollover Prompt:** Notification modal on semester change prompting students to re-upload new semester COR without account recreation.
+5. **Room Browsing with Amenities Filters:** Filter rooms by College and amenity checkboxes (❄️ Air-con, 📽️ Projector, 🔊 Audio, 💻 PC Lab).
+
 ## Features intentionally not yet required
 
 These are useful future enhancements, but should follow completion of the

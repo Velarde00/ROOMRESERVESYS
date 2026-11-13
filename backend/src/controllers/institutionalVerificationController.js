@@ -69,7 +69,7 @@ const uploadMiddleware = multer({
 });
 
 function requireAdmin(req, res) {
-  if (!req.session?.user || req.session.user.role !== "ADMIN") {
+  if (!req.session?.user || !["ADMIN", "SUPER_ADMIN"].includes(req.session.user.role)) {
     res.status(403).json({ message: "Admin access required." });
     return false;
   }
@@ -81,6 +81,7 @@ async function getInstitutionalVerifications(req, res) {
   if (!requireAdmin(req, res)) return;
 
   const status = req.query.status;
+  const collegeIdQuery = req.query.college_id;
   const allowedStatuses = ["PENDING", "APPROVED", "REJECTED"];
 
   if (status !== undefined && !allowedStatuses.includes(status)) {
@@ -94,6 +95,30 @@ async function getInstitutionalVerifications(req, res) {
     if (status) {
       values.push(status);
       conditions.push(`iv.status = $${values.length}`);
+    }
+
+    // Scoping: College Admin sees only their assigned college's verifications
+    if (req.session.user.role === "ADMIN") {
+      let adminCollegeId = req.session.user.collegeId;
+      if (adminCollegeId === undefined) {
+        const caRes = await pool.query(
+          `SELECT college_id FROM public.college_admins WHERE user_id = $1`,
+          [req.session.user.userId]
+        );
+        adminCollegeId = caRes.rows[0]?.college_id || null;
+        req.session.user.collegeId = adminCollegeId;
+      }
+
+      if (adminCollegeId) {
+        values.push(adminCollegeId);
+        conditions.push(`COALESCE(ivc.college_id, uc.college_id) = $${values.length}`);
+      }
+    } else if (req.session.user.role === "SUPER_ADMIN" && collegeIdQuery) {
+      const parsedCollegeId = Number(collegeIdQuery);
+      if (Number.isInteger(parsedCollegeId) && parsedCollegeId > 0) {
+        values.push(parsedCollegeId);
+        conditions.push(`COALESCE(ivc.college_id, uc.college_id) = $${values.length}`);
+      }
     }
 
     const result = await pool.query(
@@ -113,10 +138,19 @@ async function getInstitutionalVerifications(req, res) {
          u.middle_name,
          u.last_name,
          u.email,
-         u.school_id
+         u.school_id,
+         COALESCE(ivc.college_id, uc.college_id) AS college_id,
+         c.college_name,
+         c.college_code,
+         d.department_name,
+         d.program_code
        FROM public.institutional_verifications iv
        JOIN public.users u ON u.user_id = iv.user_id
        JOIN public.semesters s ON s.semester_id = iv.semester_id
+       LEFT JOIN public.institutional_verification_colleges ivc ON ivc.verification_id = iv.verification_id
+       LEFT JOIN public.user_colleges uc ON uc.user_id = iv.user_id
+       LEFT JOIN public.colleges c ON c.college_id = COALESCE(ivc.college_id, uc.college_id)
+       LEFT JOIN public.departments d ON d.department_id = uc.department_id
        ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
        ORDER BY iv.submitted_at ASC, iv.verification_id ASC`,
       values,
@@ -158,6 +192,30 @@ async function reviewInstitutionalVerification(req, res) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+
+    // Scoping check for College Admin
+    if (req.session.user.role === "ADMIN") {
+      const scopeCheck = await client.query(
+        `SELECT COALESCE(ivc.college_id, uc.college_id) AS college_id
+         FROM public.institutional_verifications iv
+         LEFT JOIN public.institutional_verification_colleges ivc ON ivc.verification_id = iv.verification_id
+         LEFT JOIN public.user_colleges uc ON uc.user_id = iv.user_id
+         WHERE iv.verification_id = $1`,
+        [verificationId]
+      );
+
+      const targetCollegeId = scopeCheck.rows[0]?.college_id;
+      if (
+        targetCollegeId !== null &&
+        targetCollegeId !== undefined &&
+        targetCollegeId !== req.session.user.collegeId
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          message: "You are only authorized to review verification requests for your assigned college.",
+        });
+      }
+    }
 
     const result = await client.query(
       `UPDATE public.institutional_verifications
@@ -250,8 +308,8 @@ async function uploadVerificationDocument(req, res) {
 
     const verification = verifRes.rows[0];
 
-    // Only Admin or the applicant may upload
-    if (user.role !== "ADMIN" && Number(verification.user_id) !== Number(user.userId)) {
+    // Only Admin/Super Admin or the applicant may upload
+    if (!["ADMIN", "SUPER_ADMIN"].includes(user.role) && Number(verification.user_id) !== Number(user.userId)) {
       fs.unlink(req.file.path, () => {});
       return res.status(403).json({ message: "You are not authorized to upload documents for this verification." });
     }
@@ -296,6 +354,21 @@ async function uploadVerificationDocument(req, res) {
         req.file.mimetype,
       ]
     );
+
+    // Ensure verification is tagged with student's college for automatic College Admin routing
+    const studentCollegeRes = await pool.query(
+      `SELECT college_id FROM public.user_colleges WHERE user_id = $1`,
+      [verification.user_id]
+    );
+    const studentCollegeId = studentCollegeRes.rows[0]?.college_id;
+    if (studentCollegeId) {
+      await pool.query(
+        `INSERT INTO public.institutional_verification_colleges (verification_id, college_id)
+         VALUES ($1, $2)
+         ON CONFLICT (verification_id) DO UPDATE SET college_id = $2`,
+        [verificationId, studentCollegeId]
+      );
+    }
 
     await pool.query(
       `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)

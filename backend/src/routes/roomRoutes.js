@@ -5,6 +5,7 @@ const {
   createRoom,
   updateRoomStatus,
   updateRoom,
+  deleteRoom,
   getRoomBlackouts,
   createRoomBlackout,
   deleteRoomBlackout,
@@ -17,6 +18,7 @@ router.get("/", getRooms);
 router.post("/", requireAdmin, createRoom);
 router.patch("/:id/status", requireAdmin, updateRoomStatus);
 router.patch("/:id", requireAdmin, updateRoom);
+router.delete("/:id", requireAdmin, deleteRoom);
 
 // Room Blackouts & Maintenance Schedules
 router.get("/:id/blackouts", getRoomBlackouts);

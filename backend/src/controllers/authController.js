@@ -3,6 +3,7 @@ const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const transporter = require("../config/mailer");
 const { handleErrorResponse } = require("../middleware/dbErrorMapper");
+const { logEntityChange } = require("../services/entityChangeLogService");
 
 // REGISTER
 async function register(req, res) {
@@ -229,6 +230,47 @@ async function register(req, res) {
       }
     }
 
+    // College and Department Affiliation
+    const inputCollegeId = req.body.college_id !== undefined ? req.body.college_id : req.body.collegeId;
+    const inputDeptId = req.body.department_id !== undefined ? req.body.department_id : req.body.departmentId;
+
+    let parsedCollegeId = null;
+    let parsedDeptId = null;
+
+    if (inputCollegeId !== undefined && inputCollegeId !== null && inputCollegeId !== "") {
+      const cId = Number(inputCollegeId);
+      if (!Number.isInteger(cId) || cId < 1) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ message: "Invalid college ID." });
+      }
+      const collegeCheck = await client.query(
+        `SELECT college_id FROM public.colleges WHERE college_id = $1 AND is_active = TRUE`,
+        [cId]
+      );
+      if (collegeCheck.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ message: "Selected college is not available." });
+      }
+      parsedCollegeId = cId;
+    }
+
+    if (inputDeptId !== undefined && inputDeptId !== null && inputDeptId !== "") {
+      const dId = Number(inputDeptId);
+      if (!Number.isInteger(dId) || dId < 1) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ message: "Invalid academic program ID." });
+      }
+      const deptCheck = await client.query(
+        `SELECT department_id FROM public.departments WHERE department_id = $1 AND is_active = TRUE`,
+        [dId]
+      );
+      if (deptCheck.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ message: "Selected academic program is not available." });
+      }
+      parsedDeptId = dId;
+    }
+
     // Hash the password before saving a new account.
     const passwordHash = await bcrypt.hash(password, 10);
 
@@ -251,6 +293,22 @@ async function register(req, res) {
 
     userId = userResult.rows[0].user_id;
 
+    // Persist college affiliation
+    if (parsedCollegeId) {
+      await client.query(
+        `INSERT INTO public.user_colleges (user_id, college_id, department_id, is_deleted)
+         VALUES ($1, $2, $3, FALSE)
+         ON CONFLICT (user_id) DO UPDATE
+         SET college_id = $2, department_id = $3, is_deleted = FALSE`,
+        [userId, parsedCollegeId, parsedDeptId]
+      );
+
+      await client.query(
+        `UPDATE public.users SET college_id = $1, department_id = $2 WHERE user_id = $3`,
+        [parsedCollegeId, parsedDeptId, userId]
+      ).catch(() => {});
+    }
+
     // Both students and faculty must verify their email addresses.
     if (["STUDENT", "FACULTY"].includes(normalizedRole)) {
       verificationToken = crypto.randomBytes(32).toString("hex");
@@ -270,13 +328,42 @@ async function register(req, res) {
 
     // Create the semester-specific institutional approval request.
     if (["STUDENT", "FACULTY"].includes(normalizedRole)) {
-      await client.query(
+      const ivRes = await client.query(
         `INSERT INTO public.institutional_verifications
            (user_id, semester_id, verification_type)
-         VALUES ($1, $2, $3)`,
+         VALUES ($1, $2, $3)
+         RETURNING verification_id`,
         [userId, currentSemesterId, normalizedRole],
       );
+
+      if (parsedCollegeId) {
+        await client.query(
+          `INSERT INTO public.institutional_verification_colleges (verification_id, college_id)
+           VALUES ($1, $2)
+           ON CONFLICT (verification_id) DO UPDATE
+           SET college_id = $2`,
+          [ivRes.rows[0].verification_id, parsedCollegeId]
+        );
+      }
     }
+
+    await logEntityChange({
+      client,
+      tableName: "users",
+      recordId: userId,
+      action: "INSERT",
+      changedBy: userId,
+      oldData: null,
+      newData: {
+        userId,
+        email: normalizedEmail,
+        schoolId: normalizedSchoolId,
+        role: normalizedRole,
+        collegeId: parsedCollegeId,
+        departmentId: parsedDeptId,
+      },
+      ipAddress: req.ip || null,
+    });
 
     await client.query("COMMIT");
   } catch (error) {
@@ -533,9 +620,26 @@ async function login(req, res) {
          u.account_status,
          u.password_hash,
          u.role_id,
-         r.role_name
+         r.role_name,
+         uc.college_id,
+         uc.department_id,
+         COALESCE(uc.is_deleted, FALSE) AS is_deleted,
+         c.college_name,
+         c.college_code,
+         d.department_name,
+         d.program_code,
+         CASE WHEN sa.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_super_admin,
+         ca.college_id AS admin_college_id,
+         cac.college_name AS admin_college_name,
+         cac.college_code AS admin_college_code
        FROM public.users u
        JOIN public.roles r ON r.role_id = u.role_id
+       LEFT JOIN public.user_colleges uc ON uc.user_id = u.user_id
+       LEFT JOIN public.colleges c ON c.college_id = uc.college_id
+       LEFT JOIN public.departments d ON d.department_id = uc.department_id
+       LEFT JOIN public.super_admins sa ON sa.user_id = u.user_id
+       LEFT JOIN public.college_admins ca ON ca.user_id = u.user_id
+       LEFT JOIN public.colleges cac ON cac.college_id = ca.college_id
        WHERE LOWER(u.email) = $1`,
       [email.trim().toLowerCase()],
     );
@@ -547,6 +651,12 @@ async function login(req, res) {
     }
 
     const user = result.rows[0];
+
+    if (user.is_deleted === true) {
+      return res.status(401).json({
+        message: "Invalid email or password.",
+      });
+    }
 
     const passwordMatches = await bcrypt.compare(password, user.password_hash);
 
@@ -562,7 +672,10 @@ async function login(req, res) {
       });
     }
 
-    const roleName = user.role_name.toUpperCase();
+    let roleName = user.role_name.toUpperCase();
+    if (user.is_super_admin) {
+      roleName = "SUPER_ADMIN";
+    }
 
     // Students and faculty must verify their email before logging in.
     if (["STUDENT", "FACULTY"].includes(roleName)) {
@@ -583,10 +696,13 @@ async function login(req, res) {
       }
     }
 
-    // Student and faculty accounts must be approved for the current semester.
+    let isApproved = true;
+    let ivRecord = null;
+
+    // Institutional verification check for the active semester
     if (["STUDENT", "FACULTY"].includes(roleName)) {
       const institutionalResult = await pool.query(
-        `SELECT iv.status
+        `SELECT iv.verification_id, iv.status
          FROM public.institutional_verifications iv
          JOIN public.semesters s ON s.semester_id = iv.semester_id
          WHERE iv.user_id = $1
@@ -594,21 +710,22 @@ async function login(req, res) {
            AND s.is_current = TRUE
          ORDER BY iv.submitted_at DESC
          LIMIT 1`,
-        [user.user_id, roleName],
+        [user.user_id, user.role_name.toUpperCase()],
       );
 
-      if (
-        institutionalResult.rows.length === 0 ||
-        institutionalResult.rows[0].status !== "APPROVED"
-      ) {
+      ivRecord = institutionalResult.rows[0] || null;
+      isApproved = ivRecord?.status === "APPROVED";
+
+      if (roleName === "FACULTY" && !isApproved) {
         return res.status(403).json({
-          message:
-            roleName === "FACULTY"
-              ? "Your faculty account is awaiting approval."
-              : "Your institutional verification is awaiting approval.",
+          message: "Your faculty account is awaiting approval.",
         });
       }
     }
+
+    const resolvedCollegeId = roleName === "SUPER_ADMIN"
+      ? null
+      : (user.admin_college_id || user.college_id || null);
 
     // Store user information in the session.
     req.session.user = {
@@ -619,7 +736,24 @@ async function login(req, res) {
       email: user.email,
       schoolId: user.school_id,
       role: roleName,
+      collegeId: resolvedCollegeId,
+      departmentId: user.department_id || null,
+      collegeName: user.college_name || user.admin_college_name || null,
+      collegeCode: user.college_code || user.admin_college_code || null,
+      departmentName: user.department_name || null,
+      programCode: user.program_code || null,
+      isVerified: isApproved || ["ADMIN", "SUPER_ADMIN"].includes(roleName),
+      verificationStatus: ivRecord?.status || (["ADMIN", "SUPER_ADMIN"].includes(roleName) ? "APPROVED" : "PENDING"),
+      verificationId: ivRecord?.verification_id || null,
     };
+
+    if (roleName === "STUDENT" && !isApproved) {
+      return res.status(200).json({
+        message: "Login successful. Institutional verification is required before making room reservations.",
+        user: req.session.user,
+        requiresVerification: true,
+      });
+    }
 
     return res.status(200).json({
       message: "Login successful.",

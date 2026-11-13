@@ -26,6 +26,9 @@ const notificationRoutes = require("./src/routes/notificationRoutes");
 const institutionalVerificationRoutes = require("./src/routes/institutionalVerificationRoutes");
 const semesterRoutes = require("./src/routes/semesterRoutes");
 const auditLogRoutes = require("./src/routes/auditLogRoutes");
+const collegeRoutes = require("./src/routes/collegeRoutes");
+const superAdminRoutes = require("./src/routes/superAdminRoutes");
+const historyRoutes = require("./src/routes/historyRoutes");
 const { syncCompletedReservations } = require("./src/services/reservationLifecycleService");
 
 const app = express();
@@ -187,6 +190,9 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/institutional-verifications", institutionalVerificationRoutes);
 app.use("/api/semesters", semesterRoutes);
 app.use("/api/admin/audit-logs", auditLogRoutes);
+app.use("/api/colleges", collegeRoutes);
+app.use("/api/super-admin", superAdminRoutes);
+app.use("/api/history", historyRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

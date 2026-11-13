@@ -1,10 +1,11 @@
 const pool = require("../../db");
 const { createNotification } = require("../services/notificationService");
 const { handleErrorResponse } = require("../middleware/dbErrorMapper");
+const { logEntityChange } = require("../services/entityChangeLogService");
 
-// ADMIN CHECK
+// ADMIN CHECK (allows College Admin and Super Admin)
 function requireAdmin(req, res) {
-  if (!req.session?.user || req.session.user.role !== "ADMIN") {
+  if (!req.session?.user || !["ADMIN", "SUPER_ADMIN"].includes(req.session.user.role)) {
     res.status(403).json({ message: "Admin access required." });
     return false;
   }
@@ -12,11 +13,38 @@ function requireAdmin(req, res) {
   return true;
 }
 
-// GET ALL USERS
+// GET ALL USERS (Scoped by college for College Admin; campus-wide for Super Admin)
 async function getUsers(req, res) {
   if (!requireAdmin(req, res)) return;
 
   try {
+    const conditions = ["COALESCE(uc.is_deleted, FALSE) = FALSE"];
+    const values = [];
+
+    if (req.session.user.role === "ADMIN") {
+      let adminCollegeId = req.session.user.collegeId;
+      if (adminCollegeId === undefined) {
+        const caRes = await pool.query(
+          `SELECT college_id FROM public.college_admins WHERE user_id = $1`,
+          [req.session.user.userId]
+        );
+        adminCollegeId = caRes.rows[0]?.college_id || null;
+        req.session.user.collegeId = adminCollegeId;
+      }
+      if (adminCollegeId) {
+        values.push(adminCollegeId);
+        conditions.push(`uc.college_id = $${values.length}`);
+      }
+    } else if (req.session.user.role === "SUPER_ADMIN" && req.query.college_id) {
+      const parsed = Number(req.query.college_id);
+      if (Number.isInteger(parsed) && parsed > 0) {
+        values.push(parsed);
+        conditions.push(`uc.college_id = $${values.length}`);
+      }
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+
     const result = await pool.query(`
       SELECT
         u.user_id,
@@ -27,10 +55,19 @@ async function getUsers(req, res) {
         u.school_id,
         u.account_status,
         r.role_name,
+        uc.college_id,
+        c.college_name,
+        c.college_code,
+        uc.department_id,
+        d.department_name,
+        d.program_code,
         iv.verification_id,
         iv.status AS institutional_status
       FROM public.users u
       JOIN public.roles r ON r.role_id = u.role_id
+      LEFT JOIN public.user_colleges uc ON uc.user_id = u.user_id
+      LEFT JOIN public.colleges c ON c.college_id = uc.college_id
+      LEFT JOIN public.departments d ON d.department_id = uc.department_id
       LEFT JOIN LATERAL (
         SELECT verification_id, status
         FROM public.institutional_verifications
@@ -38,8 +75,9 @@ async function getUsers(req, res) {
         ORDER BY submitted_at DESC, verification_id DESC
         LIMIT 1
       ) iv ON TRUE
+      ${whereClause}
       ORDER BY u.user_id
-    `);
+    `, values);
 
     res.json({
       users: result.rows.map((u) => ({
@@ -48,8 +86,11 @@ async function getUsers(req, res) {
           .filter(Boolean)
           .join(" "),
         email: u.email,
+        school_id: u.school_id,
         schoolId: u.school_id,
         role: u.role_name[0] + u.role_name.slice(1).toLowerCase(),
+        role_name: u.role_name,
+        account_status: u.account_status,
         status:
           ["FACULTY", "STUDENT"].includes(u.role_name)
             ? ({
@@ -60,11 +101,19 @@ async function getUsers(req, res) {
             : u.account_status === "SUSPENDED"
               ? "Suspended"
               : "Active",
+        college_id: u.college_id,
+        college_name: u.college_name,
+        college_code: u.college_code,
+        department_id: u.department_id,
+        department_name: u.department_name,
+        program_code: u.program_code,
+        institutional_status: u.institutional_status || null,
+        verification_id: u.verification_id || null,
       })),
     });
   } catch (error) {
     console.error("Get users error:", error);
-    res.status(500).json({ message: "Failed to load users." });
+    res.status(500).json({ message: "Failed to fetch users." });
   }
 }
 
@@ -170,6 +219,21 @@ async function approveFaculty(req, res) {
       return res.status(404).json({ message: "Faculty user not found." });
     }
 
+    // Scoping check for College Admin
+    if (req.session.user.role === "ADMIN") {
+      const ucRes = await client.query(
+        `SELECT college_id FROM public.user_colleges WHERE user_id = $1`,
+        [userId]
+      );
+      const facultyCollegeId = ucRes.rows[0]?.college_id;
+      if (facultyCollegeId !== null && facultyCollegeId !== undefined && facultyCollegeId !== req.session.user.collegeId) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          message: "You can only approve faculty belonging to your assigned college.",
+        });
+      }
+    }
+
     const request = await client.query(
       `SELECT iv.verification_id
        FROM public.institutional_verifications iv
@@ -259,6 +323,21 @@ async function rejectFaculty(req, res) {
     if (!request.rowCount) {
       await client.query("ROLLBACK");
       return res.status(409).json({ message: "No pending faculty application found." });
+    }
+
+    // Scoping check for College Admin
+    if (req.session.user.role === "ADMIN") {
+      const ucRes = await client.query(
+        `SELECT college_id FROM public.user_colleges WHERE user_id = $1`,
+        [userId]
+      );
+      const facultyCollegeId = ucRes.rows[0]?.college_id;
+      if (facultyCollegeId !== null && facultyCollegeId !== undefined && facultyCollegeId !== req.session.user.collegeId) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          message: "You can only reject faculty belonging to your assigned college.",
+        });
+      }
     }
 
     await client.query(
