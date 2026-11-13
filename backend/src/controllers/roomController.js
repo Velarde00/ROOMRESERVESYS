@@ -1,38 +1,106 @@
 const pool = require("../../db");
 const { handleErrorResponse } = require("../middleware/dbErrorMapper");
+const { logEntityChange } = require("../services/entityChangeLogService");
 
+/**
+ * GET /api/rooms
+ * Returns all active rooms (excluding soft-deleted unless explicitly requested by admin).
+ * Supports filtering by college_id, shared_only, and amenity.
+ */
 const getRooms = async (req, res) => {
-  try {
-    const result = await pool.query(
-      "SELECT * FROM rooms ORDER BY room_id"
-    );
+  const { college_id, shared_only, amenity, include_deleted } = req.query || {};
 
-    res.json(result.rows);
+  try {
+    const conditions = [];
+    const values = [];
+
+    // Filter soft deleted rooms unless authorized admin explicitly requests them
+    const canSeeDeleted = req.session?.user && ["ADMIN", "SUPER_ADMIN"].includes(req.session.user.role);
+    if (!canSeeDeleted || include_deleted !== "true") {
+      conditions.push("COALESCE(rd.is_deleted, FALSE) = FALSE");
+    }
+
+    if (shared_only === "true") {
+      conditions.push("rd.college_id IS NULL");
+    } else if (college_id !== undefined) {
+      if (college_id === "null" || college_id === "") {
+        conditions.push("rd.college_id IS NULL");
+      } else {
+        const parsedCollegeId = Number(college_id);
+        if (Number.isInteger(parsedCollegeId)) {
+          values.push(parsedCollegeId);
+          conditions.push(`rd.college_id = $${values.length}`);
+        }
+      }
+    }
+
+    if (amenity && typeof amenity === "string" && amenity.trim()) {
+      values.push(JSON.stringify([amenity.trim().toUpperCase()]));
+      conditions.push(`COALESCE(rd.amenities, '[]'::jsonb) @> $${values.length}::jsonb`);
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const query = `
+      SELECT
+        r.room_id,
+        r.room_name,
+        r.room_type,
+        r.capacity,
+        r.location,
+        r.status,
+        rd.created_at,
+        rd.college_id,
+        c.college_name,
+        c.college_code,
+        COALESCE(rd.amenities, '[]'::jsonb) AS amenities,
+        COALESCE(rd.is_deleted, FALSE) AS is_deleted
+      FROM public.rooms r
+      LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
+      LEFT JOIN public.colleges c ON c.college_id = rd.college_id
+      ${whereClause}
+      ORDER BY r.room_id ASC
+    `;
+
+    const result = await pool.query(query, values);
+
+    return res.json(result.rows);
   } catch (error) {
     console.error("Error fetching rooms:", error);
-    res.status(500).json({
+    return res.status(500).json({
       error: "Failed to fetch rooms",
     });
   }
 };
 
+/**
+ * POST /api/rooms
+ * Creates a new room. College Admins are scoped to their college; Super Admin can create
+ * college rooms or campus-wide shared venues (college_id = null).
+ */
 const createRoom = async (req, res) => {
-  // Require an authenticated session.
   if (!req.session?.user) {
     return res.status(401).json({
       error: "Authentication required",
     });
   }
 
-  // Only administrators may create rooms.
-  if (req.session.user.role !== "ADMIN") {
+  const userRole = req.session.user.role;
+  if (!["ADMIN", "SUPER_ADMIN"].includes(userRole)) {
     return res.status(403).json({
       error: "Admin access required",
     });
   }
 
-  const { room_name, room_type = "GENERAL", capacity, location, status = "ACTIVE" } =
-    req.body || {};
+  const {
+    room_name,
+    room_type = "GENERAL",
+    capacity,
+    location,
+    status = "ACTIVE",
+    college_id,
+    amenities = [],
+  } = req.body || {};
 
   // Validate room name.
   if (
@@ -68,6 +136,7 @@ const createRoom = async (req, res) => {
       error: "Capacity must be a positive integer",
     });
   }
+
   // Validate location.
   if (
     typeof location !== "string" ||
@@ -81,22 +150,53 @@ const createRoom = async (req, res) => {
 
   // Validate room status.
   const allowedStatuses = ["ACTIVE", "MAINTENANCE", "INACTIVE"];
-
-  if (
-    typeof status !== "string" ||
-    !allowedStatuses.includes(status)
-  ) {
+  if (typeof status !== "string" || !allowedStatuses.includes(status)) {
     return res.status(400).json({
       error: "Status must be ACTIVE, MAINTENANCE, or INACTIVE",
     });
   }
+
+  // College scoping resolution
+  let assignedCollegeId = null;
+  if (userRole === "ADMIN") {
+    // Look up College Admin's assigned college if not already stored on session
+    let adminCollegeId = req.session.user.collegeId;
+    if (adminCollegeId === undefined) {
+      const caRes = await pool.query(
+        `SELECT college_id FROM public.college_admins WHERE user_id = $1`,
+        [req.session.user.userId]
+      );
+      adminCollegeId = caRes.rows[0]?.college_id || null;
+      req.session.user.collegeId = adminCollegeId;
+    }
+
+    if (college_id !== undefined && college_id !== null && Number(college_id) !== adminCollegeId) {
+      return res.status(403).json({
+        error: "College Admins can only create rooms for their assigned college",
+      });
+    }
+    assignedCollegeId = adminCollegeId;
+  } else if (userRole === "SUPER_ADMIN") {
+    // Super Admin can specify any college_id or leave null for Shared Campus Venue
+    if (college_id !== undefined && college_id !== null && college_id !== "") {
+      const parsed = Number(college_id);
+      if (Number.isInteger(parsed) && parsed > 0) {
+        assignedCollegeId = parsed;
+      }
+    }
+  }
+
+  // Normalize amenities array
+  const sanitizedAmenities = Array.isArray(amenities)
+    ? amenities.filter((a) => typeof a === "string" && a.trim()).map((a) => a.trim().toUpperCase())
+    : [];
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
     const result = await client.query(
-      `INSERT INTO rooms (room_name, room_type, capacity, location, status)
+      `INSERT INTO public.rooms (room_name, room_type, capacity, location, status)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
       [
@@ -110,21 +210,54 @@ const createRoom = async (req, res) => {
 
     const createdRoom = result.rows[0];
 
+    // Persist college affiliation and amenities in room_details
+    await client.query(
+      `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted)
+       VALUES ($1, $2, $3, FALSE)
+       ON CONFLICT (room_id) DO UPDATE
+       SET college_id = $2, amenities = $3, is_deleted = FALSE`,
+      [createdRoom.room_id, assignedCollegeId, JSON.stringify(sanitizedAmenities)]
+    );
+
+    // Atomically write admin audit log
     await client.query(
       `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address, user_agent)
        VALUES ($1, 'ROOM_CREATE', 'ROOM', $2, $3, $4, $5)`,
       [
         req.session?.user?.userId || null,
         String(createdRoom.room_id),
-        JSON.stringify({ room_name: createdRoom.room_name, capacity: createdRoom.capacity, location: createdRoom.location }),
+        JSON.stringify({
+          room_name: createdRoom.room_name,
+          capacity: createdRoom.capacity,
+          location: createdRoom.location,
+          college_id: assignedCollegeId,
+          amenities: sanitizedAmenities,
+        }),
         req.ip || null,
         req.headers["user-agent"] || null,
       ]
     );
 
+    // Universal change log
+    await logEntityChange({
+      client,
+      tableName: "rooms",
+      recordId: createdRoom.room_id,
+      action: "INSERT",
+      changedBy: req.session?.user?.userId || null,
+      oldData: null,
+      newData: { ...createdRoom, college_id: assignedCollegeId, amenities: sanitizedAmenities },
+      ipAddress: req.ip || null,
+    });
+
     await client.query("COMMIT");
 
-    return res.status(201).json(createdRoom);
+    return res.status(201).json({
+      ...createdRoom,
+      college_id: assignedCollegeId,
+      amenities: sanitizedAmenities,
+      is_deleted: false,
+    });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("Error creating room:", error);
@@ -137,7 +270,9 @@ const createRoom = async (req, res) => {
   }
 };
 
-
+/**
+ * PATCH /api/rooms/:id/status
+ */
 const updateRoomStatus = async (req, res) => {
   if (!req.session?.user) {
     return res.status(401).json({
@@ -145,7 +280,8 @@ const updateRoomStatus = async (req, res) => {
     });
   }
 
-  if (req.session.user.role !== "ADMIN") {
+  const userRole = req.session.user.role;
+  if (!["ADMIN", "SUPER_ADMIN"].includes(userRole)) {
     return res.status(403).json({
       error: "Admin access required",
     });
@@ -156,20 +292,40 @@ const updateRoomStatus = async (req, res) => {
 
   if (!allowedStatuses.includes(status)) {
     return res.status(400).json({
-      error: "Status must be ACTIVE or INACTIVE",
+      error: "Status must be ACTIVE, MAINTENANCE, or INACTIVE",
     });
+  }
+
+  const roomId = Number(req.params.id);
+  if (!Number.isInteger(roomId) || roomId < 1) {
+    return res.status(400).json({ error: "Invalid room ID" });
   }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
+    // Scoping check for College Admin
+    if (userRole === "ADMIN") {
+      const roomScopeRes = await client.query(
+        `SELECT rd.college_id FROM public.room_details rd WHERE rd.room_id = $1`,
+        [roomId]
+      );
+      const roomCollegeId = roomScopeRes.rows[0]?.college_id;
+      if (roomCollegeId !== null && roomCollegeId !== undefined && roomCollegeId !== req.session.user.collegeId) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          error: "You are only authorized to manage rooms for your assigned college",
+        });
+      }
+    }
+
     const result = await client.query(
-      `UPDATE rooms
+      `UPDATE public.rooms
        SET status = $1
        WHERE room_id = $2
        RETURNING *`,
-      [status, req.params.id]
+      [status, roomId]
     );
 
     if (result.rows.length === 0) {
@@ -184,12 +340,23 @@ const updateRoomStatus = async (req, res) => {
        VALUES ($1, 'ROOM_STATUS_CHANGE', 'ROOM', $2, $3, $4, $5)`,
       [
         req.session?.user?.userId || null,
-        String(req.params.id),
+        String(roomId),
         JSON.stringify({ new_status: status }),
         req.ip || null,
         req.headers["user-agent"] || null,
       ]
     );
+
+    await logEntityChange({
+      client,
+      tableName: "rooms",
+      recordId: roomId,
+      action: "UPDATE",
+      changedBy: req.session?.user?.userId || null,
+      oldData: { status: result.rows[0].status },
+      newData: { status },
+      ipAddress: req.ip || null,
+    });
 
     await client.query("COMMIT");
 
@@ -206,17 +373,30 @@ const updateRoomStatus = async (req, res) => {
   }
 };
 
+/**
+ * PATCH /api/rooms/:id
+ * Updates room details, amenities, or college scoping.
+ */
 const updateRoom = async (req, res) => {
   if (!req.session?.user) return res.status(401).json({ error: "Authentication required" });
-  if (req.session.user.role !== "ADMIN") return res.status(403).json({ error: "Admin access required" });
+  const userRole = req.session.user.role;
+  if (!["ADMIN", "SUPER_ADMIN"].includes(userRole)) return res.status(403).json({ error: "Admin access required" });
 
-  const { room_name, room_type, location, capacity, status } = req.body || {};
+  const roomId = Number(req.params.id);
+  if (!Number.isInteger(roomId) || roomId < 1) {
+    return res.status(400).json({ error: "Invalid room ID" });
+  }
+
+  const { room_name, room_type, location, capacity, status, amenities, college_id } = req.body || {};
   const allowedStatuses = ["ACTIVE", "MAINTENANCE", "INACTIVE"];
-  if (typeof room_name !== "string" || !room_name.trim() || room_name.trim().length > 100 ||
-      typeof room_type !== "string" || !room_type.trim() || room_type.trim().length > 50 ||
-      typeof location !== "string" || !location.trim() || location.trim().length > 100 ||
-      !Number.isSafeInteger(Number(capacity)) || Number(capacity) <= 0 ||
-      !allowedStatuses.includes(status)) {
+
+  if (
+    typeof room_name !== "string" || !room_name.trim() || room_name.trim().length > 100 ||
+    typeof room_type !== "string" || !room_type.trim() || room_type.trim().length > 50 ||
+    typeof location !== "string" || !location.trim() || location.trim().length > 100 ||
+    !Number.isSafeInteger(Number(capacity)) || Number(capacity) <= 0 ||
+    !allowedStatuses.includes(status)
+  ) {
     return res.status(400).json({ error: "Invalid room details" });
   }
 
@@ -224,39 +404,100 @@ const updateRoom = async (req, res) => {
   try {
     await client.query("BEGIN");
 
-    const result = await client.query(
-      `UPDATE rooms
-       SET room_name = $1, room_type = $2, location = $3, capacity = $4, status = $5
-       WHERE room_id = $6
-       RETURNING *`,
-      [room_name.trim(), room_type.trim().toUpperCase(), location.trim(), Number(capacity), status, req.params.id],
+    // Fetch existing room and room_details
+    const existingRes = await client.query(
+      `SELECT r.*, rd.college_id, rd.amenities
+       FROM public.rooms r
+       LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
+       WHERE r.room_id = $1
+       FOR UPDATE OF r`,
+      [roomId]
     );
-    if (!result.rowCount) {
+
+    if (existingRes.rowCount === 0) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Room not found" });
     }
+
+    const oldData = existingRes.rows[0];
+
+    // Scoping check for College Admin
+    if (userRole === "ADMIN") {
+      if (oldData.college_id !== null && oldData.college_id !== undefined && oldData.college_id !== req.session.user.collegeId) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          error: "You are only authorized to manage rooms for your assigned college",
+        });
+      }
+    }
+
+    const result = await client.query(
+      `UPDATE public.rooms
+       SET room_name = $1, room_type = $2, location = $3, capacity = $4, status = $5
+       WHERE room_id = $6
+       RETURNING *`,
+      [room_name.trim(), room_type.trim().toUpperCase(), location.trim(), Number(capacity), status, roomId],
+    );
+
+    // Update amenities and college_id in room_details if provided
+    let newCollegeId = oldData.college_id;
+    if (userRole === "SUPER_ADMIN" && college_id !== undefined) {
+      newCollegeId = college_id === null || college_id === "" ? null : Number(college_id);
+    }
+
+    let newAmenities = oldData.amenities;
+    if (amenities !== undefined) {
+      newAmenities = Array.isArray(amenities)
+        ? amenities.filter((a) => typeof a === "string" && a.trim()).map((a) => a.trim().toUpperCase())
+        : [];
+    }
+
+    await client.query(
+      `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted)
+       VALUES ($1, $2, $3, FALSE)
+       ON CONFLICT (room_id) DO UPDATE
+       SET college_id = $2, amenities = $3`,
+      [roomId, newCollegeId, JSON.stringify(newAmenities || [])]
+    );
 
     await client.query(
       `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address, user_agent)
        VALUES ($1, 'ROOM_UPDATE', 'ROOM', $2, $3, $4, $5)`,
       [
         req.session?.user?.userId || null,
-        String(req.params.id),
+        String(roomId),
         JSON.stringify({
           room_name: room_name.trim(),
           room_type: room_type.trim().toUpperCase(),
           location: location.trim(),
           capacity: Number(capacity),
           status,
+          college_id: newCollegeId,
+          amenities: newAmenities,
         }),
         req.ip || null,
         req.headers["user-agent"] || null,
       ]
     );
 
+    await logEntityChange({
+      client,
+      tableName: "rooms",
+      recordId: roomId,
+      action: "UPDATE",
+      changedBy: req.session?.user?.userId || null,
+      oldData,
+      newData: { ...result.rows[0], college_id: newCollegeId, amenities: newAmenities },
+      ipAddress: req.ip || null,
+    });
+
     await client.query("COMMIT");
 
-    return res.json(result.rows[0]);
+    return res.json({
+      ...result.rows[0],
+      college_id: newCollegeId,
+      amenities: newAmenities,
+    });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("Error updating room:", error);
@@ -266,6 +507,90 @@ const updateRoom = async (req, res) => {
   }
 };
 
+/**
+ * DELETE /api/rooms/:id
+ * Soft deletes a room. Preserves reservation records and audit integrity.
+ */
+const deleteRoom = async (req, res) => {
+  if (!req.session?.user) return res.status(401).json({ error: "Authentication required" });
+  const userRole = req.session.user.role;
+  if (!["ADMIN", "SUPER_ADMIN"].includes(userRole)) return res.status(403).json({ error: "Admin access required" });
+
+  const roomId = Number(req.params.id);
+  if (!Number.isInteger(roomId) || roomId < 1) {
+    return res.status(400).json({ error: "Invalid room ID" });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const existingRes = await client.query(
+      `SELECT r.*, rd.college_id, rd.is_deleted
+       FROM public.rooms r
+       LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
+       WHERE r.room_id = $1`,
+      [roomId]
+    );
+
+    if (existingRes.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Room not found" });
+    }
+
+    const oldData = existingRes.rows[0];
+
+    // Scoping check for College Admin
+    if (userRole === "ADMIN") {
+      if (oldData.college_id !== null && oldData.college_id !== undefined && oldData.college_id !== req.session.user.collegeId) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          error: "You are only authorized to delete rooms for your assigned college",
+        });
+      }
+    }
+
+    // Soft delete in room_details
+    await client.query(
+      `INSERT INTO public.room_details (room_id, is_deleted, deleted_at)
+       VALUES ($1, TRUE, CURRENT_TIMESTAMP)
+       ON CONFLICT (room_id) DO UPDATE
+       SET is_deleted = TRUE, deleted_at = CURRENT_TIMESTAMP`,
+      [roomId]
+    );
+
+    // Also update rooms status to INACTIVE for safety
+    await client.query(
+      `UPDATE public.rooms SET status = 'INACTIVE' WHERE room_id = $1`,
+      [roomId]
+    );
+
+    await logEntityChange({
+      client,
+      tableName: "rooms",
+      recordId: roomId,
+      action: "DELETE",
+      changedBy: req.session?.user?.userId || null,
+      oldData,
+      newData: { is_deleted: true, deleted_at: new Date().toISOString() },
+      ipAddress: req.ip || null,
+    });
+
+    await client.query("COMMIT");
+
+    return res.json({
+      message: "Room soft-deleted successfully",
+      room_id: roomId,
+      is_deleted: true,
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Error soft-deleting room:", error);
+    return res.status(500).json({ error: "Failed to delete room" });
+  } finally {
+    client.release();
+  }
+};
 
 // GET /api/rooms/:id/blackouts
 const getRoomBlackouts = async (req, res) => {
@@ -343,7 +668,14 @@ const createRoomBlackout = async (req, res) => {
   try {
     await client.query("BEGIN");
 
-    const roomCheck = await client.query("SELECT room_id, room_name, status FROM public.rooms WHERE room_id = $1", [roomId]);
+    const roomCheck = await client.query(
+      `SELECT r.room_id, r.room_name, r.status, rd.college_id
+       FROM public.rooms r
+       LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
+       WHERE r.room_id = $1`,
+      [roomId]
+    );
+
     if (roomCheck.rowCount === 0) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Room not found." });
@@ -352,6 +684,17 @@ const createRoomBlackout = async (req, res) => {
     if (roomCheck.rows[0].status === "INACTIVE") {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Cannot schedule a blackout for an inactive room." });
+    }
+
+    // Scoping check for College Admin
+    if (req.session?.user?.role === "ADMIN") {
+      const roomCollegeId = roomCheck.rows[0]?.college_id;
+      if (roomCollegeId !== null && roomCollegeId !== undefined && roomCollegeId !== req.session.user.collegeId) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          error: "You are only authorized to manage blackouts for your assigned college",
+        });
+      }
     }
 
     // Check for conflicting overlapping blackouts on the same room
@@ -395,7 +738,6 @@ const createRoomBlackout = async (req, res) => {
       ]
     );
 
-    // Atomically write audit record in the same transaction
     await client.query(
       `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
        VALUES ($1, 'ROOM_BLACKOUT_CREATE', 'ROOM', $2, $3, $4)`,
@@ -442,7 +784,6 @@ const deleteRoomBlackout = async (req, res) => {
       return res.status(404).json({ error: "Room blackout schedule not found." });
     }
 
-    // Atomically write audit log
     await client.query(
       `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
        VALUES ($1, 'ROOM_BLACKOUT_DELETE', 'ROOM_BLACKOUT', $2, $3, $4)`,
@@ -470,6 +811,7 @@ module.exports = {
   createRoom,
   updateRoomStatus,
   updateRoom,
+  deleteRoom,
   getRoomBlackouts,
   createRoomBlackout,
   deleteRoomBlackout,

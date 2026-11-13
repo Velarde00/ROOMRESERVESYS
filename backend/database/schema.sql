@@ -874,3 +874,91 @@ CREATE TRIGGER trg_reservation_status_audit_log
     EXECUTE FUNCTION fn_trg_log_reservation_status_change();
 
 -- End of consolidated RoomReserve schema.
+
+-- =====================================================
+-- 21. MULTI-COLLEGE SYSTEM & SUPER ADMIN
+-- =====================================================
+
+INSERT INTO roles (role_name) VALUES ('SUPER_ADMIN') ON CONFLICT (role_name) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS colleges (
+    college_id SERIAL PRIMARY KEY,
+    college_name VARCHAR(150) NOT NULL UNIQUE,
+    college_code VARCHAR(20) NOT NULL UNIQUE,
+    description TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+    department_id SERIAL PRIMARY KEY,
+    college_id INTEGER NOT NULL REFERENCES colleges(college_id) ON DELETE CASCADE,
+    department_name VARCHAR(150) NOT NULL,
+    program_code VARCHAR(20) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_college_program UNIQUE (college_id, program_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_departments_college_id ON departments (college_id);
+
+CREATE TABLE IF NOT EXISTS super_admins (
+    user_id INTEGER PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS college_admins (
+    college_id INTEGER PRIMARY KEY REFERENCES colleges(college_id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(user_id) ON DELETE CASCADE,
+    assigned_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    assigned_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_colleges (
+    user_id INTEGER PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+    college_id INTEGER REFERENCES colleges(college_id) ON DELETE SET NULL,
+    department_id INTEGER REFERENCES departments(department_id) ON DELETE SET NULL,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_colleges_college ON user_colleges (college_id);
+CREATE INDEX IF NOT EXISTS idx_user_colleges_dept ON user_colleges (department_id);
+
+CREATE TABLE IF NOT EXISTS room_details (
+    room_id INTEGER PRIMARY KEY REFERENCES rooms(room_id) ON DELETE CASCADE,
+    college_id INTEGER REFERENCES colleges(college_id) ON DELETE SET NULL,
+    amenities JSONB NOT NULL DEFAULT '[]'::jsonb,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_room_details_college ON room_details (college_id);
+CREATE INDEX IF NOT EXISTS idx_room_details_amenities ON room_details USING gin (amenities);
+
+CREATE TABLE IF NOT EXISTS institutional_verification_colleges (
+    verification_id INTEGER PRIMARY KEY REFERENCES institutional_verifications(verification_id) ON DELETE CASCADE,
+    college_id INTEGER REFERENCES colleges(college_id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_iv_colleges_college ON institutional_verification_colleges (college_id);
+
+CREATE TABLE IF NOT EXISTS entity_change_logs (
+    log_id BIGSERIAL PRIMARY KEY,
+    table_name VARCHAR(50) NOT NULL,
+    record_id VARCHAR(50) NOT NULL,
+    action VARCHAR(20) NOT NULL,
+    changed_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+    old_data JSONB,
+    new_data JSONB,
+    ip_address VARCHAR(45),
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_change_logs_table_record ON entity_change_logs (table_name, record_id, changed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_change_logs_actor ON entity_change_logs (changed_by, changed_at DESC);
+

@@ -7,10 +7,10 @@ for development, demonstration, and controlled pilot testing**. No known
 functional database or backend blocker remains in the tested core flows. The
 latest validation results are:
 
-- Migration status: 8 applied, 0 pending.
-- Live schema verification: 47 checks passed (tables, columns, constraints, exclusion rules, triggers, and audit indexes).
+- Migration status: 9 applied, 0 pending (`001` through `009`).
+- Live schema verification: 57 checks passed (100% PASS across tables, columns, constraints, exclusion rules, triggers, and audit indexes).
 - Database suites: 3 SQL suites passed (25 roomreserve_tests, 21 behavioral tests, CRUD suite).
-- API integration tests: 57 passed (100% PASS across authentication, authorization, reservations, state machine transitions, blackouts, audit logs, and semesters).
+- API integration tests: 72 passed (100% PASS across authentication, authorization, multi-college governance, super admin controls, scoped room amenities, COR onboarding gate, soft deletes, and universal change history).
 
 The main remaining work is frontend integration and production hardening. The
 backend must still be operated with safe legacy-data migration, secure document
@@ -596,6 +596,21 @@ extend coverage for:
 - Filtering.
 - Error messages.
 - Transaction rollback behavior.
+
+## Upcoming Architecture: University Multi-College System & Super Admin
+
+For the next implementation phase, the system will support a multi-college university structure. See [`backend.md`](../backend.md) for full architectural specifications, schema designs, and API plans:
+
+1. **Role Expansion (`SUPER_ADMIN` + College `ADMIN`):** Super Admin oversees all colleges and appoints 1 College Admin per college. College Admins are scoped exclusively to their college's rooms, faculty, and student COR verifications.
+2. **Colleges & Academic Programs:** Added `public.colleges` and `public.departments`.
+3. **Room Ownership & Shared Venues:** Rooms belong to a college (`college_id`) or are campus-wide shared venues (`college_id = NULL`, e.g., Auditorium, Gym, Library AVR).
+4. **Room Amenities:** JSONB equipment tags (Projector, Air-Conditioned, Sound System, PC Lab) with filterable queries.
+5. **Mandatory COR Onboarding & College Routing:** Student registers $\rightarrow$ verifies email $\rightarrow$ logs in to restricted COR upload screen $\rightarrow$ COR is routed automatically to their College Admin queue.
+6. **Faculty Verification:** Vetted and approved exclusively by their respective College Admin.
+7. **Semester Rollover:** Student accounts persist; new semester prompts re-upload of current semester COR.
+8. **Scoped Suggestions:** Alternative room suggestions on rejection are restricted to the College Admin's college.
+9. **Super Admin Override:** Super Admin has emergency acting capability if a College Admin is absent.
+10. **Universal Audit & Change History:** Soft deletes (`is_deleted`, `deleted_at`) and `entity_change_logs` capturing JSONB old/new diffs.
 
 ## Recommended implementation order
 

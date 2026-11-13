@@ -66,8 +66,8 @@ const createReservation = async (req, res) => {
     });
   }
 
-  // Admin reservation creation is pending the team's policy decision.
-  if (user.role === "ADMIN") {
+  // Admin / Super Admin reservation creation is pending the team's policy decision.
+  if (["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
     return res.status(403).json({
       error: "Admin reservation creation is not currently allowed",
     });
@@ -77,6 +77,13 @@ const createReservation = async (req, res) => {
   if (!["STUDENT", "FACULTY"].includes(user.role)) {
     return res.status(403).json({
       error: "You are not allowed to create reservations",
+    });
+  }
+
+  // Institutional verification onboarding check
+  if (user.role === "STUDENT" && user.isVerified === false) {
+    return res.status(403).json({
+      error: "Institutional verification is pending. Please upload your Certificate of Registration (COR) before reserving rooms.",
     });
   }
 
@@ -170,11 +177,14 @@ const createReservation = async (req, res) => {
     }
 
     const roomResult = await pool.query(
-  "SELECT room_id, room_type, status, capacity FROM rooms WHERE room_id = $1",
-  [roomId],
-);
+      `SELECT r.room_id, r.room_type, r.status, r.capacity, rd.college_id, rd.is_deleted
+       FROM public.rooms r
+       LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
+       WHERE r.room_id = $1`,
+      [roomId],
+    );
 
-    if (roomResult.rows.length === 0) {
+    if (roomResult.rows.length === 0 || roomResult.rows[0].is_deleted === true) {
       return res.status(404).json({
         error: "Room not found",
       });
@@ -183,6 +193,20 @@ const createReservation = async (req, res) => {
     if (roomResult.rows[0].status !== "ACTIVE") {
       return res.status(400).json({
         error: "Room is not available for reservation",
+      });
+    }
+
+    // College scoping: Specialized college rooms may only be reserved by students/faculty of that college
+    const roomCollegeId = roomResult.rows[0].college_id;
+    if (
+      user.role === "STUDENT" &&
+      user.collegeId &&
+      roomCollegeId !== null &&
+      roomCollegeId !== undefined &&
+      roomCollegeId !== user.collegeId
+    ) {
+      return res.status(403).json({
+        error: "This room is reserved for members of another college. You may reserve rooms in your assigned college or shared campus venues.",
       });
     }
 
@@ -362,19 +386,44 @@ const getReservations = async (req, res) => {
     r.cancelled_by,
     r.cancelled_at,
     r.cancellation_reason,
-    r.rejection_reason
+    r.rejection_reason,
+    rd.college_id,
+    c.college_name,
+    c.college_code
   FROM reservations r
   JOIN users u ON u.user_id = r.user_id
   JOIN rooms rm ON rm.room_id = r.room_id
+  LEFT JOIN room_details rd ON rd.room_id = rm.room_id
+  LEFT JOIN colleges c ON c.college_id = rd.college_id
 `;
     const params = [];
 
-    // Admins can see every reservation.
-    // Other authenticated users can see only their own.
-   if (user.role !== "ADMIN") {
-  query += " WHERE r.user_id = $1";
-  params.push(user.userId);
-}
+    // Scoping: College Admin sees reservations for their college and shared campus venues.
+    // Super Admin sees all reservations (or can filter by college_id query param).
+    // Students and faculty see only their own reservations.
+    if (user.role === "ADMIN") {
+      let adminCollegeId = user.collegeId;
+      if (adminCollegeId === undefined) {
+        const caRes = await pool.query(`SELECT college_id FROM public.college_admins WHERE user_id = $1`, [user.userId]);
+        adminCollegeId = caRes.rows[0]?.college_id || null;
+        user.collegeId = adminCollegeId;
+      }
+      if (adminCollegeId) {
+        query += " WHERE (rd.college_id = $1 OR rd.college_id IS NULL)";
+        params.push(adminCollegeId);
+      }
+    } else if (user.role === "SUPER_ADMIN") {
+      if (req.query.college_id) {
+        const parsed = Number(req.query.college_id);
+        if (Number.isInteger(parsed) && parsed > 0) {
+          query += " WHERE rd.college_id = $1";
+          params.push(parsed);
+        }
+      }
+    } else {
+      query += " WHERE r.user_id = $1";
+      params.push(user.userId);
+    }
 
 query += " ORDER BY r.reservation_date, r.start_time";
 
@@ -443,7 +492,7 @@ const getReservationById = async (req, res) => {
     const params = [Number(id)];
 
     // Non-admin users must own the requested reservation.
-    if (user.role !== "ADMIN") {
+    if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
       query += " AND r.user_id = $2";
       params.push(user.userId);
     }
@@ -477,7 +526,7 @@ const approveReservation = async (req, res) => {
     });
   }
 
-  if (req.session.user.role !== "ADMIN") {
+  if (!["ADMIN", "SUPER_ADMIN"].includes(req.session.user.role)) {
     return res.status(403).json({
       error: "Admin access required",
     });
@@ -538,12 +587,11 @@ const approveReservation = async (req, res) => {
     }
 
     const roomResult = await client.query(
-      `
-    SELECT status
-    FROM rooms
-    WHERE room_id = $1
-    FOR UPDATE
-  `,
+      `SELECT r.status, rd.college_id
+       FROM rooms r
+       LEFT JOIN room_details rd ON rd.room_id = r.room_id
+       WHERE r.room_id = $1
+       FOR UPDATE OF r`,
       [reservation.room_id],
     );
 
@@ -563,6 +611,22 @@ const approveReservation = async (req, res) => {
       return res.status(400).json({
         error: "Room is no longer active",
       });
+    }
+
+    // Scoping: College Admin can only approve reservations for their assigned college or shared campus venues
+    if (req.session.user.role === "ADMIN") {
+      const roomCollegeId = roomResult.rows[0].college_id;
+      if (
+        roomCollegeId !== null &&
+        roomCollegeId !== undefined &&
+        roomCollegeId !== req.session.user.collegeId
+      ) {
+        await client.query("ROLLBACK");
+        transactionStarted = false;
+        return res.status(403).json({
+          error: "You are only authorized to approve reservations for your assigned college or shared campus venues",
+        });
+      }
     }
 
     // Re-check for conflicts before approval because another reservation
@@ -683,7 +747,7 @@ const rejectReservation = async (req, res) => {
     });
   }
 
-  if (user.role !== "ADMIN") {
+  if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
     return res.status(403).json({
       error: "Admin access required",
     });
@@ -809,8 +873,10 @@ WHERE reservation_id = $3
         }
 
         const room = await client.query(
-          `SELECT room_id, capacity FROM rooms
-           WHERE room_id = $1 AND status = 'ACTIVE'`,
+          `SELECT r.room_id, r.capacity, rd.college_id
+           FROM public.rooms r
+           LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
+           WHERE r.room_id = $1 AND r.status = 'ACTIVE' AND COALESCE(rd.is_deleted, FALSE) = FALSE`,
           [suggestionRoomId],
         );
         if (!room.rowCount) {
@@ -819,6 +885,18 @@ WHERE reservation_id = $3
           return res.status(400).json({
             error: "Suggested rooms must be active",
           });
+        }
+
+        // College Scoping: College Admin can ONLY suggest rooms within their college or shared campus venues
+        if (user.role === "ADMIN" && user.collegeId) {
+          const suggestedCollegeId = room.rows[0].college_id;
+          if (suggestedCollegeId !== null && suggestedCollegeId !== user.collegeId) {
+            await client.query("ROLLBACK");
+            transactionStarted = false;
+            return res.status(400).json({
+              error: "You can only suggest rooms within your assigned college or shared campus venues",
+            });
+          }
         }
         if (suggestionDate < new Date().toISOString().slice(0, 10)) {
           await client.query("ROLLBACK");
@@ -1303,7 +1381,7 @@ const getReservationHistory = async (req, res) => {
 
 // GET /api/reservations/reports/summary (Admin only)
 const getReservationReports = async (req, res) => {
-  if (!req.session?.user || req.session.user.role !== "ADMIN") {
+  if (!req.session?.user || !["ADMIN", "SUPER_ADMIN"].includes(req.session.user.role)) {
     return res.status(403).json({ error: "Admin access required" });
   }
 

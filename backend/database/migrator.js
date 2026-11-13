@@ -267,6 +267,14 @@ async function cmdVerify() {
       "admin_audit_logs",
       "room_blackouts",
       "semester_archives",
+      "colleges",
+      "departments",
+      "super_admins",
+      "college_admins",
+      "user_colleges",
+      "room_details",
+      "institutional_verification_colleges",
+      "entity_change_logs",
     ];
 
     const tablesRes = await client.query(`
@@ -381,6 +389,8 @@ async function cmdVerify() {
     report("Index idx_admin_audit_action", indexSet.has("idx_admin_audit_action"));
     report("Index idx_room_blackouts_dates", indexSet.has("idx_room_blackouts_dates"));
     report("Index reservation_status_history_res_idx", indexSet.has("reservation_status_history_res_idx"));
+    report("Index idx_change_logs_table_record", indexSet.has("idx_change_logs_table_record"));
+    report("Index idx_change_logs_actor", indexSet.has("idx_change_logs_actor"));
 
     // 7. Schema migrations table
     const hasMigrationsTable = liveTables.has("schema_migrations");
