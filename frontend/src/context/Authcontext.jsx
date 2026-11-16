@@ -1,22 +1,48 @@
-import { createContext, useContext, useState } from "react";
-import API_URL from "@/config/api.js";
+import { createContext, useEffect, useState } from "react";
+import { getCurrentUser, logoutUser } from "@/services/authService.js";
 
 const AuthContext = createContext(null);
 
-const AUTH_API_URL = `${API_URL}/auth`;
+function normalizeUser(user) {
+  if (!user) return null;
+
+  return {
+    ...user,
+    firstName: user.first_name ?? user.firstName ?? "",
+    lastName: user.last_name ?? user.lastName ?? "",
+    role: String(user.role ?? user.role_name ?? "").toLowerCase(),
+  };
+}
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const savedUser = sessionStorage.getItem("user");
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch (error) {
-      console.error("Error loading saved user:", error);
-      return null;
-    }
-  });
+  const [user, setUserState] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const [loading, setLoading] = useState(false);
+  const setUser = (nextUser) => {
+    setUserState((currentUser) => normalizeUser(
+      typeof nextUser === "function" ? nextUser(currentUser) : nextUser,
+    ));
+  };
+
+  useEffect(() => {
+    const handleSessionExpired = () => setUserState(null);
+    window.addEventListener("session-expired", handleSessionExpired);
+
+    const loadSession = async () => {
+      try {
+        const data = await getCurrentUser();
+        setUserState(normalizeUser(data?.user ?? data));
+      } catch (error) {
+        if (error.status !== 401) console.error("Unable to load session:", error);
+        setUserState(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadSession();
+    return () => window.removeEventListener("session-expired", handleSessionExpired);
+  }, []);
 
   // LOGIN: Save the authenticated user's information
   const login = (userData) => {
@@ -24,7 +50,6 @@ export function AuthProvider({ children }) {
       throw new Error("User information is missing.");
     }
 
-    sessionStorage.setItem("user", JSON.stringify(userData));
     setUser(userData);
   };
 
@@ -33,19 +58,11 @@ export function AuthProvider({ children }) {
     setLoading(true);
 
     try {
-      const response = await fetch(`${AUTH_API_URL}/logout`, {
-        method: "POST",
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        console.warn("The backend logout request was not successful.");
-      }
+      await logoutUser();
     } catch (error) {
       console.error("Error contacting the logout endpoint:", error);
     } finally {
-      sessionStorage.removeItem("user");
-      setUser(null);
+      setUserState(null);
       setLoading(false);
     }
   };
@@ -55,17 +72,11 @@ export function AuthProvider({ children }) {
     setUser((currentUser) => {
       if (!currentUser) return null;
 
-      const updatedUser = { ...currentUser, ...updatedData };
-      sessionStorage.setItem("user", JSON.stringify(updatedUser));
-
-      return updatedUser;
+      return { ...currentUser, ...updatedData };
     });
   };
 
-  const role =
-    user?.role_name ||
-    user?.role ||
-    null;
+  const role = user?.role || null;
 
   const value = {
     user,
@@ -83,19 +94,6 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-// CUSTOM HOOK: Access authentication anywhere in the application
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (context === null) {
-    throw new Error(
-      "useAuth must be used inside an AuthProvider."
-    );
-  }
-
-  return context;
 }
 
 export default AuthContext;

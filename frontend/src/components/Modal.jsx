@@ -1,19 +1,30 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import "./Modal.css";
 
 export default function Modal({ open, title, onClose, children }) {
+	const dialogRef = useRef(null);
 	useEffect(() => {
 		if (!open) return;
-		const onKey = (event) => event.key === "Escape" && onClose();
+		const onKey = (event) => {
+			if (event.key === "Escape") return onClose();
+			if (event.key !== "Tab") return;
+			const focusable = dialogRef.current?.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+			if (!focusable?.length) return event.preventDefault();
+			const first = focusable[0];
+			const last = focusable[focusable.length - 1];
+			if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+			else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+		};
+		const focusTimer = setTimeout(() => dialogRef.current?.querySelector("button, input, select, textarea")?.focus(), 0);
 		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		return () => { clearTimeout(focusTimer); window.removeEventListener("keydown", onKey); };
 	}, [open, onClose]);
 
 	if (!open) return null;
 
 	return (
 		<div className="modal-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
-			<section className="modal" role="dialog" aria-modal="true">
+			<section className="modal" ref={dialogRef} role="dialog" aria-modal="true">
 				<header className="modal-head">
 					<h3>{title}</h3>
 					<button className="modal-close" onClick={onClose} aria-label="Close">✕</button>

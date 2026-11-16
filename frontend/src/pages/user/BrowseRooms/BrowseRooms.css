@@ -300,6 +300,12 @@ a.rooms-card:hover {
     cursor: not-allowed;
 }
 
+.rooms-unavailable {
+    margin: 10px 0 0;
+    color: #92400e;
+    font-size: 12px;
+}
+
 .rooms-card-top,
 .rooms-card-bottom {
     display: flex;

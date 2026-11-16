@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import "./reservation.css";
 import API_URL from "@/config/api.js";
+import { useAuth } from "@/context/useAuth.js";
 
 // ---------- Dates ----------
 const key = (d) => d.toLocaleDateString("en-CA"); // local YYYY-MM-DD
@@ -337,8 +338,8 @@ function Card({
                 <div className="res-strip">
                   {days.map((d) => {
                     const k = key(d);
-                   const off =
-  diff(k) > MAX_AHEAD || isFull(c.room, k, booked);
+                    const off =
+                      diff(k) > MAX_AHEAD || isFull(c.room, k, booked);
                     return (
                       <button
                         key={k}
@@ -436,12 +437,12 @@ function Card({
                       e.target.value === ""
                         ? { start: null }
                         : {
-                            start: +e.target.value,
-                            len: Math.min(
-                              c.len,
-                              maxLen(cards, c, +e.target.value, booked),
-                            ),
-                          },
+                          start: +e.target.value,
+                          len: Math.min(
+                            c.len,
+                            maxLen(cards, c, +e.target.value, booked),
+                          ),
+                        },
                     )
                   }
                 >
@@ -481,7 +482,7 @@ function Card({
                 rows="2"
                 value={c.purpose}
                 onChange={(e) => onPatch({ purpose: e.target.value })}
-                placeholder="e.g. Programming laboratory activity"
+                placeholder="e.g. Research meeting, lecture session, group study"
               />
             </label>
             <label>
@@ -528,8 +529,24 @@ function Card({
 // ---------- Page ----------
 export default function Reservation() {
   const [params] = useSearchParams();
-  const [rooms, setRooms] = useState({});
-  const [loadingRooms, setLoadingRooms] = useState(true);
+  const { role } = useAuth();
+  const isFaculty = String(role ?? "").trim().toLowerCase() === "faculty";
+  const browseRoomsPath = isFaculty ? "/faculty-dashboard" : "/userRoom";
+  const myReservationsPath = isFaculty ? "/faculty-my-reservations" : "/my-reservations";
+
+  // Pre-load from sessionStorage cache if available so UI appears immediately
+  const getInitialRooms = () => {
+    try {
+      const cached = sessionStorage.getItem("roomreserve_rooms_cache");
+      return cached ? JSON.parse(cached) : {};
+    } catch {
+      return {};
+    }
+  };
+
+  const initialRooms = getInitialRooms();
+  const [rooms, setRooms] = useState(initialRooms);
+  const [loadingRooms, setLoadingRooms] = useState(Object.keys(initialRooms).length === 0);
   const [roomsError, setRoomsError] = useState("");
 
   const [booked, setBooked] = useState({});
@@ -565,6 +582,15 @@ export default function Reservation() {
             },
           ]),
         );
+
+        try {
+          sessionStorage.setItem(
+            "roomreserve_rooms_cache",
+            JSON.stringify(mappedRooms)
+          );
+        } catch {
+          // A cache write failure does not affect reservations.
+        }
 
         if (!cancelled) {
           setRooms(mappedRooms);
@@ -655,10 +681,10 @@ export default function Reservation() {
     return [
       wanted === first && from
         ? {
-            ...c,
-            start: +from,
-            len: Math.min(MAX_HRS, Math.max(STEP, to ? +to - +from : 1)),
-          }
+          ...c,
+          start: +from,
+          len: Math.min(MAX_HRS, Math.max(STEP, to ? +to - +from : 1)),
+        }
         : c,
     ];
   });
@@ -668,26 +694,25 @@ export default function Reservation() {
 
     if (roomIds.length === 0) return;
 
-    setCards((current) =>
-      current.map((card, index) => {
-        if (index !== 0 && rooms[card.room]) return card;
+    const timer = setTimeout(() => {
+      setCards((current) =>
+        current.map((card, index) => {
+          if (index !== 0 && rooms[card.room]) return card;
 
-        if (rooms[card.room]) return card;
+          if (rooms[card.room]) return card;
 
-        const requestedRoom = params.get("room");
-        const initialRoom =
-          requestedRoom && rooms[requestedRoom] ? requestedRoom : roomIds[0];
+          const requestedRoom = params.get("room");
+          const initialRoom =
+            requestedRoom && rooms[requestedRoom] ? requestedRoom : roomIds[0];
 
-        return { ...card, room: initialRoom };
-      }),
-    );
+          return { ...card, room: initialRoom };
+        }),
+      );
+    }, 0);
+    return () => clearTimeout(timer);
   }, [rooms, params]);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(null);
-  const ref = useRef(
-    `GRP-${NOW.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-  ); // sent as the idempotency key
-
   const active = cards.find((c) => c.open) || cards[0];
   if (loadingRooms) {
     return <div className="res">Loading rooms...</div>;
@@ -727,120 +752,87 @@ export default function Reservation() {
 
     setCards([
       ...cards,
-     blank(selectedRoom, nextFree(selectedRoom, last.date, booked)),
+      blank(selectedRoom, nextFree(selectedRoom, last.date, booked)),
     ]);
   };
- 
 
-const submit = async (ev) => {
-  ev.preventDefault();
 
-  if (sending || !ok || loadingAvailability || availabilityError) {
-    return;
-  }
+  const submit = async (ev) => {
+    ev.preventDefault();
 
-  setSending(true);
+    if (sending || !ok || loadingAvailability || availabilityError) {
+      return;
+    }
 
-const submitted = [];
+    setSending(true);
 
-try {
+    const submitted = [];
 
-    for (const { c } of added) {
-      const toTime = (hours) => {
-        const h = Math.floor(hours);
-        const minutes = Math.round((hours - h) * 60);
+    try {
 
-        return `${String(h).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-      };
+      for (const { c } of added) {
+        const toTime = (hours) => {
+          const h = Math.floor(hours);
+          const minutes = Math.round((hours - h) * 60);
 
-      const response = await fetch(`${API_URL}/reservations`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-    body: JSON.stringify({
-  room_id: Number(c.room),
-  reservation_date: c.date,
-  start_time: toTime(c.start),
-  end_time: toTime(c.start + c.len),
-  purpose: c.purpose.trim(),
-  attendee_count: Number(c.people),
-}),
-      });
+          return `${String(h).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+        };
 
-      const data = await response.json().catch(() => ({}));
+        const response = await fetch(`${API_URL}/reservations`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            room_id: Number(c.room),
+            reservation_date: c.date,
+            start_time: toTime(c.start),
+            end_time: toTime(c.start + c.len),
+            purpose: c.purpose.trim(),
+            attendee_count: Number(c.people),
+          }),
+        });
 
-      if (!response.ok) {
-        throw new Error(
-          data.error || `Reservation failed (${response.status}).`,
-        );
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || `Reservation failed (${response.status}).`,
+          );
+        }
+
+        submitted.push(c);
       }
 
-            submitted.push(c);
-    }
-
-    setDone(submitted);
-  } catch (error) {
-    if (submitted.length > 0) {
       setDone(submitted);
+    } catch (error) {
+      if (submitted.length > 0) {
+        setDone(submitted);
 
-      window.alert(
-        `${submitted.length} reservation(s) were saved successfully before the error: ${error.message}`,
-      );
-    } else {
-      window.alert(error.message || "Failed to submit reservations.");
+        window.alert(
+          `${submitted.length} reservation(s) were saved successfully before the error: ${error.message}`,
+        );
+      } else {
+        window.alert(error.message || "Failed to submit reservations.");
+      }
+    } finally {
+      setSending(false);
     }
-  } finally {
-    setSending(false);
-  }
-};
+  };
 
-
-  if (done)
-    return (
-      <div className="res res-done">
-        <section className="res-card res-form">
-          <p className="res-eyebrow">Submitted</p>
-          <h1 className="res-title">
-            {done.length} request{done.length > 1 ? "s" : ""} sent
-          </h1>
-          <ul className="res-times">
-            {done.map((c) => (
-              <li key={c.id} className="res-time">
-                <span>
-                  <b>
-                    {dateLabel(c.date)}, {fmt(c.start)}–{fmt(c.start + c.len)}
-                  </b>
-                  <br />
-                  {(rooms[c.room] || {}).name || c.room} · {c.purpose.trim()}
-                </span>
-                <small>Pending approval</small>
-              </li>
-            ))}
-          </ul>
-          <p className="res-note">
-            Reference {ref.current}. Each request is reviewed separately. Track
-            them in My Reservations.
-          </p>
-          <Link to="/my-reservations" className="res-submit">
-            View my reservations
-          </Link>
-        </section>
-      </div>
-    );
 
   return (
     <div className="res">
-		{loadingAvailability && (
-  <p role="status">Loading room availability...</p>
-)}
+      {loadingAvailability && (
+        <p role="status">Loading room availability...</p>
+      )}
 
-{!loadingAvailability && availabilityError && (
-  <p role="alert">{availabilityError}</p>
-)}
+      {!loadingAvailability && availabilityError && (
+        <p role="alert">{availabilityError}</p>
+      )}
       <div className="res-main">
-        <Link to="/userRoom" className="res-back">
+        <Link to={browseRoomsPath} className="res-back">
           ← All rooms
         </Link>
         <header>
@@ -966,6 +958,49 @@ try {
           </ul>
         </section>
       </aside>
+
+      {/* Request Submitted Modal */}
+      {done && (
+        <div className="res-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="submitted-title">
+          <div className="res-modal-box">
+            <div className="res-modal-icon-wrap" aria-hidden="true">
+              <svg className="res-check-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+                <circle className="res-check-circle" cx="26" cy="26" r="25" />
+                <path className="res-check-path" d="M14.1 27.2l7.1 7.2 16.7-16.8" />
+              </svg>
+            </div>
+
+            <h2 id="submitted-title" className="res-modal-title">Request submitted</h2>
+            <p className="res-modal-subtitle">
+              {done.length > 1
+                ? `${done.length} reservations have been submitted and are pending approval.`
+                : "Your reservation request has been submitted and is pending approval."}
+            </p>
+
+            <div className="res-modal-summary">
+              {done.map((c) => (
+                <div key={c.id} className="res-modal-item">
+                  <strong>{(rooms[c.room] || {}).name || `Room ${c.room}`}</strong>
+                  <span>{dateLabel(c.date)} · {fmt(c.start)} – {fmt(c.start + c.len)}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="res-modal-actions">
+              <Link to={myReservationsPath} className="res-btn-view">
+                View reservations
+              </Link>
+              <button
+                type="button"
+                className="res-btn-close"
+                onClick={() => setDone(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

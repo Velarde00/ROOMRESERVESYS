@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "@/context/Authcontext.jsx";
+import { useAuth } from "@/context/useAuth.js";
 import "./Sidebar.css";
-import API_URL from "@/config/api.js";
+import api from "@/services/api.js";
 
 // Named icon set shared by the sidebar and other tables.
 const ICONS = {
@@ -29,11 +29,23 @@ const adminLinks = [
 	["Manage Reservation", "/manage-reservations", "calendar"],
 	["Room Control", "/room-control", "room"],
 	["User Control", "/user-control", "users"],
+	["Semesters", "/admin/semesters", "calendar"],
+	["Audit Logs", "/admin/audit-logs", "logs"],
+	["Verifications", "/admin/verifications", "profile"],
 ];
 
 const userLinks = [
 	["Find a room", "/userRoom", "room"],
 	["My Reservations", "/my-reservations", "calendar"],
+	["History", "/history", "logs"],
+	["Verification", "/verification", "profile"],
+];
+
+const facultyLinks = [
+	["Find a room", "/faculty-dashboard", "room"],
+	["My Reservations", "/faculty-my-reservations", "calendar"],
+	["History", "/history", "logs"],
+	["Verification", "/verification", "profile"],
 ];
 
 function Bell() {
@@ -44,11 +56,7 @@ function Bell() {
 
 	const loadNotifications = async () => {
 		try {
-			const response = await fetch(`${API_URL}/notifications`, {
-				credentials: "include",
-			});
-			if (!response.ok) return;
-			const data = await response.json();
+			const data = await api("/notifications");
 			setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
 		} catch (error) {
 			console.error("Unable to load notifications:", error);
@@ -81,10 +89,7 @@ function Bell() {
 				current.map((notification) => ({ ...notification, is_read: true })),
 			);
 			try {
-				await fetch(`${API_URL}/notifications/read`, {
-					method: "POST",
-					credentials: "include",
-				});
+				await api("/notifications/read", { method: "POST" });
 			} catch (error) {
 				console.error("Unable to mark notifications as read:", error);
 			}
@@ -123,32 +128,40 @@ function Bell() {
 }
 
 function Sidebar() {
-	const { role, logout: contextLogout } = useAuth() || {};
+	const { user, role, logout } = useAuth();
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
+	const [showMobileMore, setShowMobileMore] = useState(false);
 
 	const normalizedPath = pathname.replace(/\/+$/, "").toLowerCase() || "/";
+	const normalizedRole = String(role ?? "").trim().toLowerCase();
+
 	const isAdmin =
-		String(role ?? "").trim().toLowerCase() === "admin" ||
+		normalizedRole === "admin" ||
 		adminLinks.some(([, to]) => {
 			const adminPath = to.toLowerCase();
 			return normalizedPath === adminPath || normalizedPath.startsWith(`${adminPath}/`);
 		});
-	const links = isAdmin ? adminLinks : userLinks;
-	const home = isAdmin ? "/AdminDash" : "/userRoom";
 
-	let user = {};
-	try { user = JSON.parse(sessionStorage.getItem("user") || "{}"); } catch { /* ignore bad data */ }
+	const isFaculty =
+		!isAdmin &&
+		(normalizedRole === "faculty" ||
+			facultyLinks.some(([, to]) => {
+				const fp = to.toLowerCase();
+				return normalizedPath === fp || normalizedPath.startsWith(`${fp}/`);
+			}));
+
+	const links = isAdmin ? adminLinks : isFaculty ? facultyLinks : userLinks;
+	const home = isAdmin ? "/AdminDash" : isFaculty ? "/faculty-dashboard" : "/userRoom";
+	const mobileLinks = links.slice(0, 4);
+	const extraMobileLinks = links.slice(4);
+
 	const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || "User";
 	const roleLabel = user.role ? user.role[0].toUpperCase() + user.role.slice(1).toLowerCase() : "User";
 
-	const logout = async () => {
+	const handleLogout = async () => {
 		try {
-			if (contextLogout) {
-				await contextLogout();
-			} else {
-				sessionStorage.removeItem("user");
-			}
+			await logout();
 		} finally {
 			navigate("/login");
 		}
@@ -176,7 +189,7 @@ function Sidebar() {
 						<Link to="/profile" className="sb-icon" aria-label="Profile"><Icon name="profile" /></Link>
 						<span className="sb-name">{name}<small>{roleLabel}</small></span>
 						<Link to="/settings" aria-label="Settings" className="sb-icon"><Icon name="settings" /></Link>
-						<button className="sb-icon" onClick={logout} aria-label="Log out"><Icon name="logout" /></button>
+						<button className="sb-icon" onClick={handleLogout} aria-label="Log out"><Icon name="logout" /></button>
 					</div>
 				</div>
 			</aside>
@@ -186,13 +199,14 @@ function Sidebar() {
 				<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>Roomly</NavLink>
 				<div className="sb-group">
 					<Bell />
-					<button className="sb-icon" onClick={logout} aria-label="Log out"><Icon name="logout" /></button>
+					<button className="sb-icon" onClick={handleLogout} aria-label="Log out"><Icon name="logout" /></button>
 				</div>
 			</header>
 			<nav className="mobile-tabs">
-				{links.map(([label, to, icon]) => (
+				{mobileLinks.map(([label, to, icon]) => (
 					<NavLink key={to} to={to} className="mobile-tab"><Icon name={icon} />{label}</NavLink>
 				))}
+				{extraMobileLinks.length > 0 && <div className="mobile-more"><button type="button" className="mobile-tab" onClick={() => setShowMobileMore((current) => !current)} aria-expanded={showMobileMore}><Icon name="logs" />More</button>{showMobileMore && <div className="mobile-more-menu">{extraMobileLinks.map(([label, to, icon]) => <NavLink key={to} to={to} className="mobile-more-link" onClick={() => setShowMobileMore(false)}><Icon name={icon} />{label}</NavLink>)}</div>}</div>}
 			</nav>
 		</>
 	);
