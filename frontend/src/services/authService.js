@@ -1,74 +1,36 @@
 
-import API_URL from "@/config/api.js";
+import api from "@/services/api.js";
 
 // Send registration details to the backend.
 export async function registerUser(userData) {
-  const response = await fetch(`${API_URL}/auth/register`, {
+  return api("/auth/register", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify(userData),
+    body: userData,
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Registration failed.");
-  }
-
-  return data;
 }
 
 // Send login credentials to the backend.
-export async function loginUser(email, password) {
-  const response = await fetch(`${API_URL}/auth/login`, {
+export async function loginUser(email, password, remember) {
+  return api("/auth/login", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify({ email, password }),
+    body: { email, password, remember },
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Login failed.");
-  }
-
-  return data;
 }
 
 // Get the currently authenticated user.
 export async function getCurrentUser() {
-  const response = await fetch(`${API_URL}/auth/me`, {
-    method: "GET",
-    credentials: "include",
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Unable to retrieve user.");
-  }
-
-  return data;
+  return api("/auth/me");
 }
 
 // Log out the current user.
 export async function logoutUser() {
-  const response = await fetch(`${API_URL}/auth/logout`, {
+  return api("/auth/logout", {
     method: "POST",
-    credentials: "include",
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Logout failed.");
-  }
-
-  return data;
 }
+
+// POST /api/auth/forgot-password
+export const forgotPassword = (email) => api("/auth/forgot-password", { method: "POST", body: { email } });
+
+// POST /api/auth/reset-password
+export const resetPassword = (token, newPassword) => api("/auth/reset-password", { method: "POST", body: { token, newPassword } });

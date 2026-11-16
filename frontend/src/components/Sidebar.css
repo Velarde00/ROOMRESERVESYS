@@ -249,6 +249,43 @@ body {
 		color: var(--green);
 		font-weight: 600;
 	}
+
+	.mobile-more {
+		position: relative;
+		flex: 1;
+	}
+
+	.mobile-more .mobile-tab {
+		width: 100%;
+		border: 0;
+		background: transparent;
+	}
+
+	.mobile-more-menu {
+		position: absolute;
+		right: 8px;
+		bottom: calc(100% + 8px);
+		min-width: 160px;
+		padding: 6px;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		box-shadow: 0 8px 22px rgba(15, 42, 32, .16);
+	}
+
+	.mobile-more-link {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 10px;
+		border-radius: 7px;
+		color: var(--ink);
+		font-size: 12px;
+		text-decoration: none;
+	}
+
+	.mobile-more-link:hover { background: #EDE9DF; }
+	.mobile-more-link svg { width: 17px; height: 17px; }
 }
 
 .sidebar {

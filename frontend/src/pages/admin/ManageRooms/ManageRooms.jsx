@@ -4,6 +4,8 @@ import "@/pages/admin/Components/Buttons.css";
 import "@/pages/admin/Components/Status.css";
 import "./ManageRooms.css";
 import API_URL from "@/config/api.js";
+import { apiErrorMessage } from "@/services/api.js";
+import { createRoomBlackout, deleteRoomBlackout, getRoomBlackouts } from "@/services/roomBlackoutService.js";
 
 const today = new Date().toISOString().slice(0, 10);
 const PAGE_SIZE = 7;
@@ -229,6 +231,11 @@ export default function RoomControl() {
   const [editDraft, setEditDraft] = useState(EMPTY_ROOM);
   const [createOpen, setCreateOpen] = useState(false);
   const [newRoom, setNewRoom] = useState(EMPTY_ROOM);
+  const [blackoutRoom, setBlackoutRoom] = useState(null);
+  const [blackouts, setBlackouts] = useState([]);
+  const [blackoutError, setBlackoutError] = useState("");
+  const [blackoutLoading, setBlackoutLoading] = useState(false);
+  const [blackoutDraft, setBlackoutDraft] = useState({ start_date: today, end_date: today, start_time: "07:00", end_time: "08:00", reason: "" });
 
   useEffect(() => {
     async function loadData() {
@@ -269,6 +276,19 @@ export default function RoomControl() {
 
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (!blackoutRoom) return;
+    const timer = setTimeout(() => {
+      setBlackoutLoading(true);
+      setBlackoutError("");
+      getRoomBlackouts(blackoutRoom.room_id)
+        .then((data) => setBlackouts(data.blackouts || []))
+        .catch((err) => setBlackoutError(apiErrorMessage(err)))
+        .finally(() => setBlackoutLoading(false));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [blackoutRoom]);
 
   // Clear success messages after four seconds.
   useEffect(() => {
@@ -374,6 +394,29 @@ export default function RoomControl() {
     }
   }
 
+  async function addBlackout(event) {
+    event.preventDefault();
+    try {
+      setBlackoutError("");
+      const data = await createRoomBlackout(blackoutRoom.room_id, blackoutDraft);
+      setBlackouts((current) => [...current, data.blackout]);
+      setBlackoutDraft({ start_date: today, end_date: today, start_time: "07:00", end_time: "08:00", reason: "" });
+    } catch (err) {
+      setBlackoutError(err.data?.error || apiErrorMessage(err));
+    }
+  }
+
+  async function removeBlackout(blackout) {
+    if (!window.confirm(`Delete blackout: ${blackout.reason}?`)) return;
+    try {
+      setBlackoutError("");
+      await deleteRoomBlackout(blackout.blackout_id);
+      setBlackouts((current) => current.filter((item) => item.blackout_id !== blackout.blackout_id));
+    } catch (err) {
+      setBlackoutError(apiErrorMessage(err));
+    }
+  }
+
   return (
     <main className="room-control">
       {loading && <p>Loading rooms...</p>}
@@ -469,6 +512,9 @@ export default function RoomControl() {
                           title="Edit room"
                         >
                           Edit
+                        </button>
+                        <button type="button" className="room-secondary-btn" onClick={() => setBlackoutRoom(room)}>
+                          Blackouts
                         </button>
                       </div>
                     </td>
@@ -672,6 +718,19 @@ export default function RoomControl() {
           isCreate
           savingRoom={savingRoom}
         />
+      </Modal>
+
+      <Modal open={!!blackoutRoom} title={`Blackouts · ${blackoutRoom?.room_name ?? ""}`} onClose={() => setBlackoutRoom(null)}>
+        {blackoutRoom && <div className="room-detail-modal">
+          {blackoutError && <p role="alert">{blackoutError}</p>}
+          <form className="room-form" onSubmit={addBlackout}>
+            <div className="form-row-2"><label className="modal-field"><span>Start date</span><input type="date" value={blackoutDraft.start_date} onChange={(e) => setBlackoutDraft({ ...blackoutDraft, start_date: e.target.value })} required /></label><label className="modal-field"><span>End date</span><input type="date" value={blackoutDraft.end_date} onChange={(e) => setBlackoutDraft({ ...blackoutDraft, end_date: e.target.value })} required /></label><label className="modal-field"><span>Start time</span><input type="time" value={blackoutDraft.start_time} onChange={(e) => setBlackoutDraft({ ...blackoutDraft, start_time: e.target.value })} required /></label><label className="modal-field"><span>End time</span><input type="time" value={blackoutDraft.end_time} onChange={(e) => setBlackoutDraft({ ...blackoutDraft, end_time: e.target.value })} required /></label></div>
+            <label className="modal-field"><span>Reason</span><input value={blackoutDraft.reason} onChange={(e) => setBlackoutDraft({ ...blackoutDraft, reason: e.target.value })} required /></label>
+            <button className="modal-submit-create">Add blackout</button>
+          </form>
+          <h3 style={{ marginTop: 18 }}>Scheduled blackouts</h3>
+          {blackoutLoading ? <p>Loading blackouts...</p> : blackouts.length ? <ul className="logs-list">{blackouts.map((blackout) => <li className="log-entry" key={blackout.blackout_id}><span>{blackout.start_date} {blackout.start_time} to {blackout.end_date} {blackout.end_time}</span><span>{blackout.reason}</span><button className="room-secondary-btn" onClick={() => removeBlackout(blackout)}>Delete</button></li>)}</ul> : <p className="logs-empty">No blackouts scheduled.</p>}
+        </div>}
       </Modal>
     </main>
   );

@@ -9,6 +9,13 @@ import {
 
 import Login from "@/pages/authentication/Login";
 import Register from "@/pages/authentication/Register";
+import ForgotPassword from "@/pages/authentication/ForgotPassword";
+import ResetPassword from "@/pages/authentication/ResetPassword";
+import Profile from "@/pages/user/Profile";
+import Settings from "@/pages/user/Settings";
+import Help from "@/pages/user/Help";
+import History from "@/pages/user/History";
+import Verification from "@/pages/user/Verification";
 import "./App.css";
 import UserRoom from "@/pages/user/BrowseRooms/BrowseRooms";
 import UserReservations from "@/pages/user/MyReservations/MyReservations";
@@ -18,11 +25,14 @@ import AdminAnalytics from "@/pages/admin/Analytics/Analytics";
 import ManageReservation from "@/pages/admin/ManageReservation/ManageReservation";
 import RoomControl from "@/pages/admin/ManageRooms/ManageRooms";
 import UserControl from "@/pages/admin/ManageUsers/ManageUsers";
+import Semesters from "@/pages/admin/Semesters/Semesters";
+import AuditLogs from "@/pages/admin/AuditLogs/AuditLogs";
+import AdminVerifications from "@/pages/admin/Verifications/Verifications";
 import SideBar from "@/components/sidebar";
-
+import { AdminRoute, FacultyRoute, ProtectedRoute, UserRoute } from "@/components/ProtectedRoute";
 
 // Shows the navbar + sidebar around every page placed inside it.
-// Same layout for user and admin pages: the sidebar picks its links itself.
+// Same layout for user, faculty, and admin pages: the sidebar picks its links based on role.
 function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -30,29 +40,9 @@ function Layout() {
     <div className="app-shell">
       <SideBar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="app-main">
-        <Outlet /> {/* the current page appears here */}
+        <Outlet />
       </div>
     </div>
-  );
-}
-
-// Temporary page. Replace it with the real page when it's ready.
-function Soon({ title }) {
-  return (
-    <main className="dashboard">
-      <h1>{title}</h1>
-      <p>This page is not built yet.</p>
-    </main>
-  );
-}
-
-function FacultyDashboard() {
-  return (
-    <main className="dashboard-page">
-      <h1>Faculty Dashboard</h1>
-      <p>Welcome to RoomReserve!</p>
-      <p>You are logged in as faculty.</p>
-    </main>
   );
 }
 
@@ -64,25 +54,45 @@ function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
 
           {/* Every page gets the navbar and sidebar from Layout */}
-          <Route element={<Layout />}>
-            <Route path="/userRoom" element={<UserRoom />} />
-            <Route path="/reservation" element={<Reservation title="Make a reservation" />} />
+          <Route element={<ProtectedRoute />}>
+            <Route element={<Layout />}>
+            <Route element={<UserRoute />}>
+            {/* Student routes */}
+              <Route path="/userRoom" element={<UserRoom />} />
+            <Route path="/reservation" element={<Reservation />} />
             <Route path="/my-reservations" element={<UserReservations />} />
-            <Route path="/history" element={<Soon title="History" />} />
-            <Route path="/profile" element={<Soon title="Profile" />} />
-            <Route path="/help" element={<Soon title="Help" />} />
-            <Route path="/settings" element={<Soon title="Settings" />} />
+            <Route path="/history" element={<History />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/help" element={<Help />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/verification" element={<Verification />} />
 
-            <Route path="/AdminDash" element={<AdminDash />} />
-            <Route path="/admin-analytics" element={<AdminAnalytics />} />
-            <Route path="/manage-reservations" element={<ManageReservation />} />
-            <Route path="/room-control" element={<RoomControl />} />
-            <Route path="/user-control" element={<UserControl />} />
+            {/* Faculty routes — reuse the same pages; role context is read from session */}
+            </Route>
+
+            <Route element={<FacultyRoute />}>
+            <Route path="/faculty-dashboard" element={<UserRoom />} />
+            <Route path="/faculty-reservation" element={<Reservation />} />
+            <Route path="/faculty-my-reservations" element={<UserReservations />} />
+            </Route>
+
+            <Route element={<AdminRoute />}>
+              {/* Admin routes */}
+              <Route path="/AdminDash" element={<AdminDash />} />
+              <Route path="/admin-analytics" element={<AdminAnalytics />} />
+              <Route path="/manage-reservations" element={<ManageReservation />} />
+              <Route path="/room-control" element={<RoomControl />} />
+              <Route path="/user-control" element={<UserControl />} />
+              <Route path="/admin/semesters" element={<Semesters />} />
+              <Route path="/admin/audit-logs" element={<AuditLogs />} />
+              <Route path="/admin/verifications" element={<AdminVerifications />} />
+            </Route>
+            </Route>
           </Route>
-
-          <Route path="/faculty-dashboard" element={<FacultyDashboard />} />
 
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>

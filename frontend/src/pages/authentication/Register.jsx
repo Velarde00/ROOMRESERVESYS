@@ -7,9 +7,7 @@ import AuthHero, {
   Submit,
 } from "./AuthHero.jsx";
 import "./auth.css";
-import API_URL from "@/config/api.js";
-
-const REGISTER_API_URL = `${API_URL}/auth/register`;
+import api from "@/services/api.js";
 
 export default function Register() {
   const [f, setF] = useState({
@@ -50,13 +48,9 @@ export default function Register() {
     setLoading(true);
 
     try {
-      const res = await fetch(REGISTER_API_URL, {
+      const data = await api("/auth/register", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify({
+        body: {
           firstName: t("firstName"),
           middleName: t("middleName"),
           lastName: t("lastName"),
@@ -64,16 +58,8 @@ export default function Register() {
           schoolId: t("schoolId"),
           password: v.password,
           role: accountType,
-        }),
+        },
       });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(
-          data.message || `Registration failed (HTTP ${res.status}).`
-        );
-      }
 
       setSuccess(
         data.message ||
@@ -108,19 +94,10 @@ export default function Register() {
     setResendMessage("");
 
     try {
-      const response = await fetch(
-        `${API_URL}/auth/resend-verification`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(submittedCredentials),
-        },
-      );
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to resend verification email.");
-      }
+      const data = await api("/auth/resend-verification", {
+        method: "POST",
+        body: submittedCredentials,
+      });
 
       setResendMessage(data.message);
     } catch (err) {

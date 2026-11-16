@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Modal from "@/components/Modal.jsx";
+import { useAuth } from "@/context/useAuth.js";
 // Shared reservation API
 import {
   cancelReservation,
@@ -208,6 +209,10 @@ function ReservationCard({ item, i, onAskCancel }) {
 }
 
 export default function UserReservations() {
+  const { role } = useAuth();
+  const isFaculty = String(role ?? "").trim().toLowerCase() === "faculty";
+  const browseRoomsPath = isFaculty ? "/faculty-dashboard" : "/userRoom";
+
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -368,7 +373,7 @@ export default function UserReservations() {
           <p className="mr-eyebrow">History</p>
           <h1 className="mr-title">My reservations</h1>
         </div>
-        <Link to="/userRoom" className="mr-new">
+        <Link to={browseRoomsPath} className="mr-new">
           <Icon name="plus" /> New request
         </Link>
       </header>
@@ -469,7 +474,7 @@ export default function UserReservations() {
               : "Try adjusting your search, facility, or status filter."}
           </p>
           {filter === "all" && !search && facility === "all" && (
-            <Link to="/userRoom" className="mr-new">
+            <Link to={browseRoomsPath} className="mr-new">
               Find a room
             </Link>
           )}
