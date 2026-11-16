@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import "./Modal.css";
 
-export default function Modal({ open, title, onClose, children }) {
+export default function Modal({ open, title, onClose, children, className = "" }) {
 	const dialogRef = useRef(null);
 	useEffect(() => {
 		if (!open) return;
@@ -24,7 +24,7 @@ export default function Modal({ open, title, onClose, children }) {
 
 	return (
 		<div className="modal-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
-			<section className="modal" ref={dialogRef} role="dialog" aria-modal="true">
+			<section className={`modal ${className}`.trim()} ref={dialogRef} role="dialog" aria-modal="true">
 				<header className="modal-head">
 					<h3>{title}</h3>
 					<button className="modal-close" onClick={onClose} aria-label="Close">✕</button>

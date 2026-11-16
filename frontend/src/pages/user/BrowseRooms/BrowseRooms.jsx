@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import "./BrowseRooms.css";
 import API_URL from "@/config/api.js";
 import { useAuth } from "@/context/useAuth.js";
@@ -101,7 +101,7 @@ const bookedAt = (roomId, date, from, to, bookings) =>
       toMinutes(to) > toMinutes(b.start_time),
   );
 // carry = chosen date/time, passed on to the reservation form
-function RoomCard({ room, carry, i }) {
+function RoomCard({ room, carry, i, selected }) {
   const status = room.status === "MAINTENANCE" ? ["Maintenance", "off"] : room.status === "INACTIVE" ? ["Inactive", "off"] : ["Active", "free"];
   const available = room.status === "ACTIVE";
   const Tag = available ? Link : "div";
@@ -116,14 +116,15 @@ function RoomCard({ room, carry, i }) {
 
   return (
     <Tag
-      className={`rooms-card${available ? "" : " rooms-card-inactive"}`}
+      className={`rooms-card${available ? "" : " rooms-card-inactive"}${selected ? " rooms-card-selected" : ""}`}
       style={{ "--i": i % 12 }}
       {...props}
     >
       <div className="rooms-card-top">
         <span className="rooms-code">{room.code}</span>
-        <span className={`rooms-status rooms-status-${status[1]}`}>
-          {status[0]}
+        <span className="rooms-card-statuses">
+          {selected && <span className="rooms-selected-badge">Selected</span>}
+          <span className={`rooms-status rooms-status-${status[1]}`}>{status[0]}</span>
         </span>
       </div>
       <h2 className="rooms-name">{room.name}</h2>
@@ -148,7 +149,12 @@ function RoomCard({ room, carry, i }) {
 
 export default function UserRoom() {
 	const { user } = useAuth();
-  const [f, setF] = useState(INIT);
+  const [searchParams] = useSearchParams();
+  const selectedRoomId = searchParams.get("room") || "";
+  const [f, setF] = useState(() => ({
+    ...INIT,
+    query: selectedRoomId ? `ROOM-${selectedRoomId}` : "",
+  }));
   const [open, setOpen] = useState(null);
 
   const [roomsData, setRoomsData] = useState([]);
@@ -482,6 +488,7 @@ export default function UserRoom() {
               room={room}
               carry={carry}
               i={i}
+              selected={String(room.id) === selectedRoomId}
             />
           ))}
         </section>

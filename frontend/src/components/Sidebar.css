@@ -1,14 +1,14 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
 
 :root {
-	--page: #000000;
-	--surface: #f2f2f1;
-	--line: #e3ded1;
-	--ink: #0F2A20;
+	--page: #f5f3ee;
+	--surface: #fcfbf8;
+	--line: #e6e2d8;
+	--ink: #113825;
 	--muted: #6B7280;
-	--green: #1b5339;
-	--dark: #0A2A21;
-	--dark-active: #173A30;
+	--green: #166534;
+	--dark: #0d2d20;
+	--dark-active: #1b4d35;
 }
 
 body {
@@ -21,7 +21,7 @@ body {
    login/register render no shell, so they stay full-width. */
 .app-shell {
 	min-height: 100vh;
-	padding-left: 255px;
+	padding-left: 234px;
 }
 
 .eyebrow {
@@ -37,7 +37,7 @@ body {
 	position: fixed;
 	top: 0;
 	left: 0;
-	width: 255px;
+	width: 234px;
 	height: 100vh;
 	padding: 20px 14px;
 	box-sizing: border-box;
@@ -45,6 +45,7 @@ body {
 	flex-direction: column;
 	background: var(--dark);
 	color: #bad1c5;
+	border-right: 1px solid rgba(255, 255, 255, .08);
 }
 
 .sb-header {
@@ -145,6 +146,7 @@ body {
 	background: var(--dark-active);
 	color: #F4F7F5;
 	font-weight: 600;
+	box-shadow: inset 3px 0 #a9c7aa;
 }
 
 .sb-account {

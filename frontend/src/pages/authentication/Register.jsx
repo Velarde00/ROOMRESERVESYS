@@ -1,5 +1,5 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import AuthHero, {
   Field,
   PasswordField,
@@ -8,103 +8,292 @@ import AuthHero, {
 } from "./AuthHero.jsx";
 import "./auth.css";
 import api from "@/services/api.js";
+import { getPublicColleges } from "@/services/collegeService.js";
+
+const readSessionValue = (key) => {
+  try {
+    return sessionStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+};
+const readPendingRole = () => {
+  const role = readSessionValue("roomreserve_pending_registration_role");
+  return role === "FACULTY" ? role : "STUDENT";
+};
 
 export default function Register() {
-  const [f, setF] = useState({
-    email: "",
-    schoolId: "",
-  });
-
-  const [accountType, setAccountType] = useState("STUDENT");
+  const navigate = useNavigate();
+  const [formValues, setFormValues] = useState({ email: "", schoolId: "" });
+  const [accountType, setAccountType] = useState(readPendingRole);
+  const [colleges, setColleges] = useState([]);
+  const [selectedCollegeId, setSelectedCollegeId] = useState("");
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState("");
+  const [collegesLoading, setCollegesLoading] = useState(true);
+  const [collegesError, setCollegesError] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [loading, setLoading] = useState(false);
   const [submittedCredentials, setSubmittedCredentials] = useState(null);
-  const [resendMessage, setResendMessage] = useState("");
+  const [pendingEmail, setPendingEmail] = useState(() => readSessionValue("roomreserve_pending_registration"));
+  const [registrationStartedAt, setRegistrationStartedAt] = useState(() =>
+    Number(readSessionValue("roomreserve_registration_started")) || 0,
+  );
+  const [loading, setLoading] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
+  const [resendMessage, setResendMessage] = useState("");
+  const [cooldown, setCooldown] = useState(0);
 
-  const on = (k) => (e) =>
-    setF((prev) => ({ ...prev, [k]: e.target.value }));
+  useEffect(() => {
+    let active = true;
+    const loadColleges = async () => {
+      try {
+        setCollegesError("");
+        const list = await getPublicColleges();
+        if (!active) return;
+        setColleges(list);
+        const firstCollege = list[0];
+        setSelectedCollegeId(firstCollege ? String(firstCollege.college_id) : "");
+        setSelectedDepartmentId(
+          firstCollege?.departments?.[0]
+            ? String(firstCollege.departments[0].department_id)
+            : "",
+        );
+      } catch (requestError) {
+        if (active) {
+          setCollegesError(requestError.message || "Unable to load active colleges.");
+        }
+      } finally {
+        if (active) setCollegesLoading(false);
+      }
+    };
+    void loadColleges();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timeoutId = setTimeout(() => {
+      setCooldown((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => clearTimeout(timeoutId);
+  }, [cooldown]);
+
+  useEffect(() => {
+    if (!pendingEmail || !registrationStartedAt) return undefined;
+    let handled = false;
+    const handleVerified = (event) => {
+      if (
+        handled ||
+        event?.type !== "EMAIL_VERIFIED" ||
+        !Number.isFinite(Number(event.timestamp)) ||
+        Number(event.timestamp) < registrationStartedAt ||
+        (event.email && String(event.email).toLowerCase() !== pendingEmail.toLowerCase())
+      ) return;
+
+      handled = true;
+      try {
+        sessionStorage.removeItem("roomreserve_pending_registration");
+        sessionStorage.removeItem("roomreserve_registration_started");
+        sessionStorage.removeItem("roomreserve_pending_registration_role");
+      } catch (storageError) {
+        console.warn("Unable to clear pending registration details:", storageError);
+      }
+      navigate(`/login?emailVerified=1&email=${encodeURIComponent(pendingEmail)}`, { replace: true });
+    };
+    const onMessage = (event) => handleVerified(event.data);
+    const onStorage = (event) => {
+      if (event.key !== "roomreserve_auth" || !event.newValue) return;
+      try {
+        handleVerified(JSON.parse(event.newValue));
+      } catch (storageError) {
+        console.warn("Unable to read email verification event:", storageError);
+      }
+    };
+
+    let channel;
+    if ("BroadcastChannel" in window) {
+      channel = new BroadcastChannel("roomreserve_auth");
+      channel.addEventListener("message", onMessage);
+    }
+    window.addEventListener("storage", onStorage);
+    try {
+      handleVerified(JSON.parse(localStorage.getItem("roomreserve_auth") || "null"));
+    } catch (storageError) {
+      console.warn("Unable to check for a recent email verification event:", storageError);
+    }
+    return () => {
+      channel?.close();
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [navigate, pendingEmail, registrationStartedAt]);
+
+  const currentCollege = colleges.find(
+    (college) => String(college.college_id) === selectedCollegeId,
+  );
+  const departments = currentCollege?.departments || [];
+  const on = (key) => (event) =>
+    setFormValues((previous) => ({ ...previous, [key]: event.target.value }));
+
+  const handleCollegeChange = (event) => {
+    const nextCollegeId = event.target.value;
+    const college = colleges.find((item) => String(item.college_id) === nextCollegeId);
+    setSelectedCollegeId(nextCollegeId);
+    setSelectedDepartmentId(
+      college?.departments?.[0]
+        ? String(college.departments[0].department_id)
+        : "",
+    );
+  };
+
+  async function handleSubmit(event) {
+    event.preventDefault();
     setError("");
-    setSuccess("");
 
-    const form = e.currentTarget;
-    const v = Object.fromEntries(new FormData(form));
-    const t = (k) => String(v[k] ?? "").trim();
-
-    if (v.password.length < 8) {
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    const text = (key) => String(values[key] ?? "").trim();
+    if (values.password.length < 8) {
       setError("Password must be at least 8 characters long.");
       return;
     }
-
-    if (v.password !== v.confirmPassword) {
+    if (values.password !== values.confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
+    if (!selectedCollegeId) {
+      setError("Please select your college.");
+      return;
+    }
+    if (!selectedDepartmentId) {
+      setError("Please select your academic program.");
+      return;
+    }
 
+    const startedAt = Date.now();
     setLoading(true);
-
     try {
-      const data = await api("/auth/register", {
+      try {
+        sessionStorage.setItem("roomreserve_registration_started", String(startedAt));
+      } catch (storageError) {
+        console.warn("Unable to store registration timestamp:", storageError);
+      }
+      const email = text("email");
+      await api("/auth/register", {
         method: "POST",
         body: {
-          firstName: t("firstName"),
-          middleName: t("middleName"),
-          lastName: t("lastName"),
-          email: t("email"),
-          schoolId: t("schoolId"),
-          password: v.password,
+          firstName: text("firstName"),
+          middleName: text("middleName"),
+          lastName: text("lastName"),
+          email,
+          schoolId: text("schoolId"),
+          password: values.password,
           role: accountType,
+          college_id: Number(selectedCollegeId),
+          department_id: Number(selectedDepartmentId),
         },
       });
 
-      setSuccess(
-        data.message ||
-          "Verification email sent. It may take several minutes to arrive."
-      );
-      setSubmittedCredentials({
-        email: t("email"),
-        password: v.password,
-      });
-
-      form.reset();
-      setF({ email: "", schoolId: "" });
-      setAccountType("STUDENT");
-    } catch (err) {
+      setSubmittedCredentials({ email, password: values.password });
+      setPendingEmail(email);
+      setRegistrationStartedAt(startedAt);
+      setResendMessage("");
+      setCooldown(60);
+      try {
+        sessionStorage.setItem("roomreserve_pending_registration", email);
+        sessionStorage.setItem("roomreserve_pending_registration_role", accountType);
+      } catch (storageError) {
+        console.warn("Unable to save the pending registration email:", storageError);
+      }
+    } catch (requestError) {
+      try {
+        sessionStorage.removeItem("roomreserve_registration_started");
+      } catch (storageError) {
+        console.warn("Unable to clear registration timestamp:", storageError);
+      }
       setError(
-        err.name === "TypeError"
+        requestError.data?.message ||
+        requestError.data?.error ||
+        (requestError.name === "TypeError"
           ? "Cannot connect to the server. Check that the backend is running and CORS is allowed."
-          : err.message
+          : requestError.message || "Registration failed. Please try again."),
       );
     } finally {
       setLoading(false);
     }
-
   }
 
   async function resendVerification() {
-    if (!submittedCredentials) return;
-
+    if (!submittedCredentials || cooldown > 0) return;
     setResendLoading(true);
-    setSuccess("");
     setError("");
     setResendMessage("");
-
     try {
       const data = await api("/auth/resend-verification", {
         method: "POST",
         body: submittedCredentials,
       });
-
-      setResendMessage(data.message);
-    } catch (err) {
-      setResendMessage(err.message);
+      setResendMessage(data.message || "A new verification email has been sent.");
+      setCooldown(60);
+    } catch (requestError) {
+      setError(
+        requestError.data?.message ||
+        requestError.data?.error ||
+        requestError.message ||
+        "Unable to resend verification email.",
+      );
     } finally {
       setResendLoading(false);
     }
+  }
+
+  if (pendingEmail) {
+    return (
+      <AuthHero
+        title="Check your inbox"
+        subtitle="Verification email sent. Please check your inbox and click 'Verify My Email' to continue."
+        switchText="Already verified?"
+        switchTo={`/login?email=${encodeURIComponent(pendingEmail)}`}
+        switchLabel="Sign in"
+      >
+        <div className="auth-confirmation-box">
+          <div className="auth-success-badge" aria-hidden="true">✓</div>
+          <p className="auth-confirmation-desc">
+            Verification email sent. Please check your inbox and click 'Verify My Email' to continue.
+          </p>
+          <div className="auth-credentials-card">
+            <p><strong>Account email:</strong> {pendingEmail}</p>
+          </div>
+          <p className="auth-confirmation-desc">
+            {accountType === "STUDENT"
+              ? "After signing in, you can upload your COR for College Admin review."
+              : "Your faculty registration will be reviewed by your College Admin."}
+          </p>
+          <Alert type="error">{error}</Alert>
+          <Alert type="success">{resendMessage}</Alert>
+          <button
+            type="button"
+            className="auth-resend"
+            onClick={resendVerification}
+            disabled={!submittedCredentials || resendLoading || cooldown > 0}
+          >
+            {!submittedCredentials
+              ? "Sign in to request another email"
+              : resendLoading
+                ? "Sending…"
+                : cooldown > 0
+                  ? `Resend available in ${cooldown}s`
+                  : "Resend verification email"}
+          </button>
+          <Link
+            to={`/login?email=${encodeURIComponent(pendingEmail)}`}
+            className="auth-link-button"
+          >
+            Back to sign in
+          </Link>
+        </div>
+      </AuthHero>
+    );
   }
 
   return (
@@ -116,125 +305,105 @@ export default function Register() {
       switchLabel="Sign in"
     >
       <form className="auth-form" onSubmit={handleSubmit}>
-        {/* Account type selector */}
-        <div
-          className="account-selector"
-          role="group"
-          aria-labelledby="account-selector-label"
-        >
-          <span className="account-selector-label" id="account-selector-label">
-            Create account as
-          </span>
-
+        <div className="account-selector" role="group" aria-labelledby="account-selector-label">
+          <span className="account-selector-label" id="account-selector-label">Create account as</span>
           <div className="account-options">
-            <button
-              type="button"
-              className={`account-option ${
-                accountType === "STUDENT" ? "active" : ""
-              }`}
-              onClick={() => setAccountType("STUDENT")}
-              aria-pressed={accountType === "STUDENT"}
-              disabled={loading}
-            >
-              Student
-            </button>
-
-            <button
-              type="button"
-              className={`account-option ${
-                accountType === "FACULTY" ? "active" : ""
-              }`}
-              onClick={() => setAccountType("FACULTY")}
-              aria-pressed={accountType === "FACULTY"}
-              disabled={loading}
-            >
-              Faculty
-            </button>
+            {["STUDENT", "FACULTY"].map((role) => (
+              <button
+                key={role}
+                type="button"
+                className={`account-option ${accountType === role ? "active" : ""}`}
+                onClick={() => setAccountType(role)}
+                aria-pressed={accountType === role}
+                disabled={loading}
+              >
+                {role === "STUDENT" ? "Student" : "Faculty"}
+              </button>
+            ))}
           </div>
         </div>
 
         <div className="auth-row">
-          <Field
-            label="First name"
-            id="firstName"
-            placeholder="First name"
-            autoComplete="given-name"
-            required
-          />
-
-          <Field
-            label="Last name"
-            id="lastName"
-            placeholder="Last name"
-            autoComplete="family-name"
-            required
-          />
+          <Field label="First name" id="firstName" placeholder="First name" autoComplete="given-name" required />
+          <Field label="Last name" id="lastName" placeholder="Last name" autoComplete="family-name" required />
         </div>
-
-        <Field
-          label="Middle name (optional)"
-          id="middleName"
-          placeholder="Middle name"
-          autoComplete="additional-name"
-        />
-
+        <Field label="Middle name (optional)" id="middleName" placeholder="Middle name" autoComplete="additional-name" />
         <Field
           label="School email"
           id="email"
           type="email"
           placeholder="name@school.edu"
           autoComplete="email"
-          value={f.email}
+          value={formValues.email}
           onChange={on("email")}
           required
         />
-
         <Field
-          label="School / User ID"
+          label="School ID"
           id="schoolId"
           placeholder="Enter your school ID"
           autoComplete="off"
-          value={f.schoolId}
+          value={formValues.schoolId}
           onChange={on("schoolId")}
           required
         />
 
-        <div className="auth-row">
-          <PasswordField
-            label="Password"
-            id="password"
-            placeholder="Min. 8 characters"
-            autoComplete="new-password"
-            minLength={8}
-            required
-          />
+        <div className="auth-field">
+          <div className="auth-label"><label htmlFor="college_id">College</label></div>
+          <div className="auth-input-wrap auth-select-wrap">
+            <select
+              className="auth-input auth-select"
+              id="college_id"
+              name="college_id"
+              value={selectedCollegeId}
+              onChange={handleCollegeChange}
+              disabled={collegesLoading || colleges.length === 0}
+              required
+            >
+              <option value="">{collegesLoading ? "Loading colleges…" : "Select your college"}</option>
+              {colleges.map((college) => (
+                <option key={college.college_id} value={college.college_id}>
+                  {college.college_code ? `${college.college_code} — ` : ""}{college.college_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-          <PasswordField
-            label="Confirm password"
-            id="confirmPassword"
-            placeholder="Repeat password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-          />
+        <div className="auth-field">
+          <div className="auth-label"><label htmlFor="department_id">Academic program</label></div>
+          <div className="auth-input-wrap auth-select-wrap">
+            <select
+              className="auth-input auth-select"
+              id="department_id"
+              name="department_id"
+              value={selectedDepartmentId}
+              onChange={(event) => setSelectedDepartmentId(event.target.value)}
+              disabled={collegesLoading || departments.length === 0}
+              required
+            >
+              <option value="">{departments.length ? "Select your program" : "No programs available"}</option>
+              {departments.map((department) => (
+                <option key={department.department_id} value={department.department_id}>
+                  {department.program_code ? `${department.program_code} — ` : ""}{department.department_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {!collegesLoading && colleges.length === 0 && (
+          <Alert type="error">{collegesError || "No active colleges are available for registration."}</Alert>
+        )}
+        {collegesError && <Alert type="error">{collegesError}</Alert>}
+
+        <div className="auth-row">
+          <PasswordField label="Password" id="password" placeholder="Min. 8 characters" autoComplete="new-password" minLength={8} required />
+          <PasswordField label="Confirm password" id="confirmPassword" placeholder="Repeat password" autoComplete="new-password" minLength={8} required />
         </div>
 
         <Alert type="error">{error}</Alert>
-        <Alert type="success">{success}</Alert>
-        {submittedCredentials && (
-          <button
-            type="button"
-            className="auth-resend"
-            onClick={resendVerification}
-            disabled={resendLoading}
-          >
-            {resendLoading ? "Sending…" : "Resend verification email"}
-          </button>
-        )}
-        <Alert type="success">{resendMessage}</Alert>
-
-        <Submit loading={loading}>
-          {loading ? "Creating account…" : "Create account"}
+        <Submit loading={loading || collegesLoading}>
+          {loading ? "Creating account…" : collegesLoading ? "Loading colleges…" : "Create account"}
         </Submit>
       </form>
     </AuthHero>

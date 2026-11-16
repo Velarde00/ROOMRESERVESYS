@@ -8,8 +8,35 @@ export const listVerifications = (status) => api(`/institutional-verifications${
 export const reviewVerification = (verificationId, status, remarks) => api(`/institutional-verifications/${verificationId}/review`, { method: "PATCH", body: { status, remarks } });
 
 export async function getVerificationOverview() {
-  const [profile, semester] = await Promise.all([getProfile(), getCurrentSemester()]);
-  return { user: profile.user, semester };
+  const [profile, semester] = await Promise.all([
+    getProfile(),
+    getCurrentSemester(),
+  ]);
+  const user = profile.user || profile;
+  const verificationId = user.verificationId ?? user.verification_id ??
+    user.institutionalVerificationId ?? null;
+  const status = user.institutionalStatus ?? user.institutional_status ??
+    user.verification_status ?? (user.is_verified === true ? "APPROVED" : "PENDING");
+  const remarks = user.institutionalRemarks ?? user.institutional_remarks ?? null;
+  const verification = verificationId
+    ? {
+        verification_id: verificationId,
+        status,
+        remarks,
+        college_name: user.collegeName ?? user.college_name ?? null,
+      }
+    : null;
+
+  return {
+    user: {
+      ...user,
+      institutionalVerificationId: verificationId,
+      institutionalStatus: status,
+      institutionalRemarks: remarks,
+    },
+    semester,
+    verification,
+  };
 }
 
 // POST /api/institutional-verifications/:id/documents (multipart field: document)

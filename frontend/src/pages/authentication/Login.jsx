@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/useAuth.js";
+import Modal from "@/components/Modal.jsx";
+import { getCurrentSemester } from "@/services/semesterService.js";
 import AuthHero, { Field, PasswordField, Alert, Submit } from "./AuthHero.jsx";
 import "./auth.css";
 import { loginUser } from "@/services/authService.js";
@@ -16,6 +18,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+  const [rolloverSemester, setRolloverSemester] = useState(null);
   const [email] = useState(saved); // prefilled when "Remember me" was used
   const location = useLocation();
   const navigate = useNavigate();
@@ -26,7 +29,7 @@ export default function Login() {
       ? "This verification link is invalid, expired, or already used."
       : "";
   const verificationSuccess =
-    verification === "success"
+    verification === "success" || new URLSearchParams(location.search).get("emailVerified") === "1"
       ? "Email verified successfully. You can now log in."
       : "";
 
@@ -42,7 +45,7 @@ export default function Login() {
     try {
       const data = await loginUser(email, String(fd.get("password")), remember);
 
-      const role = String(data.user?.role || "").toLowerCase();
+      const role = String(data.user?.role || data.user?.role_name || "").toLowerCase().replace(/[-\s]/g, "_");
       if (!role) return setError("Login response did not include account information.");
       if (!HOME[role]) return setError("This account type is not supported yet.");
 
@@ -54,7 +57,42 @@ export default function Login() {
         console.warn("Unable to save the remembered email:", storageError);
       }
       login(data.user);
-      navigate(HOME[role]);
+      const rawStatus = data.user?.verification_status ??
+        data.user?.institutionalStatus ??
+        data.user?.institutional_status;
+      const verificationStatus = String(
+        rawStatus ?? (data.user?.is_verified === true ? "APPROVED" : "PENDING"),
+      ).toUpperCase();
+      if (role === "student") {
+        try {
+          const response = await getCurrentSemester();
+          const semester = response?.semester || response?.current_semester || response;
+          const semesterKey = semester?.semester_id ??
+            [semester?.academic_year, semester?.semester_name].filter(Boolean).join(" - ");
+          if (semesterKey) {
+            const userKey = data.user.userId ?? data.user.user_id ?? email.toLowerCase();
+            const storageKey = `roomreserve_last_semester_${userKey}`;
+            let previousSemester;
+            try {
+              previousSemester = localStorage.getItem(storageKey);
+              localStorage.setItem(storageKey, String(semesterKey));
+            } catch (storageError) {
+              console.warn("Unable to save the current semester:", storageError);
+            }
+            if (previousSemester && previousSemester !== String(semesterKey)) {
+              setRolloverSemester(semester);
+              return;
+            }
+          }
+        } catch (semesterError) {
+          console.error("Unable to check the current semester:", semesterError);
+        }
+      }
+      navigate(
+        role === "student" && verificationStatus !== "APPROVED"
+          ? "/onboarding/upload-cor"
+          : HOME[role],
+      );
     } catch (requestError) {
       setError(requestError.data?.message || requestError.message || "Cannot connect to the server. Check that the backend is running.");
     } finally {
@@ -62,21 +100,45 @@ export default function Login() {
     }
   }
 
+  const continueToUpload = () => {
+    setRolloverSemester(null);
+    navigate("/onboarding/upload-cor", { replace: true });
+  };
+  const semesterName = rolloverSemester
+    ? [rolloverSemester.academic_year, rolloverSemester.semester_name].filter(Boolean).join(" - ")
+    : "";
+
   return (
-    <AuthHero title="Welcome back" subtitle="Sign in with your school account." switchText="Don't have an account?" switchTo="/register" switchLabel="Create an account">
-      <form className="auth-form" onSubmit={handleSubmit}>
-        <Field label="Email" id="email" type="email" placeholder="name@school.edu" autoComplete="username" defaultValue={email} required />
-        <PasswordField label="Password" id="password" placeholder="••••••••" autoComplete="current-password" required />
+    <>
+      <AuthHero title="Welcome back" subtitle="Sign in with your school account." switchText="Don't have an account?" switchTo="/register" switchLabel="Create an account">
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <Field label="Email" id="email" type="email" placeholder="name@school.edu" autoComplete="username" defaultValue={new URLSearchParams(location.search).get("email") || email} required />
+          <PasswordField label="Password" id="password" placeholder="••••••••" autoComplete="current-password" required />
 
-        <div className="auth-meta">
-          <label className="auth-check"><input type="checkbox" name="remember" defaultChecked={Boolean(email)} /> Remember me</label>
-          <Link to="/forgot-password">Forgot password?</Link>
+          <div className="auth-meta">
+            <label className="auth-check"><input type="checkbox" name="remember" defaultChecked={Boolean(email)} /> Remember me</label>
+            <Link to="/forgot-password">Forgot password?</Link>
+          </div>
+
+          <Alert type="error">{error || verificationError}</Alert>
+          <Alert type="success">{success || verificationSuccess}</Alert>
+          <Submit loading={loading}>{loading ? "Signing in…" : "Sign in"}</Submit>
+        </form>
+      </AuthHero>
+      <Modal
+        open={Boolean(rolloverSemester)}
+        title="New academic semester"
+        onClose={continueToUpload}
+      >
+        <p>
+          A new academic semester ({semesterName || "current semester"}) has started. Please upload your new COR to continue booking rooms.
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="auth-submit" onClick={continueToUpload}>
+            Upload new COR
+          </button>
         </div>
-
-        <Alert type="error">{error || verificationError}</Alert>
-        <Alert type="success">{success || verificationSuccess}</Alert>
-        <Submit loading={loading}>{loading ? "Signing in…" : "Sign in"}</Submit>
-      </form>
-    </AuthHero>
+      </Modal>
+    </>
   );
 }

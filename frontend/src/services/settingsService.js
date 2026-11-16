@@ -1,5 +1,10 @@
 const KEY = "roomreserve_notification_preferences";
-const defaults = { reservationUpdates: true, emailReminders: true };
+const defaults = {
+  reservationUpdates: true,
+  emailReminders: true,
+  reminderLeadTime: "30",
+  semesterAlerts: true,
+};
 
 export function getNotificationPreferences() {
   try {

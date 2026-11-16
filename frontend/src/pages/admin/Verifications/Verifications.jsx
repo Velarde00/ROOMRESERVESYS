@@ -47,7 +47,12 @@ export default function AdminVerifications() {
   const review = async (decision) => {
     if (decision === "REJECTED" && !remarks.trim()) return setError("Remarks are required when rejecting a verification.");
     setSending(true); setError("");
-    try { await reviewVerification(selected.verification_id, decision, remarks); setSelected(null); await load(); }
+    try {
+      const result = await reviewVerification(selected.verification_id, decision, remarks);
+      setSelected(null);
+      await load();
+      if (result.emailSent === false) setError(result.message);
+    }
     catch (requestError) { setError(errorMessage(requestError)); }
     finally { setSending(false); }
   };

@@ -69,7 +69,8 @@ function App() {
             <Route path="/profile" element={<Profile />} />
             <Route path="/help" element={<Help />} />
             <Route path="/settings" element={<Settings />} />
-            <Route path="/verification" element={<Verification />} />
+            <Route path="/onboarding/upload-cor" element={<Verification />} />
+            <Route path="/verification" element={<Navigate to="/onboarding/upload-cor" replace />} />
 
             {/* Faculty routes — reuse the same pages; role context is read from session */}
             </Route>

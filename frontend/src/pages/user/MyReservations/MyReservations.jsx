@@ -1,366 +1,189 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Modal from "@/components/Modal.jsx";
-import { useAuth } from "@/context/useAuth.js";
-// Shared reservation API
-import {
-  cancelReservation,
-  fetchReservationSuggestions,
-  fetchReservations,
-} from "@/services/reservationService.js";
+import { cancelReservation, fetchReservations } from "@/services/reservationService.js";
 import "./MyReservations.css";
 
-const FILTERS = [
-  "all",
-  "pending",
-  "approved",
-  "rejected",
-  // DONE status filter
-  "done",
-  "cancelled",
-];
-const CANCELLABLE = ["pending", "approved"];
-
-// Match facility type helper for resilient matching across room name/code/type
-const matchesFacility = (item, fac) => {
-  if (fac === "all") return true;
-  const t = (item.type || "").toLowerCase();
-  const r = (item.room || "").toLowerCase();
-  const c = (item.code || "").toLowerCase();
-  if (fac === "lab")
-    return (
-      t === "lab" ||
-      t === "laboratory" ||
-      r.includes("lab") ||
-      c.startsWith("cl")
-    );
-  if (fac === "lecture")
-    return t === "lecture" || r.includes("lecture") || c.startsWith("lh");
-  if (fac === "meeting")
-    return t === "meeting" || r.includes("meeting") || c.startsWith("mr");
-  return true;
+const DAY_NAMES = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const timeValue = (value) => String(value || "").slice(0, 5);
+const makeDateKey = (date) => [
+  date.getFullYear(),
+  String(date.getMonth() + 1).padStart(2, "0"),
+  String(date.getDate()).padStart(2, "0"),
+].join("-");
+const parseDate = (value) => {
+  const [year, month, day] = String(value || "").slice(0, 10).split("-").map(Number);
+  return new Date(year, month - 1, day);
+};
+const todayKey = () => makeDateKey(new Date());
+const formatStatus = (status) => status === "APPROVED" ? "Confirmed" : "Pending";
+const startMinute = (time) => {
+  const [hour, minute] = timeValue(time).split(":").map(Number);
+  return hour * 60 + minute;
 };
 
-// Dates are stored as "YYYY-MM-DD" and times as "HH:MM"
-const toDate = (date) => new Date(`${date}T00:00:00`);
-const formatDay = (date) => toDate(date).getDate();
-const formatMonth = (date) =>
-  toDate(date).toLocaleDateString("en-US", { month: "short" }).toUpperCase();
-const formatLongDate = (date) =>
-  toDate(date).toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-
-function formatTime(time) {
-  const [hours, minutes] = time.split(":").map(Number);
-  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours >= 12 ? "PM" : "AM"}`;
+function calendarDays(month) {
+  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = new Date(firstDay.getFullYear(), firstDay.getMonth(), 1 - firstDay.getDay());
+  return Array.from({ length: 42 }, (_, index) =>
+    new Date(start.getFullYear(), start.getMonth(), start.getDate() + index),
+  );
 }
 
-// Convert HH:MM to form hours.
-const toHours = (time) => {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours + minutes / 60;
-};
-
-// Build the prefilled booking link.
-const suggestionLink = (suggestion) =>
-  `/reservation?${new URLSearchParams({
-    room: String(suggestion.room_id),
-    date: suggestion.suggested_date,
-    from: String(toHours(suggestion.suggested_start_time)),
-    to: String(toHours(suggestion.suggested_end_time)),
-  })}`;
-
-const ICONS = {
-  plus: <path d="M12 5v14M5 12h14" />,
-  calendar: (
-    <>
+function CalendarIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M16 3v4M8 3v4M3 11h18" />
-    </>
-  ),
-  clock: (
-    <>
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7v5l3 2" />
-    </>
-  ),
-  search: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </>
-  ),
-};
+    </svg>
+  );
+}
 
-const Icon = ({ name }) => (
-  <svg className="mr-icon" viewBox="0 0 24 24" aria-hidden="true">
-    {ICONS[name]}
-  </svg>
-);
-
-function ReservationCard({ item, i, onAskCancel }) {
-  const canCancel = CANCELLABLE.includes(item.status);
-
+function PeopleIcon() {
   return (
-    <article className="mr-card" style={{ "--i": i % 12 }}>
-      <div className="mr-date" aria-hidden="true">
-        <strong>{formatDay(item.date)}</strong>
-        <span>{formatMonth(item.date)}</span>
-      </div>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
 
-      <div className="mr-body">
-        <div className="mr-head">
-          <h2>{item.room}</h2>
-          <span className={`mr-badge mr-badge-${item.status}`}>
-            {item.status}
-          </span>
-        </div>
-        <p className="mr-purpose">{item.purpose}</p>
-        <p className="mr-meta">
-          <span>
-            <Icon name="calendar" /> {formatLongDate(item.date)}
-          </span>
-          <span>
-            <Icon name="clock" /> {formatTime(item.start)}–
-            {formatTime(item.end)}
-          </span>
-          <span>{item.people} people</span>
-        </p>
-
-        {item.status === "rejected" && item.rejectionReason && (
-          <div className="mr-note mr-rejection-reason" role="note">
-            <strong>Reason for rejection:</strong>
-            <p>{item.rejectionReason}</p>
-          </div>
-        )}
-
-        {/* Suggested alternatives */}
-        {item.status === "rejected" && item.suggestions?.length > 0 && (
-          <div className="mr-suggestions" aria-label="Suggested alternatives">
-            {item.suggestions.map((suggestion) => (
-              <div
-                className="mr-note mr-suggestion"
-                key={suggestion.suggestion_id}
-              >
-                <strong>{suggestion.room_name}</strong>
-                <p>
-                  {[
-                    suggestion.room_type,
-                    suggestion.location,
-                    suggestion.capacity &&
-                      `up to ${suggestion.capacity} people`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <p>
-                  {formatLongDate(suggestion.suggested_date)} ·{" "}
-                  {formatTime(suggestion.suggested_start_time)}–
-                  {formatTime(suggestion.suggested_end_time)}
-                </p>
-                {suggestion.message && (
-                  <p className="mr-suggestion-message">
-                    Message from admin: {suggestion.message}
-                  </p>
-                )}
-                <Link
-                  to={suggestionLink(suggestion)}
-                  className="mr-new mr-suggestion-book"
-                >
-                  Book Suggested Room
-                </Link>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Suggestion load error */}
-        {item.status === "rejected" && item.suggestionsError && (
-          <div className="mr-note" role="alert">
-            {item.suggestionsError}
-          </div>
-        )}
-
-        {item.status === "cancelled" && item.cancellationReason && (
-          <div className="mr-note mr-cancellation-reason" role="note">
-            <strong>Reason for cancellation:</strong>
-            <p>{item.cancellationReason}</p>
-          </div>
-        )}
-      </div>
-
-      {/* Cancellation action */}
-      <div className="mr-actions">
-        {canCancel ? (
-          <button type="button" className="mr-btn" onClick={onAskCancel}>
-            Cancel
-          </button>
-        ) : (
-          <Link to={`/reservation?room=${item.code}`} className="mr-btn">
-            Book again
-          </Link>
-        )}
-      </div>
-    </article>
+function ReservationDetails({ reservation, onCancel }) {
+  return (
+    <div className="agenda-details">
+      <dl className="agenda-details-grid">
+        <div><dt>Room</dt><dd>{reservation.roomCode} · {reservation.roomName}</dd></div>
+        <div><dt>Date</dt><dd>{parseDate(reservation.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</dd></div>
+        <div><dt>Time</dt><dd>{reservation.start} – {reservation.end}</dd></div>
+        <div><dt>Location</dt><dd>{reservation.location}</dd></div>
+        <div><dt>Status</dt><dd>{formatStatus(reservation.status)}</dd></div>
+        <div><dt>Attendees</dt><dd>{reservation.people}</dd></div>
+        <div className="agenda-details-purpose"><dt>Purpose</dt><dd>{reservation.purpose || "—"}</dd></div>
+        <div><dt>Submitted</dt><dd>{reservation.createdAt ? new Date(reservation.createdAt).toLocaleString() : "—"}</dd></div>
+      </dl>
+      {["APPROVED", "PENDING"].includes(reservation.status) && (
+        <button type="button" className="mr-cancel-detail" onClick={onCancel}>Cancel reservation</button>
+      )}
+    </div>
   );
 }
 
 export default function UserReservations() {
-  const { role } = useAuth();
-  const isFaculty = String(role ?? "").trim().toLowerCase() === "faculty";
-  const browseRoomsPath = isFaculty ? "/faculty-dashboard" : "/userRoom";
-
+  const agendaRef = useRef(null);
+  const today = todayKey();
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [facility, setFacility] = useState("all");
-  const [sortBy, setSortBy] = useState("soonest");
-  const [filter, setFilter] = useState("all");
-  // Cancellation dialog state
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [selectedDate, setSelectedDate] = useState("");
+  const [sortOrder, setSortOrder] = useState("ASC");
+  const [details, setDetails] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState("");
-  const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
-    const loadReservations = async () => {
-      try {
-        setLoading(true);
-        setError("");
-
-        const data = await fetchReservations();
-
-        if (!Array.isArray(data)) {
-          throw new Error("Unexpected reservation data received.");
-        }
-
-        const formattedReservations = data.map((r) => ({
-          id: r.reservation_id,
-          room: r.room_name || `Room ${r.room_id}`,
-          code: String(r.room_id),
-          // Use room type
-          type: r.room_type ?? "",
-          date: r.reservation_date,
-          start: String(r.start_time).slice(0, 5),
-          end: String(r.end_time).slice(0, 5),
-          purpose: r.purpose,
-          people: r.attendee_count ?? "Not specified",
-          status: String(r.status).toLowerCase(),
-          createdAt: r.created_at,
-
-          rejectionReason: r.rejection_reason ?? r.rejected_reason ?? "",
-
-          cancellationReason:
-            r.cancellation_reason ??
-            r.cancel_reason ??
-            r.cancellation_note ??
-            "",
-        }));
-
-        // Load alternatives for rejected requests.
-        const withSuggestions = await Promise.all(
-          formattedReservations.map(async (reservation) => {
-            if (reservation.status !== "rejected") return reservation;
-
-            try {
-              const suggestions = await fetchReservationSuggestions(
-                reservation.id,
-              );
-              return { ...reservation, suggestions };
-            } catch {
-              return {
-                ...reservation,
-                suggestions: [],
-                suggestionsError:
-                  "Unable to load suggested alternatives for this request.",
-              };
-            }
-          }),
-        );
-
-        setReservations(withSuggestions);
-      } catch (err) {
-        setError(
-          err.status === 401
-            ? "Please log in to view your reservations."
-            : err.message || "Something went wrong.",
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadReservations();
+    let active = true;
+    fetchReservations()
+      .then((data) => {
+        if (!active) return;
+        const rows = Array.isArray(data) ? data : data.reservations || [];
+        setReservations(rows.map((item) => ({
+          ...item,
+          id: item.reservation_id,
+          roomId: item.room_id,
+          roomCode: item.room_code || item.code || `ROOM-${item.room_id}`,
+          roomName: item.room_name || `Room ${item.room_id}`,
+          date: String(item.reservation_date || "").slice(0, 10),
+          start: timeValue(item.start_time),
+          end: timeValue(item.end_time),
+          status: String(item.status || "").toUpperCase(),
+          location: [
+            item.building || item.building_name || item.location || "",
+            item.floor || item.floor_number ? `Floor ${item.floor || item.floor_number}` : "",
+          ].filter(Boolean).join(" · ") || "Location not provided",
+          people: item.attendee_count ?? item.people ?? "Not specified",
+          createdAt: item.created_at,
+        })));
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.data?.message || requestError.message || "Unable to load reservations.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
-  // Chained search, facility, status pill, and sorting in a single useMemo
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return reservations
-      .filter((r) => {
-        const matchesSearch =
-          !q ||
-          r.room.toLowerCase().includes(q) ||
-          r.purpose.toLowerCase().includes(q);
-        const matchesFac = matchesFacility(r, facility);
-        const matchesStatus = filter === "all" || r.status === filter;
-        return matchesSearch && matchesFac && matchesStatus;
-      })
-      .sort((a, b) => {
-        if (sortBy === "newest")
-          return (b.date + b.start).localeCompare(a.date + a.start);
-        if (sortBy === "created")
-          return (b.createdAt || b.date).localeCompare(a.createdAt || a.date);
-        return (a.date + a.start).localeCompare(b.date + b.start); // "soonest" default
-      });
-  }, [reservations, search, facility, filter, sortBy]);
+  const activeReservations = useMemo(() => reservations
+    .filter((item) =>
+      ["APPROVED", "PENDING"].includes(item.status) &&
+      item.date >= today,
+    )
+    .sort((a, b) => a.date.localeCompare(b.date) || startMinute(a.start) - startMinute(b.start)),
+  [reservations, today]);
+  const nextConfirmedReservation = activeReservations.find((item) => item.status === "APPROVED");
 
-  const count = (f) =>
-    f === "all"
-      ? reservations.length
-      : reservations.filter((r) => r.status === f).length;
+  const bookingDays = useMemo(() => {
+    const days = new Map();
+    activeReservations.forEach((item) => {
+      if (!days.has(item.date)) days.set(item.date, new Set());
+      days.get(item.date).add(item.status);
+    });
+    return days;
+  }, [activeReservations]);
 
-  // Nearest upcoming approved booking
-  const today = new Date().toLocaleDateString("en-CA");
-  const next = reservations
-    .filter((r) => r.status === "approved" && r.date >= today)
-    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
-  const days = next && Math.round((toDate(next.date) - toDate(today)) / 864e5);
+  const agendaReservations = activeReservations
+    .filter((item) => !selectedDate || item.date === selectedDate)
+    .slice()
+    .sort((a, b) => {
+      const byDate = a.date.localeCompare(b.date) || startMinute(a.start) - startMinute(b.start);
+      return sortOrder === "ASC" ? byDate : -byDate;
+    });
+  const days = calendarDays(calendarMonth);
 
-  // Open the cancellation form.
+  const selectCalendarDate = (date) => {
+    setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+    setSelectedDate(makeDateKey(date));
+    window.setTimeout(() => agendaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  };
+
   const openCancel = (reservation) => {
+    setDetails(null);
     setCancelTarget(reservation);
     setCancelReason("");
     setCancelError("");
   };
 
-  // Send the required cancellation reason.
-  const submitCancel = async () => {
+  const submitCancellation = async (event) => {
+    event.preventDefault();
     const reason = cancelReason.trim();
-
     if (!cancelTarget || !reason || cancelling) return;
-
     setCancelling(true);
     setCancelError("");
-
     try {
       await cancelReservation(cancelTarget.id, reason);
-
-      setReservations((list) =>
-        list.map((r) =>
-          r.id === cancelTarget.id
-            ? { ...r, status: "cancelled", cancellationReason: reason }
-            : r,
-        ),
-      );
+      setReservations((current) => current.map((item) =>
+        item.id === cancelTarget.id
+          ? { ...item, status: "CANCELLED", cancellation_reason: reason }
+          : item,
+      ));
       setCancelTarget(null);
       setCancelReason("");
-    } catch (err) {
-      setCancelError(err.message || "Unable to cancel reservation.");
+    } catch (requestError) {
+      setCancelError(requestError.data?.message || requestError.message || "Unable to cancel this reservation.");
     } finally {
       setCancelling(false);
     }
@@ -370,173 +193,200 @@ export default function UserReservations() {
     <main className="mr-page">
       <header className="mr-header">
         <div>
-          <p className="mr-eyebrow">History</p>
+          <p className="mr-eyebrow">Active Schedule</p>
           <h1 className="mr-title">My reservations</h1>
         </div>
-        <Link to={browseRoomsPath} className="mr-new">
-          <Icon name="plus" /> New request
-        </Link>
+        <Link to="/userRoom" className="mr-book-button"><span aria-hidden="true">+</span> Book a room</Link>
       </header>
 
-      {next && (
-        <div className="mr-next">
-          <Icon name="calendar" />
-          <span>
-            Next: <b>{next.room}</b>,{" "}
-            {days === 0
-              ? "today"
-              : days === 1
-                ? "tomorrow"
-                : formatLongDate(next.date)}{" "}
-            · {formatTime(next.start)}
-          </span>
-        </div>
-      )}
+      {error && <div className="mr-board-error" role="alert">{error}</div>}
 
-      {/* Filter toolbar: search, facility dropdown, sort dropdown in a single row */}
-      <div className="mr-toolbar">
-        <div className="mr-search-box">
-          <Icon name="search" />
-          <input
-            type="search"
-            className="mr-input"
-            placeholder="Search by room name or purpose..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <select
-          className="mr-select"
-          value={facility}
-          onChange={(e) => setFacility(e.target.value)}
-          aria-label="Filter by room type"
-        >
-          <option value="all">All Rooms</option>
-          <option value="lab">Computer Labs</option>
-          <option value="lecture">Lecture Halls</option>
-          <option value="meeting">Meeting Rooms</option>
-        </select>
-        <select
-          className="mr-select"
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value)}
-          aria-label="Sort reservations"
-        >
-          <option value="soonest">Soonest First</option>
-          <option value="newest">Newest First</option>
-          <option value="created">Date Created</option>
-        </select>
-      </div>
-
-      <div className="mr-filters" role="group" aria-label="Filter by status">
-        {FILTERS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={`mr-filter${filter === item ? " mr-filter-active" : ""}`}
-            aria-pressed={filter === item}
-            onClick={() => setFilter(item)}
-          >
-            {item} ({count(item)})
-          </button>
-        ))}
-      </div>
-
-      {error && (
-        <div className="mr-empty" role="alert">
-          <h2>Unable to load reservations</h2>
-          <p>{error}</p>
-          <button
-            type="button"
-            className="mr-btn"
-            onClick={() => window.location.reload()}
-          >
-            Try again
-          </button>
-        </div>
-      )}
-      {error ? null : loading ? (
-        <section className="mr-list" aria-busy="true">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="mr-skel" />
-          ))}
+      {loading ? (
+        <div className="mr-board-loading" role="status">Loading your schedule…</div>
+      ) : !error && activeReservations.length === 0 ? (
+        <section className="mr-board-empty">
+          <span className="mr-empty-calendar" aria-hidden="true"><CalendarIcon /></span>
+          <h2>No upcoming reservations</h2>
+          <p>Your approved and pending bookings will appear here.</p>
+          <Link to="/userRoom" className="mr-book-button">Browse available rooms</Link>
+          <Link to="/history" className="mr-history-link">View past bookings in History</Link>
         </section>
-      ) : visible.length === 0 ? (
-        <div className="mr-empty">
-          <h2>
-            {filter === "all" && !search && facility === "all"
-              ? "No reservations yet"
-              : "No reservations match your filters"}
-          </h2>
-          <p>
-            {filter === "all" && !search && facility === "all"
-              ? "Find a room to make your first request."
-              : "Try adjusting your search, facility, or status filter."}
-          </p>
-          {filter === "all" && !search && facility === "all" && (
-            <Link to={browseRoomsPath} className="mr-new">
-              Find a room
-            </Link>
-          )}
-        </div>
-      ) : (
-        <section className="mr-list" aria-label="Reservations">
-          {visible.map((item, i) => (
-            <ReservationCard
-              key={item.id}
-              item={item}
-              i={i}
-              onAskCancel={() => openCancel(item)}
-            />
-          ))}
-        </section>
+      ) : !error && (
+        <>
+          <div className="mr-schedule-grid">
+            <section className="mr-agenda-column" ref={agendaRef}>
+              {nextConfirmedReservation && (
+                <section className="mr-up-next-card" aria-label="Next confirmed reservation">
+                  <div className="mr-up-next-heading">
+                    <p>Up next</p>
+                    <span className="mr-agenda-status status-approved">Confirmed</span>
+                  </div>
+                  <div className="mr-up-next-main">
+                    <div>
+                      <span className="mr-room-code">{nextConfirmedReservation.roomCode}</span>
+                      <h2>{nextConfirmedReservation.roomName}</h2>
+                      <p>{nextConfirmedReservation.location}</p>
+                    </div>
+                    <div className="mr-up-next-when">
+                      <strong>{parseDate(nextConfirmedReservation.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</strong>
+                      <span>{nextConfirmedReservation.start} – {nextConfirmedReservation.end}</span>
+                    </div>
+                  </div>
+                  {nextConfirmedReservation.purpose && <p className="mr-up-next-purpose">{nextConfirmedReservation.purpose}</p>}
+                  <button type="button" className="mr-up-next-details" onClick={() => setDetails(nextConfirmedReservation)}>
+                    View reservation details <span aria-hidden="true">→</span>
+                  </button>
+                </section>
+              )}
+              <div className="mr-agenda-panel">
+                <div className="mr-agenda-panel-head">
+                  <h2><CalendarIcon /> Upcoming agenda</h2>
+                  <label className="mr-sort-control">
+                    <span>Sort by:</span>
+                    <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} aria-label="Sort reservations">
+                      <option value="ASC">Ascending</option>
+                      <option value="DESC">Descending</option>
+                    </select>
+                    <span className="mr-sort-chevron" aria-hidden="true">⌄</span>
+                  </label>
+                </div>
+
+                {selectedDate && (
+                  <button className="mr-reset-date" type="button" onClick={() => setSelectedDate("")}>
+                    All upcoming
+                  </button>
+                )}
+
+                {agendaReservations.length ? (
+                  <div className="mr-agenda-list">
+                    {agendaReservations.map((item) => (
+                      <article className="mr-agenda-row" key={item.id}>
+                        <div className="mr-row-date">
+                          <span>{parseDate(item.date).toLocaleDateString("en-US", { weekday: "short" })}</span>
+                          <strong>{parseDate(item.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</strong>
+                          <span className="mr-time-pill"><ClockIcon />{item.start}</span>
+                        </div>
+                        <div className="mr-row-divider" />
+                        <div className="mr-row-info">
+                          <span className="mr-room-code">{item.roomCode}</span>
+                          <h3>{item.roomName}</h3>
+                          <p className="mr-row-location">{item.location}</p>
+                          <p className="mr-row-purpose"><PeopleIcon />{item.people}</p>
+                        </div>
+                        <div className="mr-row-actions">
+                          <span className={`mr-agenda-status status-${item.status.toLowerCase()}`}>{formatStatus(item.status)}</span>
+                          <button type="button" className="mr-details-button" onClick={() => setDetails(item)}>
+                            View Details <span aria-hidden="true">→</span>
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mr-filter-empty">
+                    <h3>No bookings on this date</h3>
+                    <p>Choose another date to view your active schedule.</p>
+                    <button type="button" onClick={() => setSelectedDate("")}>Show all upcoming</button>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <aside className="mr-schedule-right">
+              <section className="mr-calendar-card">
+                <h2><CalendarIcon /> Calendar</h2>
+                <div className="mr-month-switcher">
+                  <button
+                    type="button"
+                    aria-label="Previous month"
+                    onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+                  >
+                    ‹
+                  </button>
+                  <strong>{calendarMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</strong>
+                  <button
+                    type="button"
+                    aria-label="Next month"
+                    onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+                  >
+                    ›
+                  </button>
+                </div>
+                <div className="mr-calendar-grid" role="grid" aria-label="Upcoming reservation calendar">
+                  {DAY_NAMES.map((day) => <span className="mr-calendar-weekday" role="columnheader" key={day}>{day}</span>)}
+                  {days.map((date) => {
+                    const key = makeDateKey(date);
+                    const statuses = bookingDays.get(key);
+                    const isCurrentMonth = date.getMonth() === calendarMonth.getMonth();
+                    return (
+                      <button
+                        type="button"
+                        role="gridcell"
+                        key={key}
+                        className={`mr-calendar-day${isCurrentMonth ? "" : " is-outside"}${key === selectedDate ? " is-selected" : ""}${key === today ? " is-today" : ""}`}
+                        aria-label={`${date.toLocaleDateString()}, ${statuses ? `${[...statuses].join(" and ").toLowerCase()} booking` : "no booking"}`}
+                        aria-pressed={key === selectedDate}
+                        onClick={() => selectCalendarDate(date)}
+                      >
+                        <span>{date.getDate()}</span>
+                        {statuses && (
+                          <span className="mr-calendar-dots" aria-hidden="true">
+                            {statuses.has("APPROVED") && <i className="dot-approved" />}
+                            {statuses.has("PENDING") && <i className="dot-pending" />}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mr-calendar-legend">
+                  <span><i className="dot-approved" /> Confirmed</span>
+                  <span><i className="dot-pending" /> Pending</span>
+                </div>
+              </section>
+
+              <section className="mr-count-card">
+                <span className="mr-count-icon"><CalendarIcon /></span>
+                <div>
+                  <p>You have</p>
+                  <strong>{activeReservations.length} reservation{activeReservations.length === 1 ? "" : "s"}</strong>
+                  <small>Manage your bookings easily.</small>
+                </div>
+                <Link to="/history" aria-label="Manage your bookings in History">→</Link>
+              </section>
+            </aside>
+          </div>
+          <Link to="/history" className="mr-history-link mr-history-bottom">View past bookings in History <span aria-hidden="true">→</span></Link>
+        </>
       )}
 
-      {/* Cancellation reason dialog */}
       <Modal
-        open={!!cancelTarget}
-        title={`Cancel reservation ${cancelTarget?.id ?? ""}`}
-        onClose={() => {
-          setCancelTarget(null);
-          setCancelError("");
-        }}
+        open={Boolean(details)}
+        title="Reservation details"
+        className="mr-detail-modal"
+        onClose={() => setDetails(null)}
       >
-        <label className="modal-field">
-          <span>Cancellation reason</span>
-          <textarea
-            required
-            value={cancelReason}
-            onChange={(event) => setCancelReason(event.target.value)}
-            placeholder="Why are you cancelling this reservation?"
-          />
-        </label>
+        {details && <ReservationDetails reservation={details} onCancel={() => openCancel(details)} />}
+      </Modal>
 
-        {cancelError && (
-          <p className="mr-form-error" role="alert">
-            {cancelError}
-          </p>
-        )}
-
-        <div className="modal-actions">
-          <button
-            type="button"
-            className="modal-cancel"
-            onClick={() => {
-              setCancelTarget(null);
-              setCancelError("");
-            }}
-          >
-            Keep reservation
-          </button>
-          <button
-            type="button"
-            className="modal-reject"
-            disabled={!cancelReason.trim() || cancelling}
-            onClick={submitCancel}
-          >
-            {cancelling ? "Cancelling..." : "Cancel reservation"}
-          </button>
-        </div>
+      <Modal
+        open={Boolean(cancelTarget)}
+        title={`Cancel ${cancelTarget?.roomCode || "reservation"}?`}
+        className="mr-cancel-modal"
+        onClose={() => !cancelling && setCancelTarget(null)}
+      >
+        <form className="mr-cancel-form" onSubmit={(event) => void submitCancellation(event)}>
+          <p>This will cancel the selected booking. Please provide a reason.</p>
+          <label>
+            Cancellation reason
+            <textarea required value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} />
+          </label>
+          {cancelError && <p className="mr-cancel-error" role="alert">{cancelError}</p>}
+          <div className="mr-modal-actions">
+            <button type="button" className="mr-secondary-button" disabled={cancelling} onClick={() => setCancelTarget(null)}>Keep booking</button>
+            <button type="submit" className="mr-danger-button" disabled={!cancelReason.trim() || cancelling}>{cancelling ? "Cancelling…" : "Confirm cancellation"}</button>
+          </div>
+        </form>
       </Modal>
     </main>
   );

@@ -38,15 +38,15 @@ const userLinks = [
 	["Find a room", "/userRoom", "room"],
 	["My Reservations", "/my-reservations", "calendar"],
 	["History", "/history", "logs"],
-	["Verification", "/verification", "profile"],
+	["Verification", "/onboarding/upload-cor", "profile"],
 ];
 
 const facultyLinks = [
 	["Find a room", "/faculty-dashboard", "room"],
 	["My Reservations", "/faculty-my-reservations", "calendar"],
 	["History", "/history", "logs"],
-	["Verification", "/verification", "profile"],
 ];
+const facultyOnlyPaths = ["/faculty-dashboard", "/faculty-reservation", "/faculty-my-reservations"];
 
 function Bell() {
 	const [open, setOpen] = useState(false);
@@ -146,10 +146,9 @@ function Sidebar() {
 	const isFaculty =
 		!isAdmin &&
 		(normalizedRole === "faculty" ||
-			facultyLinks.some(([, to]) => {
-				const fp = to.toLowerCase();
-				return normalizedPath === fp || normalizedPath.startsWith(`${fp}/`);
-			}));
+			facultyOnlyPaths.some((path) =>
+				normalizedPath === path || normalizedPath.startsWith(`${path}/`),
+			));
 
 	const links = isAdmin ? adminLinks : isFaculty ? facultyLinks : userLinks;
 	const home = isAdmin ? "/AdminDash" : isFaculty ? "/faculty-dashboard" : "/userRoom";
@@ -196,7 +195,7 @@ function Sidebar() {
 
 			{/* Mobile top bar and bottom tabs */}
 			<header className="mobile-top">
-				<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>Roomly</NavLink>
+				<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>RoomReserve</NavLink>
 				<div className="sb-group">
 					<Bell />
 					<button className="sb-icon" onClick={handleLogout} aria-label="Log out"><Icon name="logout" /></button>

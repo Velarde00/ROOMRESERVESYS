@@ -1,66 +1,323 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  deleteDocument,
+  downloadDocument,
+  getVerificationOverview,
+  listDocuments,
+  uploadDocument,
+} from "@/services/verificationService.js";
 import { apiErrorMessage } from "@/services/api.js";
-import { deleteDocument, getVerificationOverview, listDocuments, uploadDocument } from "@/services/verificationService.js";
 import "./account.css";
 
-const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 const MAX_SIZE = 5 * 1024 * 1024;
-const messageFor = (error) => error.data?.message || error.data?.error || apiErrorMessage(error);
-const fileSize = (size) => size == null ? "Size unavailable" : `${(size / 1024 / 1024).toFixed(size < 1024 * 1024 ? 0 : 1)} MB`;
+const prettyStatus = {
+  PENDING_UPLOAD: "Pending Upload",
+  PENDING_REVIEW: "Under Admin Review",
+  PENDING: "Pending",
+  APPROVED: "Verified",
+  REJECTED: "Rejected",
+};
+const requestError = (error) =>
+  error.data?.message || error.data?.error || apiErrorMessage(error);
+
+function Step({ number, title, detail, state }) {
+  return (
+    <div className={`cor-step is-${state}`}>
+      <span className="cor-step-number">{state === "complete" ? "✓" : number}</span>
+      <span><strong>{title}</strong><small>{detail}</small></span>
+    </div>
+  );
+}
 
 export default function Verification() {
   const inputRef = useRef(null);
   const [overview, setOverview] = useState(null);
   const [documents, setDocuments] = useState([]);
-  const [uploads, setUploads] = useState([]);
-  const [error, setError] = useState("");
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
-  const verificationId = overview?.user?.institutionalVerificationId ?? overview?.user?.verificationId;
-  const status = String(overview?.user?.institutionalStatus || "NOT SUBMITTED").toUpperCase();
-  const canUpload = status === "PENDING" && Boolean(verificationId);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
       try {
-        const value = await getVerificationOverview();
-        setOverview(value);
-        const id = value.user?.institutionalVerificationId ?? value.user?.verificationId;
-        if (id) {
-          const data = await listDocuments(id);
-          setDocuments(Array.isArray(data.documents) ? data.documents : []);
+        const data = await getVerificationOverview();
+        if (!active) return;
+        const id = data.user?.institutionalVerificationId ?? data.user?.verificationId;
+        const result = id ? await listDocuments(id) : { documents: [] };
+        if (active) {
+          setOverview(data);
+          setDocuments(Array.isArray(result.documents) ? result.documents : []);
         }
-      } catch (requestError) { setError(messageFor(requestError)); } finally { setLoading(false); }
+      } catch (loadError) {
+        if (active) setError(requestError(loadError));
+      } finally {
+        if (active) setLoading(false);
+      }
     };
     void load();
+    return () => { active = false; };
   }, []);
 
-  const updateUpload = (id, patch) => setUploads((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
-  const upload = async (item) => {
-    updateUpload(item.id, { status: "uploading", progress: 50, error: "" });
-    try {
-      const data = await uploadDocument(verificationId, item.file);
-      setDocuments((current) => [...current, data.document]);
-      setUploads((current) => current.filter((entry) => entry.id !== item.id));
-    } catch (requestError) { updateUpload(item.id, { status: "failed", progress: 0, error: messageFor(requestError) }); }
-  };
-  const addFiles = (files) => {
-    if (!canUpload) return setError(status !== "PENDING" ? "Documents can only be uploaded while verification is pending." : "The backend did not provide a verification ID for this account.");
-    const entries = Array.from(files).map((file) => ({ id: `${file.name}-${file.lastModified}-${Math.random()}`, file, status: "queued", progress: 0, error: !ALLOWED_TYPES.includes(file.type) ? "Only PDF, JPEG, PNG, and WebP files are allowed." : file.size > MAX_SIZE ? "Each document must be 5 MB or smaller." : "" }));
-    const invalid = entries.find((entry) => entry.error);
-    if (invalid) return setError(invalid.error);
-    setError(""); setUploads((current) => [...current, ...entries]); entries.forEach((entry) => { void upload(entry); });
-  };
-  const remove = async (documentId) => {
-    if (!window.confirm("Remove this document?")) return;
+  const user = overview?.user || {};
+  const verificationId = user.institutionalVerificationId ?? user.verificationId;
+  const rawStatus = String(user.institutionalStatus || "PENDING").toUpperCase();
+  const status = rawStatus === "PENDING"
+    ? documents.length ? "PENDING_REVIEW" : "PENDING_UPLOAD"
+    : rawStatus;
+  const canUpload = ["PENDING_UPLOAD", "PENDING_REVIEW", "REJECTED"].includes(status) &&
+    Boolean(verificationId);
+  const semester = overview?.semester || {};
+  const semesterName = [semester.academic_year, semester.semester_name].filter(Boolean).join(" - ") ||
+    user.semester || "Current Semester";
+  const rejectionReason = user.institutionalRemarks ||
+    "Your College Admin did not include a reason. Please upload a corrected COR for review.";
+  const emailVerified = user.isEmailVerified ?? user.is_email_verified ?? true;
+
+  const selectFile = (fileList) => {
+    const selected = Array.from(fileList || []);
     setError("");
-    try { await deleteDocument(verificationId, documentId); setDocuments((current) => current.filter((document) => document.document_id !== documentId)); } catch (requestError) { setError(messageFor(requestError)); }
+    setSuccess("");
+    if (selected.length > 1) {
+      setError("Select one COR file at a time.");
+      return;
+    }
+    const file = selected[0];
+    if (!file) return;
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setSelectedFile(null);
+      setError("Only PDF, PNG, and JPEG files are allowed.");
+      return;
+    }
+    if (file.size > MAX_SIZE) {
+      setSelectedFile(null);
+      setError("Your COR file must be 5 MB or smaller.");
+      return;
+    }
+    setSelectedFile(file);
   };
 
-  if (loading) return <main className="account-page">Loading verification details...</main>;
-  if (!overview) return <main className="account-page"><p className="account-alert" role="alert">{error}</p></main>;
-  const { user, semester } = overview;
-  const next = status === "APPROVED" ? "Your institutional verification is approved." : status === "REJECTED" ? "Review the remarks below. Resubmission is not yet available through the backend." : "Your request is awaiting administrator review.";
-  const disabledReason = status !== "PENDING" ? "Uploads are available only while verification is pending." : !verificationId ? "Document upload is unavailable because the verification ID is not included in the current-user response." : "";
+  const submitCor = async () => {
+    if (!selectedFile || !canUpload || uploading) return;
+    setUploading(true);
+    setError("");
+    setSuccess("");
+    try {
+      const result = await uploadDocument(verificationId, selectedFile);
+      if (result.document) {
+        setDocuments((current) => [...current, { ...result.document, size: selectedFile.size }]);
+      }
+      setSelectedFile(null);
+      setSuccess("COR submitted! Please wait for your college admin to review it.");
+    } catch (uploadError) {
+      setError(requestError(uploadError));
+    } finally {
+      setUploading(false);
+    }
+  };
 
-  return <main className="account-page"><header><p className="eyebrow">Account</p><h1>Verification</h1><p>Check your academic and account verification status.</p></header>{error && <p className="account-alert" role="alert">{error}</p>}<div className="account-grid"><section className="account-card"><h2>Current semester</h2><p>{semester.academic_year} {semester.semester_name}</p><p className="account-muted">{semester.start_date} to {semester.end_date}</p></section><section className="account-card"><h2>Account verification</h2><ul className="account-list"><li><strong>Email:</strong> {user.isEmailVerified ? "Verified" : "Pending"}</li><li><strong>Institutional:</strong> {status}</li><li><strong>Reviewer remarks:</strong> {user.institutionalRemarks || "None yet."}</li><li><strong>Next step:</strong> {next}</li></ul></section><section className="account-card verification-documents"><h2>Documents</h2><p className="account-muted">PDF, JPEG, PNG, or WebP · maximum 5 MB per file.</p><input ref={inputRef} className="verification-file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple onChange={(event) => { addFiles(event.target.files); event.target.value = ""; }} /><div className={`verification-dropzone${canUpload ? "" : " is-disabled"}`} role="button" tabIndex={canUpload ? 0 : -1} aria-disabled={!canUpload} onClick={() => canUpload && inputRef.current?.click()} onKeyDown={(event) => { if (canUpload && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); inputRef.current?.click(); } }} onDragOver={(event) => { if (canUpload) event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); if (canUpload) addFiles(event.dataTransfer.files); }}><strong>Drop documents here</strong><span>or press Enter to choose files</span></div>{disabledReason && <p className="account-muted">{disabledReason}</p>}{uploads.map((item) => <div className="verification-upload" key={item.id}><span>{item.file.name}</span><progress max="100" value={item.progress}>{item.progress}%</progress>{item.status === "failed" ? <><p className="account-alert" role="alert">{item.error}</p><button className="account-button" onClick={() => upload(item)}>Retry</button></> : <small>{item.status === "uploading" ? "Uploading…" : "Queued"}</small>}</div>)}<ul className="account-list verification-document-list">{documents.length ? documents.map((document) => <li key={document.document_id}><div><strong>{document.file_name}</strong><span>{fileSize(document.size)} · {new Date(document.uploaded_at).toLocaleDateString()}</span></div>{status === "PENDING" && <button className="account-button" onClick={() => remove(document.document_id)}>Remove</button>}</li>) : <li className="account-muted">No documents uploaded yet.</li>}</ul></section></div></main>;
+  const removeDocument = async (documentId) => {
+    if (!window.confirm("Remove this COR document?")) return;
+    setError("");
+    try {
+      await deleteDocument(verificationId, documentId);
+      setDocuments((current) => current.filter((document) => document.document_id !== documentId));
+    } catch (deleteError) {
+      setError(requestError(deleteError));
+    }
+  };
+
+  const viewDocument = async (document) => {
+    setError("");
+    try {
+      const blob = await downloadDocument(document.document_id);
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = document.file_name || "cor-document";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (downloadError) {
+      setError(requestError(downloadError));
+    }
+  };
+
+  if (loading) {
+    return <main className="portal-page" role="status">Loading verification details…</main>;
+  }
+  if (!overview) {
+    return (
+      <main className="portal-page">
+        <header className="portal-header">
+          <div><p className="portal-eyebrow">Student Onboarding</p><h1 className="portal-title">Verification &amp; COR</h1></div>
+        </header>
+        <p className="portal-alert" role="alert">{error || "Unable to load your verification details."}</p>
+      </main>
+    );
+  }
+
+  const approvalStep = status === "APPROVED" ? "complete" : "waiting";
+  const uploadStep = documents.length > 0 || ["APPROVED", "REJECTED"].includes(status)
+    ? "complete"
+    : "active";
+  const adminStepLabel = status === "APPROVED" ? "Verified" :
+    status === "REJECTED" ? "Rejected" :
+      status === "PENDING_REVIEW" ? "Pending review" : "Awaiting upload";
+
+  return (
+    <main className="portal-page">
+      <header className="portal-header">
+        <div>
+          <p className="portal-eyebrow">Student Onboarding</p>
+          <h1 className="portal-title">Verification &amp; COR</h1>
+        </div>
+        <span className={`portal-status status-${status.toLowerCase()}`}>{prettyStatus[status] || status}</span>
+      </header>
+
+      <section className="portal-card cor-stepper" aria-label="Verification progress">
+        <Step number="1" title="Email Verified" detail={emailVerified ? "Completed" : "Verify your school email"} state={emailVerified ? "complete" : "active"} />
+        <span className="cor-step-line" aria-hidden="true" />
+        <Step number="2" title="COR Uploaded" detail={documents.length ? `${documents.length} file${documents.length === 1 ? "" : "s"} submitted` : "Upload your current COR"} state={uploadStep} />
+        <span className="cor-step-line" aria-hidden="true" />
+        <Step number="3" title="Admin Approval" detail={adminStepLabel} state={approvalStep === "complete" ? "complete" : status === "REJECTED" ? "rejected" : "waiting"} />
+      </section>
+
+      {error && <p className="portal-alert" role="alert">{error}</p>}
+      {success && <p className="portal-success" role="status">{success}</p>}
+
+      <div className="cor-layout">
+        <section className="portal-card cor-main-card">
+          <div className="portal-card-heading">
+            <div>
+              <p className="portal-eyebrow">Required document</p>
+              <h2>Certificate of Registration</h2>
+              <p className="portal-muted">Upload a clear COR for {semesterName} to activate room reservations.</p>
+            </div>
+            <span className={`portal-status status-${status.toLowerCase()}`}>{prettyStatus[status] || status}</span>
+          </div>
+
+          {status === "REJECTED" && (
+            <div className="cor-rejection" role="alert">
+              <strong>Your COR needs an update</strong>
+              <p>{rejectionReason}</p>
+              <span>Review the feedback, then upload a corrected document below.</span>
+            </div>
+          )}
+          {status === "APPROVED" && (
+            <div className="cor-approved" role="status">
+              <strong>Your COR is verified for {semesterName}.</strong>
+              <span>Your room reservation privileges are active.</span>
+            </div>
+          )}
+          {status === "PENDING_REVIEW" && (
+            <p className="cor-review-note"><span className="status-dot" /> Your COR is with the College Admin for review.</p>
+          )}
+          {status === "PENDING_UPLOAD" && (
+            <p className="portal-muted">No COR has been submitted for this semester yet. Choose a file to begin review.</p>
+          )}
+
+          <input
+            ref={inputRef}
+            className="cor-file-input"
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg"
+            disabled={!canUpload || uploading}
+            onChange={(event) => {
+              selectFile(event.target.files);
+              event.target.value = "";
+            }}
+          />
+          {canUpload && (
+            <>
+              <div
+                className={`cor-dropzone${dragging ? " is-dragging" : ""}`}
+                onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragging(false);
+                  selectFile(event.dataTransfer.files);
+                }}
+              >
+                <span className="cor-upload-mark" aria-hidden="true">↑</span>
+                <strong>{status === "REJECTED" ? "Drop your corrected COR here" : "Drag and drop your COR here"}</strong>
+                <span>PDF, PNG, JPEG · up to 5 MB</span>
+                <button type="button" className="portal-button" disabled={uploading} onClick={() => inputRef.current?.click()}>
+                  Choose file
+                </button>
+              </div>
+              {selectedFile && (
+                <div className="cor-selected-file">
+                  <span className="cor-file-icon" aria-hidden="true">PDF</span>
+                  <span><strong>{selectedFile.name}</strong><small>{(selectedFile.size / 1024 / 1024).toFixed(2)} MB · Ready to submit</small></span>
+                  <button type="button" className="portal-text-button tone-red" disabled={uploading} onClick={() => setSelectedFile(null)}>Remove</button>
+                </div>
+              )}
+              <button type="button" className="portal-button cor-submit" disabled={!selectedFile || uploading} onClick={() => void submitCor()}>
+                {uploading ? "Submitting COR…" : status === "REJECTED" ? "Submit COR again" : "Submit COR"}
+              </button>
+            </>
+          )}
+
+          <div className="cor-documents">
+            <div className="portal-card-heading">
+              <h3>Uploaded COR files</h3>
+              <span className="portal-muted">{documents.length} file{documents.length === 1 ? "" : "s"}</span>
+            </div>
+            {documents.length ? (
+              <ul className="cor-document-list">
+                {documents.map((document) => (
+                  <li key={document.document_id}>
+                    <span className="cor-file-icon" aria-hidden="true">FILE</span>
+                    <span className="cor-document-info">
+                      <strong>{document.file_name}</strong>
+                      <small>
+                        {document.uploaded_at ? new Date(document.uploaded_at).toLocaleDateString() : "Date unavailable"}
+                        {" · "}
+                        {document.size == null ? "Size unavailable" : `${(document.size / 1024 / 1024).toFixed(2)} MB`}
+                      </small>
+                    </span>
+                    <span className={`portal-status status-${status.toLowerCase()}`}>{prettyStatus[status] || status}</span>
+                    <button type="button" className="portal-text-button" onClick={() => void viewDocument(document)}>View / Download</button>
+                    {status === "PENDING_REVIEW" && (
+                      <button type="button" className="portal-text-button tone-red" onClick={() => void removeDocument(document.document_id)}>Remove</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : status === "APPROVED" ? (
+              <p className="portal-muted">Approval is recorded for this semester; no file metadata was returned.</p>
+            ) : (
+              <p className="portal-muted">No COR documents uploaded yet.</p>
+            )}
+          </div>
+        </section>
+
+        <aside className="cor-sidebar">
+          <section className="portal-card">
+            <p className="portal-eyebrow">Current term</p>
+            <h2>{semesterName}</h2>
+            {semester.start_date && <p className="portal-muted">{semester.start_date} – {semester.end_date || "End date unavailable"}</p>}
+            <div className="cor-semester-divider" />
+            <p className="portal-muted">Your account is routed to {user.collegeName || user.college_name || "your college"} for COR review.</p>
+          </section>
+          <section className="portal-card">
+            <p className="portal-eyebrow">COR checklist</p>
+            <h2>Before you upload</h2>
+            <ul className="cor-checklist">
+              <li>Student name is clearly visible</li>
+              <li>School ID is shown</li>
+              <li>Enrolled subjects are readable</li>
+              <li>Current semester or term is shown</li>
+            </ul>
+            <p className="portal-muted">Accepted formats: PDF, PNG, or JPEG. Maximum size: 5 MB.</p>
+          </section>
+        </aside>
+      </div>
+    </main>
+  );
 }

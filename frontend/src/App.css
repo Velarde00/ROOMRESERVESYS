@@ -2,3 +2,81 @@
   min-height: 100vh;
   width: 100%;
 }
+
+:root {
+  --roomreserve-canvas: #faf9f1;
+}
+
+.app-shell {
+  min-height: 100vh;
+  background: #f5f3ee;
+}
+
+.app-main {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 100vh;
+  background: var(--roomreserve-canvas);
+}
+
+.app-shell .app-main > * {
+  background: transparent;
+}
+
+.app-shell .app-main > .rooms-page,
+.app-shell .app-main > .mr-page,
+.app-shell .app-main > .portal-page,
+.app-shell .app-main > .account-page {
+  padding: 28px;
+}
+
+.app-shell .app-main > .account-page {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.app-shell .app-main .rooms-title,
+.app-shell .app-main .mr-title,
+.app-shell .app-main .portal-title,
+.app-shell .app-main .account-page h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+}
+
+.app-shell .app-main .rooms-eyebrow,
+.app-shell .app-main .mr-eyebrow,
+.app-shell .app-main .portal-eyebrow {
+  color: #2f704b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.app-shell .app-main .portal-header {
+  align-items: flex-end;
+}
+
+.app .auth-page {
+  background: var(--roomreserve-canvas);
+}
+
+@media (max-width: 600px) {
+  .app-shell .app-main > .rooms-page,
+  .app-shell .app-main > .mr-page,
+  .app-shell .app-main > .portal-page,
+  .app-shell .app-main > .account-page {
+    padding: 20px 16px;
+  }
+
+  .app-shell .app-main .rooms-title,
+  .app-shell .app-main .mr-title,
+  .app-shell .app-main .portal-title,
+  .app-shell .app-main .account-page h1 {
+    font-size: 24px;
+  }
+}
