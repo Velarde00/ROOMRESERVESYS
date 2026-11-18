@@ -14,6 +14,17 @@ const adminLinks = [
 	["Semesters", "/admin/semesters", "calendar"],
 	["Audit Logs", "/admin/audit-logs", "logs"],
 	["Verifications", "/admin/verifications", "profile"],
+	["Faculty Approvals", "/admin/faculty-approvals", "profile"],
+	["Assign Admin", "/admin/assign-admin", "user"],
+];
+
+const superAdminLinks = [
+	["Governance Dashboard", "/super-admin", "grid"],
+	["Colleges & Programs", "/super-admin/colleges", "room"],
+	["College Admins", "/super-admin/admins", "users"],
+	["Create Admin", "/admin/create-admin", "user"],
+	["Shared Venues", "/super-admin/shared-venues", "room"],
+	["Master Audit Logs", "/super-admin/audit-logs", "logs"],
 ];
 
 const userLinks = [
@@ -118,6 +129,13 @@ function Sidebar() {
 	const normalizedPath = pathname.replace(/\/+$/, "").toLowerCase() || "/";
 	const normalizedRole = String(role ?? "").trim().toLowerCase();
 
+	const isSuperAdmin =
+		normalizedRole === "super_admin" ||
+		superAdminLinks.some(([, to]) => {
+			const superAdminPath = to.toLowerCase();
+			return normalizedPath === superAdminPath || normalizedPath.startsWith(`${superAdminPath}/`);
+		});
+
 	const isAdmin =
 		normalizedRole === "admin" ||
 		adminLinks.some(([, to]) => {
@@ -126,19 +144,20 @@ function Sidebar() {
 		});
 
 	const isFaculty =
-		!isAdmin &&
+		!isAdmin && !isSuperAdmin &&
 		(normalizedRole === "faculty" ||
 			facultyOnlyPaths.some((path) =>
 				normalizedPath === path || normalizedPath.startsWith(`${path}/`),
 			));
 
-	const links = isAdmin ? adminLinks : isFaculty ? facultyLinks : userLinks;
-	const home = isAdmin ? "/AdminDash" : isFaculty ? "/faculty-dashboard" : "/userRoom";
+	const links = isSuperAdmin ? superAdminLinks : isAdmin ? adminLinks : isFaculty ? facultyLinks : userLinks;
+	const home = isSuperAdmin ? "/super-admin" : isAdmin ? "/AdminDash" : isFaculty ? "/faculty-dashboard" : "/userRoom";
 	const mobileLinks = links.slice(0, 4);
 	const extraMobileLinks = links.slice(4);
 
 	const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || "User";
 	const roleLabel = user.role ? user.role[0].toUpperCase() + user.role.slice(1).toLowerCase() : "User";
+	const collegeName = user.college_name ? `${user.college_name} Admin` : "Admin";
 
 	const handleLogout = async () => {
 		try {
@@ -168,7 +187,7 @@ function Sidebar() {
 					<p className="sb-label">Account</p>
 					<div className="sb-user">
 						<span className="sb-account-avatar" aria-hidden="true"><Icon name="profile" /></span>
-						<span className="sb-name">{name}<small>{roleLabel}</small></span>
+						<span className="sb-name">{name}<small>{roleLabel}{user.college_name && ` • ${collegeName}`}</small></span>
 						<Link to="/settings" aria-label="Settings" className="sb-icon"><Icon name="settings" /></Link>
 						<button className="sb-icon" onClick={handleLogout} aria-label="Log out"><Icon name="logout" /></button>
 					</div>

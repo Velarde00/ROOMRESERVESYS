@@ -8,6 +8,7 @@ function LoadingScreen() {
 function homeFor(role) {
   if (role === "admin") return "/AdminDash";
   if (role === "faculty") return "/faculty-dashboard";
+  if (role === "super_admin") return "/super-admin";
   return "/userRoom";
 }
 
@@ -59,4 +60,8 @@ export function UserRoute() {
 
 export function FacultyRoute() {
   return <ProtectedRoute role="faculty" />;
+}
+
+export function SuperAdminRoute() {
+  return <ProtectedRoute role="super_admin" />;
 }

@@ -11,6 +11,7 @@ const HOME = {
   student: "/userRoom",
   faculty: "/faculty-dashboard",
   admin: "/AdminDash",
+  super_admin: "/super-admin",
 };
 const saved = () => { try { return localStorage.getItem("roomly_email") || ""; } catch { return ""; } };
 

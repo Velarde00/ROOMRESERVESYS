@@ -1,131 +1,182 @@
 .superadmin-page {
-  padding: 24px 32px;
+  padding: 32px;
   max-width: 1300px;
   margin: 0 auto;
+  min-height: 100vh;
+  background: #f8fafc;
+  box-sizing: border-box;
 }
 
 .superadmin-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 24px;
+  margin-bottom: 32px;
+  flex-wrap: wrap;
+}
+
+.superadmin-title {
+  flex: 1;
+}
+
+.superadmin-title h1 {
+  font-size: 28px;
+  font-weight: 700;
+  color: #24563c;
+  margin: 0 0 8px 0;
+  letter-spacing: -0.02em;
 }
 
 .superadmin-sub {
-  color: #64748b;
+  color: #6b766f;
   font-size: 14px;
   margin-top: 4px;
+  line-height: 1.5;
 }
 
 .superadmin-btn {
-  padding: 8px 16px;
+  padding: 10px 20px;
   border-radius: 8px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
   border: 1px solid #d7ddd8;
   background: #ffffff;
   cursor: pointer;
   transition: all 0.2s;
+  min-width: 120px;
+  height: fit-content;
 }
 
 .superadmin-btn.primary {
-  background: #166534;
+  background: #24563c;
   color: #ffffff;
-  border-color: #166534;
+  border-color: #24563c;
 }
 
 .superadmin-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: #f0f5f2;
+  border-color: #24563c;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.superadmin-btn.primary:hover:not(:disabled) {
+  background: #1c4530;
+  border-color: #1c4530;
+}
+
+.superadmin-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .superadmin-alert {
-  padding: 12px 16px;
+  padding: 16px 20px;
   border-radius: 8px;
-  background: #fee2e2;
-  color: #991b1b;
+  background: #fdf0ee;
+  color: #853f34;
   border: 1px solid #fecaca;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
+  font-size: 14px;
 }
 
 .superadmin-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 24px;
+  margin-bottom: 32px;
 }
 
 .stat-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e3e7e3;
   border-radius: 12px;
-  padding: 18px 20px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
 }
 
 .stat-num {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 700;
-  color: #0d2d20;
+  color: #24563c;
+  line-height: 1.2;
 }
 
 .stat-label {
-  font-size: 13px;
-  color: #64748b;
-  margin-top: 4px;
+  font-size: 14px;
+  color: #6b766f;
+  margin-top: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .superadmin-tabs {
   display: flex;
   gap: 8px;
-  border-bottom: 2px solid #e2e8f0;
-  margin-bottom: 20px;
+  border-bottom: 2px solid #e3e7e3;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
 }
 
 .tab-btn {
-  padding: 10px 16px;
+  padding: 12px 20px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
   margin-bottom: -2px;
   font-weight: 600;
   font-size: 14px;
-  color: #64748b;
+  color: #6b766f;
   cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tab-btn:hover {
+  color: #24563c;
 }
 
 .tab-btn.active {
-  color: #166534;
-  border-bottom-color: #166534;
+  color: #24563c;
+  border-bottom-color: #24563c;
 }
 
 .superadmin-table-wrap {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e3e7e3;
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .superadmin-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .superadmin-table th {
-  background: #f8fafc;
-  padding: 12px 16px;
-  color: #475569;
+  background: #f7f9f7;
+  padding: 16px 20px;
+  color: #56635b;
   font-weight: 600;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e3e7e3;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 13px;
 }
 
 .superadmin-table td {
-  padding: 14px 16px;
+  padding: 16px 20px;
   border-bottom: 1px solid #f1f5f9;
   vertical-align: top;
 }
@@ -134,21 +185,37 @@
   border-bottom: none;
 }
 
+.superadmin-table tr:hover {
+  background: #f7f9f7;
+}
+
+.superadmin-table .admin-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.superadmin-table .admin-actions button {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
 .muted {
-  color: #64748b;
+  color: #6b766f;
 }
 
 .badge {
   display: inline-block;
-  padding: 3px 8px;
+  padding: 4px 10px;
   border-radius: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .badge.success {
-  background: #dcfce7;
-  color: #166534;
+  background: #d1e7dd;
+  color: #0f5132;
 }
 
 .badge.warning {
@@ -157,17 +224,98 @@
 }
 
 .badge.danger {
-  background: #fee2e2;
-  color: #991b1b;
+  background: #fdf0ee;
+  color: #853f34;
 }
 
 .badge.neutral {
-  background: #f1f5f9;
-  color: #334155;
+  background: #f7f9f7;
+  color: #56635b;
 }
 
 .superadmin-loading {
-  padding: 40px;
+  padding: 60px;
   text-align: center;
-  color: #64748b;
+  color: #6b766f;
+  font-size: 14px;
+}
+
+.superadmin-card {
+  background: #ffffff;
+  border: 1px solid #e3e7e3;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.superadmin-card h3 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #24563c;
+  margin: 0 0 20px 0;
+}
+
+.superadmin-form {
+  display: grid;
+  gap: 20px;
+}
+
+.superadmin-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: #56635b;
+  font-weight: 500;
+}
+
+.superadmin-form input,
+.superadmin-form select {
+  padding: 10px 12px;
+  border: 1px solid #d7ddd8;
+  border-radius: 8px;
+  font-size: 14px;
+  background: #fff;
+  transition: border-color 0.2s;
+}
+
+.superadmin-form input:focus,
+.superadmin-form select:focus {
+  outline: none;
+  border-color: #24563c;
+  box-shadow: 0 0 0 3px rgba(36, 86, 60, 0.1);
+}
+
+.superadmin-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  justify-content: flex-end;
+}
+
+.superadmin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 768px) {
+  .superadmin-page {
+    padding: 20px;
+  }
+  
+  .superadmin-header {
+    flex-direction: column;
+    gap: 16px;
+  }
+  
+  .superadmin-stats {
+    grid-template-columns: 1fr;
+  }
+  
+  .superadmin-tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
 }

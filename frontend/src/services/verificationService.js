@@ -2,8 +2,25 @@ import { getProfile } from "@/services/profileService.js";
 import { getCurrentSemester } from "@/services/semesterService.js";
 import api from "@/services/api.js";
 
-// GET /api/institutional-verifications?status=:status
-export const listVerifications = (status) => api(`/institutional-verifications${status ? `?status=${encodeURIComponent(status)}` : ""}`);
+// GET /api/institutional-verifications?status=:status&college_id=:college_id
+export const listVerifications = (status, collegeId = null) => {
+  const params = [];
+  let url = "/institutional-verifications";
+  
+  if (status) {
+    params.push(`status=${encodeURIComponent(status)}`);
+  }
+  
+  if (collegeId) {
+    params.push(`college_id=${collegeId}`);
+  }
+  
+  if (params.length > 0) {
+    url += `?${params.join("&")}`;
+  }
+  
+  return api(url);
+};
 // PATCH /api/institutional-verifications/:id/review
 export const reviewVerification = (verificationId, status, remarks) => api(`/institutional-verifications/${verificationId}/review`, { method: "PATCH", body: { status, remarks } });
 

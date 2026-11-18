@@ -29,8 +29,16 @@ import UserControl from "@/pages/admin/ManageUsers/ManageUsers";
 import Semesters from "@/pages/admin/Semesters/Semesters";
 import AuditLogs from "@/pages/admin/AuditLogs/AuditLogs";
 import AdminVerifications from "@/pages/admin/Verifications/Verifications";
+import FacultyApprovals from "@/pages/admin/FacultyApprovals/FacultyApprovals";
+import CreateAdmin from "@/pages/admin/CreateAdmin/CreateAdmin";
+import AssignAdmin from "@/pages/admin/AssignAdmin/AssignAdmin";
 import SideBar from "@/components/sidebar";
-import { AdminRoute, FacultyRoute, ProtectedRoute, UserRoute } from "@/components/ProtectedRoute";
+import { AdminRoute, FacultyRoute, ProtectedRoute, UserRoute, SuperAdminRoute } from "@/components/ProtectedRoute";
+import SuperAdminDashboard from "@/pages/admin/SuperAdminDashboard/SuperAdminDashboard";
+import CollegesPage from "@/pages/admin/SuperAdminDashboard/CollegesPage/CollegesPage";
+import AdminsPage from "@/pages/admin/SuperAdminDashboard/AdminsPage/AdminsPage";
+import SharedVenuesPage from "@/pages/admin/SuperAdminDashboard/SharedVenuesPage/SharedVenuesPage";
+import MasterAuditLogsPage from "@/pages/admin/SuperAdminDashboard/MasterAuditLogsPage/MasterAuditLogsPage";
 
 // Shows the navbar + sidebar around every page placed inside it.
 // Same layout for user, faculty, and admin pages: the sidebar picks its links based on role.
@@ -93,6 +101,18 @@ function App() {
               <Route path="/admin/semesters" element={<Semesters />} />
               <Route path="/admin/audit-logs" element={<AuditLogs />} />
               <Route path="/admin/verifications" element={<AdminVerifications />} />
+              <Route path="/admin/faculty-approvals" element={<FacultyApprovals />} />
+              <Route path="/admin/assign-admin" element={<AssignAdmin />} />
+            </Route>
+
+            {/* Super Admin routes */}
+            <Route element={<SuperAdminRoute />}>
+              <Route path="/super-admin" element={<SuperAdminDashboard />} />
+              <Route path="/super-admin/colleges" element={<CollegesPage />} />
+              <Route path="/super-admin/admins" element={<AdminsPage />} />
+              <Route path="/admin/create-admin" element={<CreateAdmin />} />
+              <Route path="/super-admin/shared-venues" element={<SharedVenuesPage />} />
+              <Route path="/super-admin/audit-logs" element={<MasterAuditLogsPage />} />
             </Route>
             </Route>
           </Route>

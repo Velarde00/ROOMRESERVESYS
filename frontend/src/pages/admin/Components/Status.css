@@ -1,43 +1,131 @@
 .admin-status {
-	color: #56635b;
-	font-size: 12px;
-	white-space: nowrap;
+  color: #56635b;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #f7f9f7;
 }
 
 .admin-status::before {
-	content: "";
-	display: inline-block;
-	width: 7px;
-	height: 7px;
-	margin-right: 6px;
-	border-radius: 50%;
-	background: #85928a;
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #85928a;
+  flex-shrink: 0;
 }
 
 .admin-status.available::before,
 .admin-status.approved::before {
-	background: #397c53;
+  background: #397c53;
 }
 
 .admin-status.in-use::before {
-	background: #ce8a27;
+  background: #ce8a27;
 }
 
 .admin-status.pending::before,
 .admin-status.reserved::before {
-	background: #7186a0;
+  background: #7186a0;
 }
 
 .admin-status.declined::before,
 .admin-status.unavailable::before {
-	background: #853f34;
+  background: #853f34;
 }
 
 .admin-status.cancelled::before {
-	background: #6b766f;
+  background: #6b766f;
 }
 
-/* Completed status dot */
 .admin-status.completed::before {
-	background: #24563c;
+  background: #24563c;
+}
+
+.admin-status.available {
+  background: #d1e7dd;
+  color: #0f5132;
+}
+
+.admin-status.approved {
+  background: #d1e7dd;
+  color: #0f5132;
+}
+
+.admin-status.in-use {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.admin-status.pending {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.admin-status.reserved {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.admin-status.declined {
+  background: #fdf0ee;
+  color: #853f34;
+}
+
+.admin-status.unavailable {
+  background: #fdf0ee;
+  color: #853f34;
+}
+
+.admin-status.cancelled {
+  background: #f3f4f6;
+  color: #6b766f;
+}
+
+.admin-status.completed {
+  background: #d1e7dd;
+  color: #0f5132;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.status-badge.success {
+  background: #d1e7dd;
+  color: #0f5132;
+}
+
+.status-badge.warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.status-badge.danger {
+  background: #fdf0ee;
+  color: #853f34;
+}
+
+.status-badge.info {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.status-badge.neutral {
+  background: #f3f4f6;
+  color: #6b766f;
 }

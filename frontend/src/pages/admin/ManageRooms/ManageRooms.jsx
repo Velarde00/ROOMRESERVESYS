@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
+import { useAuth } from "@/context/useAuth.js";
 import Modal from "@/components/Modal.jsx";
 import PageHeading from "@/components/PageHeading.jsx";
 import "@/pages/admin/Components/Buttons.css";
 import "@/pages/admin/Components/Status.css";
 import "./ManageRooms.css";
+import "./amenities.css";
 import API_URL from "@/config/api.js";
 import { apiErrorMessage } from "@/services/api.js";
 import { createRoomBlackout, deleteRoomBlackout, getRoomBlackouts } from "@/services/roomBlackoutService.js";
@@ -18,6 +20,7 @@ const EMPTY_ROOM = {
   location: "",
   capacity: 30,
   status: "ACTIVE",
+  amenities: [],
 };
 const normalizeRoom = (room) => ({
   ...room,
@@ -26,6 +29,7 @@ const normalizeRoom = (room) => ({
   room_type: room.room_type.trim(),
   location: room.location.trim(),
   capacity: Number(room.capacity),
+  amenities: Array.isArray(room.amenities) ? room.amenities : [],
 });
 
 // Display labels and formatting helpers.
@@ -139,6 +143,27 @@ function RoomForm({
   savingRoom = false,
 }) {
   const set = (key) => (e) => onChange({ ...value, [key]: e.target.value });
+  
+  const AMENITIES = [
+    "AIRCON",
+    "PROJECTOR",
+    "SOUND_SYSTEM",
+    "PC_WORKSTATIONS",
+    "WHITEBOARD",
+    "MICROPHONE",
+    "INTERNET",
+    "WIFI",
+  ];
+  
+  const toggleAmenity = (amenity) => {
+    onChange({
+      ...value,
+      amenities: value.amenities.includes(amenity)
+        ? value.amenities.filter(a => a !== amenity)
+        : [...value.amenities, amenity]
+    });
+  };
+  
   return (
     <form onSubmit={onSubmit} className="room-form">
       <label className="modal-field">
@@ -197,6 +222,21 @@ function RoomForm({
           </select>
         </label>
       </div>
+      <div className="modal-field">
+        <span>Amenities</span>
+        <div className="amenities-grid">
+          {AMENITIES.map(amenity => (
+            <label key={amenity} className="amenity-checkbox">
+              <input
+                type="checkbox"
+                checked={value.amenities.includes(amenity)}
+                onChange={() => toggleAmenity(amenity)}
+              />
+              {amenity.replace(/_/g, " ")}
+            </label>
+          ))}
+        </div>
+      </div>
       <div className="modal-actions">
         <button type="button" className="modal-cancel" onClick={onCancel}>
           Cancel
@@ -214,6 +254,7 @@ function RoomForm({
 }
 
 export default function RoomControl() {
+  const { user } = useAuth();
   const [savingRoom, setSavingRoom] = useState(false);
   const [rooms, setRooms] = useState([]);
   const [reservations, setReservations] = useState([]);
@@ -238,45 +279,51 @@ export default function RoomControl() {
   const [blackoutLoading, setBlackoutLoading] = useState(false);
   const [blackoutDraft, setBlackoutDraft] = useState({ start_date: today, end_date: today, start_time: "07:00", end_time: "08:00", reason: "" });
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        setError("");
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-        const [roomsRes, reservationsRes] = await Promise.all([
-          fetch(`${API_URL}/rooms`, {
-            credentials: "include",
-          }),
-          fetch(`${API_URL}/reservations`, {
-            credentials: "include",
-          }),
-        ]);
+      const collegeId = user?.college_id || null;
+      const roomsUrl = collegeId ? `${API_URL}/rooms?college_id=${collegeId}` : `${API_URL}/rooms`;
 
-        if (!roomsRes.ok || !reservationsRes.ok) {
-          throw new Error("Failed to load rooms or reservations.");
-        }
+      const [roomsRes, reservationsRes] = await Promise.all([
+        fetch(roomsUrl, {
+          credentials: "include",
+        }),
+        fetch(`${API_URL}/reservations`, {
+          credentials: "include",
+        }),
+      ]);
 
-        const roomsData = await roomsRes.json();
-        const reservationsData = await reservationsRes.json();
-
-        setRooms(
-          Array.isArray(roomsData) ? roomsData : (roomsData.rooms ?? []),
-        );
-        setReservations(
-          Array.isArray(reservationsData)
-            ? reservationsData
-            : (reservationsData.reservations ?? []),
-        );
-      } catch (err) {
-        setError(err.message || "Unable to load room data.");
-      } finally {
-        setLoading(false);
+      if (!roomsRes.ok || !reservationsRes.ok) {
+        throw new Error("Failed to load rooms or reservations.");
       }
-    }
 
-    loadData();
-  }, []);
+      const roomsData = await roomsRes.json();
+      const reservationsData = await reservationsRes.json();
+
+      setRooms(
+        Array.isArray(roomsData) ? roomsData : (roomsData.rooms ?? []),
+      );
+      setReservations(
+        Array.isArray(reservationsData)
+          ? reservationsData
+          : (reservationsData.reservations ?? []),
+      );
+    } catch (err) {
+      setError(err.message || "Unable to load room data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    const loadDataAsync = async () => {
+      await loadData();
+    };
+    loadDataAsync();
+  }, [loadData]);
 
   useEffect(() => {
     if (!blackoutRoom) return;

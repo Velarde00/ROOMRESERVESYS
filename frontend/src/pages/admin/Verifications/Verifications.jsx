@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/context/useAuth.js";
 import Modal from "@/components/Modal.jsx";
 import PageHeading from "@/components/PageHeading.jsx";
 import { apiErrorMessage } from "@/services/api.js";
@@ -12,6 +13,7 @@ const errorMessage = (error) => {
 };
 
 export default function AdminVerifications() {
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [role, setRole] = useState("STUDENT");
   const [status, setStatus] = useState("");
@@ -27,11 +29,20 @@ export default function AdminVerifications() {
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
-    try { const data = await listVerifications(status); setItems(Array.isArray(data.verifications) ? data.verifications : []); }
+    try { 
+      const collegeId = user?.college_id;
+      const data = await listVerifications(status, collegeId); 
+      setItems(Array.isArray(data.verifications) ? data.verifications : []); 
+    }
     catch (requestError) { setError(errorMessage(requestError)); }
     finally { setLoading(false); }
-  }, [status]);
-  useEffect(() => { const timer = setTimeout(() => { void load(); }, 0); return () => clearTimeout(timer); }, [load]);
+  }, [status, user]);
+  useEffect(() => { 
+    const loadAsync = async () => {
+      await load();
+    };
+    loadAsync();
+  }, [load]);
 
   const filtered = useMemo(() => items.filter((item) => item.verification_type === role && `${item.first_name} ${item.middle_name || ""} ${item.last_name} ${item.email}`.toLowerCase().includes(search.trim().toLowerCase())), [items, role, search]);
   const pendingCount = items.filter((item) => item.verification_type === role && item.status === "PENDING").length;

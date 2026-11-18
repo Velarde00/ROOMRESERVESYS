@@ -19,3 +19,6 @@ build/
 
 cookies.txt
 admin-cookies.txt
+
+# Added by the extension Better Context To AI
+FILE_CONTENT_MAP.md

@@ -1,8 +1,9 @@
 import api from "@/services/api.js";
 
 // Load reservation records.
-export function fetchReservations() {
-  return api("/reservations");
+export function fetchReservations(collegeId = null) {
+  const url = collegeId ? `/reservations?college_id=${collegeId}` : "/reservations";
+  return api(url);
 }
 
 // GET /api/reservations/availability
