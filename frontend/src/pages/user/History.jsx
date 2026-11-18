@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { CalendarDays, CheckCircle2, Clock, XCircle } from "lucide-react";
+import PageHeading from "@/components/PageHeading.jsx";
 import Modal from "@/components/Modal.jsx";
 import { useAuth } from "@/context/useAuth.js";
 import { apiErrorMessage } from "@/services/api.js";
@@ -154,11 +156,11 @@ export default function History() {
   };
 
   return (
-    <main className="portal-page">
+    <main className="portal-page history-page">
       <header className="portal-header">
         <div>
           <p className="portal-eyebrow">Activity &amp; Logs</p>
-          <h1 className="portal-title">Reservation history</h1>
+          <PageHeading className="portal-title" icon="logs">Reservation history</PageHeading>
         </div>
         <button type="button" className="portal-button portal-button-secondary" onClick={exportCsv}>
           Export CSV
@@ -166,10 +168,10 @@ export default function History() {
       </header>
 
       <section className="history-kpis" aria-label="Reservation summary">
-        <article className="portal-card history-kpi"><span>Total Bookings</span><strong>{counts.total}</strong></article>
-        <article className="portal-card history-kpi"><span>Approved</span><strong className="tone-green">{counts.approved}</strong></article>
-        <article className="portal-card history-kpi"><span>Pending</span><strong className="tone-amber">{counts.pending}</strong></article>
-        <article className="portal-card history-kpi"><span>Cancelled / Rejected</span><strong className="tone-red">{counts.closed}</strong></article>
+        <article className="portal-card history-kpi"><span className="history-kpi-label"><span className="stat-icon-badge"><CalendarDays className="lucide-icon" /></span>Total bookings</span><strong>{counts.total}</strong></article>
+        <article className="portal-card history-kpi"><span className="history-kpi-label"><span className="stat-icon-badge"><CheckCircle2 className="lucide-icon" /></span>Approved</span><strong className="tone-green">{counts.approved}</strong></article>
+        <article className="portal-card history-kpi"><span className="history-kpi-label"><span className="stat-icon-badge"><Clock className="lucide-icon" /></span>Pending</span><strong className="tone-amber">{counts.pending}</strong></article>
+        <article className="portal-card history-kpi"><span className="history-kpi-label"><span className="stat-icon-badge"><XCircle className="lucide-icon" /></span>Cancelled / Rejected</span><strong className="tone-red">{counts.closed}</strong></article>
       </section>
 
       <section className="portal-card history-toolbar" aria-label="Search reservation history">

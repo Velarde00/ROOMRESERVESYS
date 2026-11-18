@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import PageHeading from "@/components/PageHeading.jsx";
 import "./Analytics.css";
 import API_URL from "@/config/api.js";
 
@@ -238,7 +239,7 @@ function AdminAnalytics() {
   return (
     <main className="admin-analytics">
       <header className="analytics-heading">
-        <h1 className="analytics-title">Overview</h1>
+        <PageHeading className="analytics-title" icon="analytics">Overview</PageHeading>
       </header>
 
       <div className="analytics-grid">

@@ -39,6 +39,13 @@
 .mr-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .mr-eyebrow { margin-bottom: 5px !important; color: #748078; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
 .mr-title { color: #113825; font-size: 28px; font-weight: 700; letter-spacing: -.025em; line-height: 1.2; }
+.mr-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.mr-kpi { min-width: 0; padding: 14px 16px; display: grid; gap: 8px; border: 1px solid var(--mr-border); border-radius: 16px; background: var(--mr-card); box-shadow: 0 3px 14px rgba(17, 56, 37, .035); }
+.mr-kpi-label { display: flex; align-items: center; gap: 8px; color: var(--mr-muted); font-size: 12px; font-weight: 500; }
+.mr-kpi > strong { color: var(--mr-forest); font-size: 25px; line-height: 1; }
+.mr-kpi > .mr-tone-green { color: #15803d; }
+.mr-kpi > .mr-tone-amber { color: #b45309; }
+.mr-kpi > .mr-tone-red { color: #b91c1c; }
 
 .mr-book-button {
   min-height: 40px;
@@ -235,6 +242,7 @@
 }
 
 @media (max-width: 800px) {
+  .mr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mr-schedule-grid { grid-template-columns: 1fr; }
   .mr-agenda-column,
   .mr-schedule-right { grid-column: 1; }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import PageHeading from "@/components/PageHeading.jsx";
 import "./reservation.css";
 import API_URL from "@/config/api.js";
 import { useAuth } from "@/context/useAuth.js";
@@ -839,7 +840,7 @@ export default function Reservation() {
           <p className="res-eyebrow">
             {active.room} · {room.type}
           </p>
-          <h1 className="res-title">{room.name}</h1>
+          <PageHeading className="res-title" icon="room">{room.name}</PageHeading>
           <p className="res-meta">
             {room.place} · Up to {room.cap} people
           </p>

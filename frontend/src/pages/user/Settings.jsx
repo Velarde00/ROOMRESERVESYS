@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Bell, Lock, ShieldCheck, UserCheck } from "lucide-react";
 import { useAuth } from "@/context/useAuth.js";
 import { apiErrorMessage } from "@/services/api.js";
 import { changePassword, getProfile } from "@/services/profileService.js";
 import { getNotificationPreferences, saveNotificationPreferences } from "@/services/settingsService.js";
+import PageHeading from "@/components/PageHeading.jsx";
 import "./account.css";
 
 const LEAD_TIMES = [
@@ -131,29 +133,37 @@ export default function Settings() {
   };
 
   return (
-    <main className="portal-page">
+    <main className="portal-page settings-page">
       <header className="portal-header">
         <div>
           <p className="portal-eyebrow">Account &amp; Preferences</p>
-          <h1 className="portal-title">Settings</h1>
+          <PageHeading className="portal-title" icon="settings">Settings</PageHeading>
+          <p className="portal-muted settings-subtitle">Manage your account settings and preferences.</p>
         </div>
       </header>
 
       {profileError && <p className="portal-alert" role="alert">{profileError}</p>}
 
       <div className="settings-grid">
-        <section className="portal-card settings-card">
-          <div className="portal-card-heading">
-            <div><p className="portal-eyebrow">Account</p><h2>Profile &amp; institutional details</h2></div>
-          </div>
-          <div className="settings-identity">
+        <section className="portal-card settings-card settings-profile-card">
+          <h2 className="settings-profile-title heading-with-icon"><UserCheck className="lucide-icon" />Profile &amp; institutional details</h2>
+          <div className="settings-profile-summary">
             <span className="settings-avatar" aria-hidden="true">{initials}</span>
-            <span><strong>{fullName}</strong><small>{email}</small></span>
+            <div>
+              <strong>{fullName}</strong>
+              <small>{email}</small>
+              <div className="settings-profile-badges">
+                <span className={`portal-status ${emailVerified ? "status-approved" : "status-pending"}`}>{emailVerified ? "Verified" : "Not verified"}</span>
+                <span className="settings-role">{roleLabel}</span>
+              </div>
+            </div>
           </div>
-          <dl className="settings-profile-list">
+          <dl className="settings-profile-details">
+            <div><dt>Name</dt><dd>{fullName}</dd></div>
+            <div><dt>Email</dt><dd>{email}</dd></div>
+            <div><dt>Status</dt><dd><span className={`portal-status ${emailVerified ? "status-approved" : "status-pending"}`}>{emailVerified ? "Verified" : "Not verified"}</span></dd></div>
             <div><dt>Role</dt><dd><span className="settings-role">{roleLabel}</span></dd></div>
             <div><dt>School ID</dt><dd>{user.schoolId || user.school_id || "Not provided"}</dd></div>
-            <div><dt>Institutional email</dt><dd>{email}<span className={`portal-status ${emailVerified ? "status-approved" : "status-pending"}`}>{emailVerified ? "Verified" : "Not verified"}</span></dd></div>
             <div><dt>College</dt><dd>{college}</dd></div>
             <div><dt>Department</dt><dd>{department}</dd></div>
           </dl>
@@ -161,7 +171,7 @@ export default function Settings() {
 
         <section className="portal-card settings-card">
           <div className="portal-card-heading">
-            <div><p className="portal-eyebrow">Account security</p><h2>Update password</h2></div>
+            <div><h2 className="heading-with-icon"><Lock className="lucide-icon" />Update password</h2><p className="portal-muted">Keep your account secure. Use a strong password.</p></div>
           </div>
           <form className="settings-password-form" onSubmit={(event) => void submitPassword(event)}>
             <PasswordInput
@@ -193,7 +203,7 @@ export default function Settings() {
             />
             {passwordError && <p className="portal-alert" role="alert">{passwordError}</p>}
             {passwordNotice && <p className="portal-success" role="status">{passwordNotice}</p>}
-            <button type="submit" className="portal-button" disabled={savingPassword}>
+            <button type="submit" className="portal-button settings-update-button" disabled={savingPassword}>
               {savingPassword ? "Updating…" : "Update Password"}
             </button>
           </form>
@@ -201,7 +211,7 @@ export default function Settings() {
 
         <section className="portal-card settings-card">
           <div className="portal-card-heading">
-            <div><p className="portal-eyebrow">Notifications</p><h2>Notification preferences</h2></div>
+            <div><h2 className="heading-with-icon"><Bell className="lucide-icon" />Notification preferences</h2><p className="portal-muted">Stay updated with your reservations and account activity.</p></div>
           </div>
           <div className="settings-preference">
             <span><strong>Reservation status updates</strong><small>Approval, rejection, or cancellation updates</small></span>
@@ -245,11 +255,10 @@ export default function Settings() {
 
         <section className="portal-card settings-card settings-session-card">
           <div className="portal-card-heading">
-            <div><p className="portal-eyebrow">Session</p><h2>Session &amp; account actions</h2></div>
+            <div><h2 className="heading-with-icon"><ShieldCheck className="lucide-icon" />Session &amp; account actions</h2></div>
             <span className="portal-status status-approved"><span className="status-dot" />Active</span>
           </div>
-          <p className="settings-session-email">{email}</p>
-          <p className="portal-muted">You are signed in to RoomReserve in this browser as {roleLabel.toLowerCase()}.</p>
+          <p className="settings-session-notice">You are signed in to RoomReserve in this browser as {roleLabel.toLowerCase()}.</p>
           <button type="button" className="portal-button portal-button-danger" disabled={signingOut} onClick={() => void signOut()}>
             {signingOut ? "Signing out…" : "Sign out"}
           </button>

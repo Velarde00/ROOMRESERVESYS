@@ -11,10 +11,11 @@ import Login from "@/pages/authentication/Login";
 import Register from "@/pages/authentication/Register";
 import ForgotPassword from "@/pages/authentication/ForgotPassword";
 import ResetPassword from "@/pages/authentication/ResetPassword";
-import Profile from "@/pages/user/Profile";
+import VerifyEmail from "@/pages/authentication/VerifyEmail";
 import Settings from "@/pages/user/Settings";
 import Help from "@/pages/user/Help";
 import History from "@/pages/user/History";
+import CorOnboarding from "@/pages/user/CorOnboarding";
 import Verification from "@/pages/user/Verification";
 import "./App.css";
 import UserRoom from "@/pages/user/BrowseRooms/BrowseRooms";
@@ -56,9 +57,13 @@ function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
 
           {/* Every page gets the navbar and sidebar from Layout */}
           <Route element={<ProtectedRoute />}>
+            <Route element={<UserRoute />}>
+              <Route path="/onboarding/upload-cor" element={<CorOnboarding />} />
+            </Route>
             <Route element={<Layout />}>
             <Route element={<UserRoute />}>
             {/* Student routes */}
@@ -66,12 +71,9 @@ function App() {
             <Route path="/reservation" element={<Reservation />} />
             <Route path="/my-reservations" element={<UserReservations />} />
             <Route path="/history" element={<History />} />
-            <Route path="/profile" element={<Profile />} />
             <Route path="/help" element={<Help />} />
             <Route path="/settings" element={<Settings />} />
-            <Route path="/onboarding/upload-cor" element={<Verification />} />
-            <Route path="/verification" element={<Navigate to="/onboarding/upload-cor" replace />} />
-
+            <Route path="/verification" element={<Verification />} />
             {/* Faculty routes — reuse the same pages; role context is read from session */}
             </Route>
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 // Shared reservation API
 import {
 	approveReservation,
@@ -282,7 +283,7 @@ function ManageReservation() {
 			<section className="reservation-panel">
 				<div className="reservation-heading">
 					<p>REVIEW QUEUE</p>
-					<h2>Reservation requests</h2>
+					<PageHeading level={2} icon="calendar">Reservation requests</PageHeading>
 				</div>
 
 				{loading && <p>Loading reservations...</p>}

@@ -61,6 +61,12 @@
   align-items: flex-end;
 }
 
+.page-heading { display: flex; align-items: center; gap: 12px; }
+.page-heading-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.lucide-icon { width: 16px; height: 16px; flex: none; color: #113825; }
+.heading-with-icon { display: flex; align-items: center; gap: 8px; }
+.stat-icon-badge { width: 28px; height: 28px; flex: none; display: inline-grid; place-items: center; border-radius: 8px; background: #e8f0e9; }
+
 .app .auth-page {
   background: var(--roomreserve-canvas);
 }

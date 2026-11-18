@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import PageHeading from "@/components/PageHeading.jsx";
 import "./BrowseRooms.css";
 import API_URL from "@/config/api.js";
 import { useAuth } from "@/context/useAuth.js";
@@ -321,7 +322,7 @@ export default function UserRoom() {
     <main className="rooms-page">
       <header>
         <p className="rooms-eyebrow">Hello, {firstName || "there"}</p>
-        <h1 className="rooms-title">Browse rooms</h1>
+        <PageHeading className="rooms-title" icon="room">Browse rooms</PageHeading>
       </header>
 
       <section className="rooms-filters" aria-label="Filter rooms">

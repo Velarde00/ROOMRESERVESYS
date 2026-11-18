@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import "./ManageUsers.css";
 import API_URL from "@/config/api.js";
@@ -113,7 +114,7 @@ function UserControl() {
 			<section className="user-panel">
 				<div className="user-heading">
 					<p>ACCOUNTS</p>
-					<h2>User directory</h2>
+					<PageHeading level={2} icon="users">User directory</PageHeading>
 				</div>
 
 				{/* Directory filters and search */}

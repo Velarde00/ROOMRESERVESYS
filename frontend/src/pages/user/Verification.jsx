@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Calendar, ClipboardCheck, FileText } from "lucide-react";
 import {
   deleteDocument,
   downloadDocument,
@@ -7,6 +8,7 @@ import {
   uploadDocument,
 } from "@/services/verificationService.js";
 import { apiErrorMessage } from "@/services/api.js";
+import PageHeading from "@/components/PageHeading.jsx";
 import "./account.css";
 
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
@@ -151,9 +153,9 @@ export default function Verification() {
   }
   if (!overview) {
     return (
-      <main className="portal-page">
+      <main className="portal-page verification-page">
         <header className="portal-header">
-          <div><p className="portal-eyebrow">Student Onboarding</p><h1 className="portal-title">Verification &amp; COR</h1></div>
+          <div><p className="portal-eyebrow">Student Onboarding</p><PageHeading className="portal-title" icon="profile">Verification &amp; COR</PageHeading></div>
         </header>
         <p className="portal-alert" role="alert">{error || "Unable to load your verification details."}</p>
       </main>
@@ -169,11 +171,11 @@ export default function Verification() {
       status === "PENDING_REVIEW" ? "Pending review" : "Awaiting upload";
 
   return (
-    <main className="portal-page">
+    <main className="portal-page verification-page">
       <header className="portal-header">
         <div>
           <p className="portal-eyebrow">Student Onboarding</p>
-          <h1 className="portal-title">Verification &amp; COR</h1>
+          <PageHeading className="portal-title" icon="profile">Verification &amp; COR</PageHeading>
         </div>
         <span className={`portal-status status-${status.toLowerCase()}`}>{prettyStatus[status] || status}</span>
       </header>
@@ -194,7 +196,7 @@ export default function Verification() {
           <div className="portal-card-heading">
             <div>
               <p className="portal-eyebrow">Required document</p>
-              <h2>Certificate of Registration</h2>
+              <h2 className="heading-with-icon"><FileText className="lucide-icon" />Certificate of Registration</h2>
               <p className="portal-muted">Upload a clear COR for {semesterName} to activate room reservations.</p>
             </div>
             <span className={`portal-status status-${status.toLowerCase()}`}>{prettyStatus[status] || status}</span>
@@ -299,14 +301,14 @@ export default function Verification() {
 
         <aside className="cor-sidebar">
           <section className="portal-card">
-            <p className="portal-eyebrow">Current term</p>
+            <p className="portal-eyebrow heading-with-icon"><Calendar className="lucide-icon" />Current term</p>
             <h2>{semesterName}</h2>
             {semester.start_date && <p className="portal-muted">{semester.start_date} – {semester.end_date || "End date unavailable"}</p>}
             <div className="cor-semester-divider" />
             <p className="portal-muted">Your account is routed to {user.collegeName || user.college_name || "your college"} for COR review.</p>
           </section>
           <section className="portal-card">
-            <p className="portal-eyebrow">COR checklist</p>
+            <p className="portal-eyebrow heading-with-icon"><ClipboardCheck className="lucide-icon" />COR checklist</p>
             <h2>Before you upload</h2>
             <ul className="cor-checklist">
               <li>Student name is clearly visible</li>

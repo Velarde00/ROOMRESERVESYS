@@ -96,6 +96,7 @@ body {
 }
 
 .sb-icon svg,
+.sb-account-avatar svg,
 .sb-link svg,
 .mobile-tab svg,
 .mobile-top svg {
@@ -162,6 +163,15 @@ body {
 	padding: 8px;
 	border-radius: 12px;
 	background: #0E3027;
+}
+
+.sb-account-avatar {
+	width: 34px;
+	height: 34px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	color: inherit;
 }
 
 .sb-name {

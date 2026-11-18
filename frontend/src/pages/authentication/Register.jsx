@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import AuthHero, {
   Field,
   PasswordField,
@@ -23,7 +23,6 @@ const readPendingRole = () => {
 };
 
 export default function Register() {
-  const navigate = useNavigate();
   const [formValues, setFormValues] = useState({ email: "", schoolId: "" });
   const [accountType, setAccountType] = useState(readPendingRole);
   const [colleges, setColleges] = useState([]);
@@ -34,6 +33,10 @@ export default function Register() {
   const [error, setError] = useState("");
   const [submittedCredentials, setSubmittedCredentials] = useState(null);
   const [pendingEmail, setPendingEmail] = useState(() => readSessionValue("roomreserve_pending_registration"));
+  const [emailVerified, setEmailVerified] = useState(() => {
+    const pending = readSessionValue("roomreserve_pending_registration");
+    return Boolean(pending && readSessionValue("roomreserve_registration_verified") === pending);
+  });
   const [registrationStartedAt, setRegistrationStartedAt] = useState(() =>
     Number(readSessionValue("roomreserve_registration_started")) || 0,
   );
@@ -93,13 +96,11 @@ export default function Register() {
 
       handled = true;
       try {
-        sessionStorage.removeItem("roomreserve_pending_registration");
-        sessionStorage.removeItem("roomreserve_registration_started");
-        sessionStorage.removeItem("roomreserve_pending_registration_role");
+        sessionStorage.setItem("roomreserve_registration_verified", pendingEmail);
       } catch (storageError) {
-        console.warn("Unable to clear pending registration details:", storageError);
+        console.warn("Unable to save email verification status:", storageError);
       }
-      navigate(`/login?emailVerified=1&email=${encodeURIComponent(pendingEmail)}`, { replace: true });
+      setEmailVerified(true);
     };
     const onMessage = (event) => handleVerified(event.data);
     const onStorage = (event) => {
@@ -126,7 +127,7 @@ export default function Register() {
       channel?.close();
       window.removeEventListener("storage", onStorage);
     };
-  }, [navigate, pendingEmail, registrationStartedAt]);
+  }, [pendingEmail, registrationStartedAt]);
 
   const currentCollege = colleges.find(
     (college) => String(college.college_id) === selectedCollegeId,
@@ -196,12 +197,14 @@ export default function Register() {
 
       setSubmittedCredentials({ email, password: values.password });
       setPendingEmail(email);
+      setEmailVerified(false);
       setRegistrationStartedAt(startedAt);
       setResendMessage("");
       setCooldown(60);
       try {
         sessionStorage.setItem("roomreserve_pending_registration", email);
         sessionStorage.setItem("roomreserve_pending_registration_role", accountType);
+        sessionStorage.removeItem("roomreserve_registration_verified");
       } catch (storageError) {
         console.warn("Unable to save the pending registration email:", storageError);
       }
@@ -224,7 +227,7 @@ export default function Register() {
   }
 
   async function resendVerification() {
-    if (!submittedCredentials || cooldown > 0) return;
+    if (!submittedCredentials || resendLoading || cooldown > 0) return;
     setResendLoading(true);
     setError("");
     setResendMessage("");
@@ -250,47 +253,67 @@ export default function Register() {
   if (pendingEmail) {
     return (
       <AuthHero
-        title="Check your inbox"
-        subtitle="Verification email sent. Please check your inbox and click 'Verify My Email' to continue."
+        title={emailVerified ? "Email verified" : "Check your inbox"}
+        subtitle={emailVerified
+          ? "Your email is verified. You can now log in."
+          : "Verification email sent. Please check your inbox and click 'Verify My Email' to continue."}
         switchText="Already verified?"
         switchTo={`/login?email=${encodeURIComponent(pendingEmail)}`}
         switchLabel="Sign in"
+        hideSwitch
+        customFooter={emailVerified
+          ? <Link to={`/login?email=${encodeURIComponent(pendingEmail)}`} className="auth-submit auth-login-button">Back to login</Link>
+          : (
+            <div className="auth-confirmation-footer">
+              <Link to={`/login?email=${encodeURIComponent(pendingEmail)}`} className="auth-back-link">← Back to sign in</Link>
+              <p className="auth-switch auth-switch-inline">Already verified? <Link to={`/login?email=${encodeURIComponent(pendingEmail)}`}>Sign in</Link></p>
+            </div>
+          )}
       >
         <div className="auth-confirmation-box">
-          <div className="auth-success-badge" aria-hidden="true">✓</div>
-          <p className="auth-confirmation-desc">
-            Verification email sent. Please check your inbox and click 'Verify My Email' to continue.
-          </p>
-          <div className="auth-credentials-card">
-            <p><strong>Account email:</strong> {pendingEmail}</p>
+          <div className="auth-confirmation-row">
+            <div className="auth-success-badge" aria-hidden="true">✓</div>
+            <p className="auth-confirmation-desc">
+              {emailVerified
+                ? "Email has been verified. You can now log in."
+                : 'Verification email sent. Please check your inbox and click "Verify My Email" to continue.'}
+            </p>
           </div>
-          <p className="auth-confirmation-desc">
-            {accountType === "STUDENT"
-              ? "After signing in, you can upload your COR for College Admin review."
-              : "Your faculty registration will be reviewed by your College Admin."}
-          </p>
-          <Alert type="error">{error}</Alert>
-          <Alert type="success">{resendMessage}</Alert>
-          <button
-            type="button"
-            className="auth-resend"
-            onClick={resendVerification}
-            disabled={!submittedCredentials || resendLoading || cooldown > 0}
-          >
-            {!submittedCredentials
-              ? "Sign in to request another email"
-              : resendLoading
-                ? "Sending…"
-                : cooldown > 0
-                  ? `Resend available in ${cooldown}s`
-                  : "Resend verification email"}
-          </button>
-          <Link
-            to={`/login?email=${encodeURIComponent(pendingEmail)}`}
-            className="auth-link-button"
-          >
-            Back to sign in
-          </Link>
+
+          {!emailVerified && (
+            <>
+              <div className="auth-credentials-card">
+                <span className="auth-credentials-label">Account email:</span>
+                <strong>{pendingEmail}</strong>
+              </div>
+
+              <p className="auth-confirmation-note">
+                {accountType === "STUDENT"
+                  ? "After email verification, your account will be reviewed by your College Admin."
+                  : "After email verification, your faculty account will be reviewed by your College Admin."}
+              </p>
+
+              <Alert type="error">{error}</Alert>
+              <Alert type="success">{resendMessage}</Alert>
+
+              <button
+                type="button"
+                className="auth-resend"
+                onClick={resendVerification}
+                disabled={!submittedCredentials || resendLoading || cooldown > 0}
+              >
+                <svg className="auth-resend-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m3 7 9 6 9-6" />
+                </svg>
+                {resendLoading
+                  ? "Sending…"
+                  : cooldown > 0
+                    ? `Resend verification email (${cooldown}s)`
+                    : "Resend verification email"}
+              </button>
+            </>
+          )}
         </div>
       </AuthHero>
     );

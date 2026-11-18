@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { CalendarDays, CheckCircle2, Clock, XCircle } from "lucide-react";
+import PageHeading from "@/components/PageHeading.jsx";
 import Modal from "@/components/Modal.jsx";
 import { cancelReservation, fetchReservations } from "@/services/reservationService.js";
 import "./MyReservations.css";
@@ -134,6 +136,12 @@ export default function UserReservations() {
     )
     .sort((a, b) => a.date.localeCompare(b.date) || startMinute(a.start) - startMinute(b.start)),
   [reservations, today]);
+  const counts = useMemo(() => ({
+    total: reservations.length,
+    approved: reservations.filter((item) => item.status === "APPROVED").length,
+    pending: reservations.filter((item) => item.status === "PENDING").length,
+    closed: reservations.filter((item) => ["CANCELLED", "REJECTED"].includes(item.status)).length,
+  }), [reservations]);
   const nextConfirmedReservation = activeReservations.find((item) => item.status === "APPROVED");
 
   const bookingDays = useMemo(() => {
@@ -194,12 +202,21 @@ export default function UserReservations() {
       <header className="mr-header">
         <div>
           <p className="mr-eyebrow">Active Schedule</p>
-          <h1 className="mr-title">My reservations</h1>
+          <PageHeading className="mr-title" icon="calendar">My reservations</PageHeading>
         </div>
         <Link to="/userRoom" className="mr-book-button"><span aria-hidden="true">+</span> Book a room</Link>
       </header>
 
       {error && <div className="mr-board-error" role="alert">{error}</div>}
+
+      {!loading && !error && (
+        <section className="mr-kpis" aria-label="Reservation summary">
+          <article className="mr-kpi"><span className="mr-kpi-label"><span className="stat-icon-badge"><CalendarDays className="lucide-icon" /></span>Total bookings</span><strong>{counts.total}</strong></article>
+          <article className="mr-kpi"><span className="mr-kpi-label"><span className="stat-icon-badge"><CheckCircle2 className="lucide-icon" /></span>Approved</span><strong className="mr-tone-green">{counts.approved}</strong></article>
+          <article className="mr-kpi"><span className="mr-kpi-label"><span className="stat-icon-badge"><Clock className="lucide-icon" /></span>Pending</span><strong className="mr-tone-amber">{counts.pending}</strong></article>
+          <article className="mr-kpi"><span className="mr-kpi-label"><span className="stat-icon-badge"><XCircle className="lucide-icon" /></span>Cancelled / Rejected</span><strong className="mr-tone-red">{counts.closed}</strong></article>
+        </section>
+      )}
 
       {loading ? (
         <div className="mr-board-loading" role="status">Loading your schedule…</div>

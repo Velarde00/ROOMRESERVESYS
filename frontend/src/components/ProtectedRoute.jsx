@@ -26,10 +26,18 @@ export function ProtectedRoute({ role }) {
   const bookingPaths = ["/userRoom", "/reservation", "/my-reservations"];
   const verificationStatus = String(
     user.verification_status ??
+    user.verificationStatus ??
     user.institutionalStatus ??
     user.institutional_status ??
-    (user.is_verified === true ? "APPROVED" : "PENDING"),
+    (user.is_verified === true || user.isVerified === true ? "APPROVED" : "PENDING"),
   ).toUpperCase();
+  if (
+    location.pathname === "/verification" &&
+    userRole === "student" &&
+    verificationStatus !== "APPROVED"
+  ) {
+    return <Navigate to="/onboarding/upload-cor" replace />;
+  }
   if (
     role === "user" &&
     userRole === "student" &&

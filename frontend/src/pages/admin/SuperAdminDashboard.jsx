@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PageHeading from "@/components/PageHeading.jsx";
 import api from "@/services/api.js";
 import "./superadmin.css";
 
@@ -35,7 +36,7 @@ export default function SuperAdminDashboard() {
       <header className="superadmin-header">
         <div>
           <p className="eyebrow">System Administration</p>
-          <h1>Governance Dashboard</h1>
+          <PageHeading icon="grid">Governance Dashboard</PageHeading>
           <p className="superadmin-sub">
             Institution-wide multi-college management, college admin appointments, and system audit governance.
           </p>

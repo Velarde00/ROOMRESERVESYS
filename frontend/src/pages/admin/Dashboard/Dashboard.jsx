@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import PageHeading from "@/components/PageHeading.jsx";
 import "./Dashboard.css";
 import API_URL from "@/config/api.js";
 
@@ -436,7 +437,7 @@ const toggleRoom = async (id, currentlyActive, roomName) => {
     <main className="dash">
       <header className="dash-topbar">
         <div>
-          <h1 className="dash-title">Dashboard</h1>
+          <PageHeading className="dash-title" icon="grid">Dashboard</PageHeading>
           <p className="dash-subtitle">
             Manage reservations and room availability.
           </p>

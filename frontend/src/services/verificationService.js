@@ -16,7 +16,8 @@ export async function getVerificationOverview() {
   const verificationId = user.verificationId ?? user.verification_id ??
     user.institutionalVerificationId ?? null;
   const status = user.institutionalStatus ?? user.institutional_status ??
-    user.verification_status ?? (user.is_verified === true ? "APPROVED" : "PENDING");
+    user.verificationStatus ?? user.verification_status ??
+    (user.is_verified === true || user.isVerified === true ? "APPROVED" : "PENDING");
   const remarks = user.institutionalRemarks ?? user.institutional_remarks ?? null;
   const verification = verificationId
     ? {

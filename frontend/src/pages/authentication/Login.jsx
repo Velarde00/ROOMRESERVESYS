@@ -58,10 +58,13 @@ export default function Login() {
       }
       login(data.user);
       const rawStatus = data.user?.verification_status ??
+        data.user?.verificationStatus ??
         data.user?.institutionalStatus ??
         data.user?.institutional_status;
       const verificationStatus = String(
-        rawStatus ?? (data.user?.is_verified === true ? "APPROVED" : "PENDING"),
+        rawStatus ?? (data.user?.is_verified === true || data.user?.isVerified === true
+          ? "APPROVED"
+          : "PENDING"),
       ).toUpperCase();
       if (role === "student") {
         try {

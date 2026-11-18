@@ -55,7 +55,7 @@ export const Submit = ({ loading, children }) => (
   </button>
 );
 
-export default function AuthHero({ title, subtitle, switchText, switchTo, switchLabel, children }) {
+export default function AuthHero({ title, subtitle, switchText, switchTo, switchLabel, children, hideSwitch = false, customFooter = null }) {
   return (
     <main className="auth-page">
       <div className="auth-shell">
@@ -67,7 +67,7 @@ export default function AuthHero({ title, subtitle, switchText, switchTo, switch
             {STEPS.map(([icon, t], i) => (
               <li key={t} style={{ "--i": i }}>
                 <span className="auth-step-ico"><Icon n={icon} /></span>
-                <span><em>{i + 1}.</em> {t}</span>
+                <span>{t}</span>
               </li>
             ))}
           </ol>
@@ -79,7 +79,7 @@ export default function AuthHero({ title, subtitle, switchText, switchTo, switch
             <p>{subtitle}</p>
           </header>
           {children}
-          <p className="auth-switch">{switchText} <Link to={switchTo}>{switchLabel}</Link></p>
+          {customFooter ?? (!hideSwitch && <p className="auth-switch">{switchText} <Link to={switchTo}>{switchLabel}</Link></p>)}
         </section>
       </div>
     </main>

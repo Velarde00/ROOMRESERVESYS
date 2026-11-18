@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import "@/pages/admin/Components/Buttons.css";
 import "@/pages/admin/Components/Status.css";
 import "./ManageRooms.css";
@@ -425,7 +426,7 @@ export default function RoomControl() {
         <header className="room-heading-row">
           <div className="room-heading">
             <p>ROOMS</p>
-            <h2>Room control</h2>
+            <PageHeading level={2} icon="room">Room control</PageHeading>
           </div>
           <div className="room-heading-actions">
             <label className="room-search">
