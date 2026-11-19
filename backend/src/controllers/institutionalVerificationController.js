@@ -68,6 +68,55 @@ const uploadMiddleware = multer({
   },
 });
 
+async function ensureUserInstitutionalVerification(clientOrPool, userId, roleName) {
+  const semRes = await clientOrPool.query(
+    `SELECT semester_id, academic_year, semester_name FROM public.semesters WHERE is_current = TRUE LIMIT 1`
+  );
+  if (semRes.rowCount === 0) {
+    return null;
+  }
+  const currentSemester = semRes.rows[0];
+  const normalizedRole = (roleName || "STUDENT").toUpperCase();
+
+  const existing = await clientOrPool.query(
+    `SELECT iv.verification_id, iv.user_id, iv.semester_id, iv.verification_type, iv.status, iv.submitted_at, iv.remarks
+     FROM public.institutional_verifications iv
+     WHERE iv.user_id = $1 AND iv.semester_id = $2
+     ORDER BY iv.submitted_at DESC, iv.verification_id DESC
+     LIMIT 1`,
+    [userId, currentSemester.semester_id]
+  );
+
+  if (existing.rowCount > 0) {
+    return { ...existing.rows[0], ...currentSemester };
+  }
+
+  const insertRes = await clientOrPool.query(
+    `INSERT INTO public.institutional_verifications
+       (user_id, semester_id, verification_type, status)
+     VALUES ($1, $2, $3, 'PENDING')
+     RETURNING verification_id, user_id, semester_id, verification_type, status, submitted_at, remarks`,
+    [userId, currentSemester.semester_id, normalizedRole]
+  );
+  const newVerif = insertRes.rows[0];
+
+  const ucRes = await clientOrPool.query(
+    `SELECT college_id FROM public.user_colleges WHERE user_id = $1`,
+    [userId]
+  );
+  const collegeId = ucRes.rows[0]?.college_id;
+  if (collegeId) {
+    await clientOrPool.query(
+      `INSERT INTO public.institutional_verification_colleges (verification_id, college_id)
+       VALUES ($1, $2)
+       ON CONFLICT (verification_id) DO UPDATE SET college_id = $2`,
+      [newVerif.verification_id, collegeId]
+    ).catch(() => {});
+  }
+
+  return { ...newVerif, ...currentSemester };
+}
+
 function requireAdmin(req, res) {
   if (!req.session?.user || !["ADMIN", "SUPER_ADMIN"].includes(req.session.user.role)) {
     res.status(403).json({ message: "Admin access required." });
@@ -77,8 +126,84 @@ function requireAdmin(req, res) {
   return true;
 }
 
+async function getCurrentUserVerification(req, res) {
+  const user = req.session?.user;
+  if (!user) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+
+  const sessionUserId = user.userId || user.user_id || user.id;
+  try {
+    const verif = await ensureUserInstitutionalVerification(pool, sessionUserId, user.role);
+    if (!verif) {
+      return res.status(404).json({ message: "No active semester configured for verification." });
+    }
+
+    const docsRes = await pool.query(
+      `SELECT document_id, verification_id, file_name, mime_type, uploaded_at
+       FROM public.verification_documents
+       WHERE verification_id = $1
+       ORDER BY uploaded_at ASC`,
+      [verif.verification_id]
+    );
+
+    return res.json({
+      verification: {
+        ...verif,
+        verification_id: verif.verification_id,
+        verificationId: verif.verification_id,
+        documents: docsRes.rows,
+      },
+      documents: docsRes.rows,
+    });
+  } catch (err) {
+    console.error("Get current user verification error:", err);
+    return res.status(500).json({ message: "Failed to load user verification." });
+  }
+}
+
 async function getInstitutionalVerifications(req, res) {
-  if (!requireAdmin(req, res)) return;
+  const user = req.session?.user;
+  if (!user) {
+    return res.status(401).json({ message: "Authentication required." });
+  }
+
+  const sessionUserId = user.userId || user.user_id || user.id;
+
+  // Non-admin users (students/faculty) fetch their own institutional verification record
+  if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
+    try {
+      const verif = await ensureUserInstitutionalVerification(pool, sessionUserId, user.role);
+      if (!verif) {
+        return res.status(404).json({ message: "No active semester configured for verification." });
+      }
+
+      const docsRes = await pool.query(
+        `SELECT document_id, verification_id, file_name, mime_type, uploaded_at
+         FROM public.verification_documents
+         WHERE verification_id = $1
+         ORDER BY uploaded_at ASC`,
+        [verif.verification_id]
+      );
+
+      const verificationData = {
+        ...verif,
+        verification_id: verif.verification_id,
+        verificationId: verif.verification_id,
+        status: verif.status,
+        documents: docsRes.rows,
+      };
+
+      return res.json({
+        verification: verificationData,
+        documents: docsRes.rows,
+        verifications: [verificationData],
+      });
+    } catch (err) {
+      console.error("Error retrieving student institutional verification:", err);
+      return res.status(500).json({ message: "Failed to load verification status." });
+    }
+  }
 
   const status = req.query.status;
   const collegeIdQuery = req.query.college_id;
@@ -280,45 +405,86 @@ async function reviewInstitutionalVerification(req, res) {
 async function uploadVerificationDocument(req, res) {
   const user = req.session?.user;
   if (!user) {
+    if (req.file) fs.unlink(req.file.path, () => {});
     return res.status(401).json({ message: "Authentication required." });
   }
 
-  const verificationId = Number(req.params.id);
-  if (!Number.isInteger(verificationId) || verificationId < 1) {
-    return res.status(400).json({ message: "Invalid verification ID." });
-  }
+  const sessionUserId = user.userId || user.user_id || user.id;
 
   if (!req.file) {
     return res.status(400).json({ message: "No document file was uploaded." });
   }
 
-  try {
-    const verifRes = await pool.query(
-      `SELECT verification_id, user_id, status
-       FROM public.institutional_verifications
-       WHERE verification_id = $1`,
-      [verificationId]
-    );
+  const paramId = req.params.id;
+  let verificationId = null;
 
-    if (verifRes.rowCount === 0) {
-      // Clean up uploaded file if verification not found
-      fs.unlink(req.file.path, () => {});
+  try {
+    let verification = null;
+
+    if (paramId === "current" || paramId === "me") {
+      verification = await ensureUserInstitutionalVerification(pool, sessionUserId, user.role);
+      if (verification) {
+        verificationId = verification.verification_id;
+      }
+    } else {
+      const parsedId = Number(paramId);
+      if (!Number.isInteger(parsedId) || parsedId < 1) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(400).json({ message: "Invalid verification ID." });
+      }
+
+      // First check if parsedId is an existing verification_id
+      const verifRes = await pool.query(
+        `SELECT verification_id, user_id, status
+         FROM public.institutional_verifications
+         WHERE verification_id = $1`,
+        [parsedId]
+      );
+
+      if (verifRes.rowCount > 0) {
+        verification = verifRes.rows[0];
+        verificationId = verification.verification_id;
+      } else if (Number(parsedId) === Number(sessionUserId)) {
+        // Fallback: If frontend sent student's user_id, resolve their active verification
+        verification = await ensureUserInstitutionalVerification(pool, sessionUserId, user.role);
+        if (verification) {
+          verificationId = verification.verification_id;
+        }
+      }
+    }
+
+    if (!verification) {
+      if (req.file) fs.unlink(req.file.path, () => {});
       return res.status(404).json({ message: "Institutional verification not found." });
     }
 
-    const verification = verifRes.rows[0];
-
-    // Only Admin/Super Admin or the applicant may upload
-    if (!["ADMIN", "SUPER_ADMIN"].includes(user.role) && Number(verification.user_id) !== Number(user.userId)) {
-      fs.unlink(req.file.path, () => {});
+    // Only Admin/Super Admin or the applicant may upload (CRITICAL: OWNERSHIP CHECK PRESERVED)
+    if (!["ADMIN", "SUPER_ADMIN"].includes(user.role) && Number(verification.user_id) !== Number(sessionUserId)) {
+      if (req.file) fs.unlink(req.file.path, () => {});
       return res.status(403).json({ message: "You are not authorized to upload documents for this verification." });
     }
 
-    if (verification.status !== "PENDING") {
-      fs.unlink(req.file.path, () => {});
+    // Check verification status:
+    // If APPROVED, block further uploads
+    if (verification.status === "APPROVED") {
+      if (req.file) fs.unlink(req.file.path, () => {});
       return res.status(400).json({
-        message: `Cannot upload documents because verification status is already ${verification.status}.`,
+        message: "Cannot upload documents because verification status is already APPROVED.",
       });
+    }
+
+    // If REJECTED, student is allowed to re-upload and status transitions back to PENDING for re-review
+    if (verification.status === "REJECTED") {
+      await pool.query(
+        `UPDATE public.institutional_verifications
+         SET status = 'PENDING',
+             submitted_at = CURRENT_TIMESTAMP,
+             reviewed_by = NULL,
+             reviewed_at = NULL
+         WHERE verification_id = $1`,
+        [verificationId]
+      );
+      verification.status = "PENDING";
     }
 
     // Limit maximum documents per verification
@@ -327,7 +493,7 @@ async function uploadVerificationDocument(req, res) {
       [verificationId]
     );
     if (countRes.rows[0].count >= 5) {
-      fs.unlink(req.file.path, () => {});
+      if (req.file) fs.unlink(req.file.path, () => {});
       return res.status(400).json({
         message: "Maximum document limit reached (5 documents per verification).",
       });
@@ -336,7 +502,7 @@ async function uploadVerificationDocument(req, res) {
     // Inspect file content magic bytes to prevent forged MIME types
     const validMagic = validateMagicBytes(req.file.path, req.file.mimetype);
     if (!validMagic) {
-      fs.unlink(req.file.path, () => {});
+      if (req.file) fs.unlink(req.file.path, () => {});
       return res.status(400).json({
         message: "Invalid file content. File header does not match declared type.",
       });
@@ -355,7 +521,7 @@ async function uploadVerificationDocument(req, res) {
       ]
     );
 
-    // Ensure verification is tagged with student's college for automatic College Admin routing
+    // Tag verification with student's college for automatic routing
     const studentCollegeRes = await pool.query(
       `SELECT college_id FROM public.user_colleges WHERE user_id = $1`,
       [verification.user_id]
@@ -374,7 +540,7 @@ async function uploadVerificationDocument(req, res) {
       `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
        VALUES ($1, 'DOCUMENT_UPLOAD', 'VERIFICATION_DOCUMENT', $2, $3, $4)`,
       [
-        user.userId,
+        sessionUserId,
         String(docResult.rows[0].document_id),
         JSON.stringify({
           verification_id: verificationId,
@@ -385,9 +551,14 @@ async function uploadVerificationDocument(req, res) {
       ]
     );
 
+    // Refresh session verification cache
+    req.session.user.verificationId = verificationId;
+    req.session.user.verificationStatus = "PENDING";
+
     return res.status(201).json({
       message: "Verification document uploaded successfully.",
       document: docResult.rows[0],
+      verification_id: verificationId,
     });
   } catch (error) {
     if (req.file) {
@@ -404,6 +575,7 @@ async function getVerificationDocuments(req, res) {
   if (!user) {
     return res.status(401).json({ message: "Authentication required." });
   }
+  const sessionUserId = user.userId || user.user_id || user.id;
 
   const verificationId = Number(req.params.id);
   if (!Number.isInteger(verificationId) || verificationId < 1) {
@@ -420,7 +592,7 @@ async function getVerificationDocuments(req, res) {
       return res.status(404).json({ message: "Institutional verification not found." });
     }
 
-    if (user.role !== "ADMIN" && Number(verifRes.rows[0].user_id) !== Number(user.userId)) {
+    if (!["ADMIN", "SUPER_ADMIN"].includes(user.role) && Number(verifRes.rows[0].user_id) !== Number(sessionUserId)) {
       return res.status(403).json({ message: "You are not authorized to view these documents." });
     }
 
@@ -445,6 +617,7 @@ async function downloadVerificationDocument(req, res) {
   if (!user) {
     return res.status(401).json({ message: "Authentication required." });
   }
+  const sessionUserId = user.userId || user.user_id || user.id;
 
   const documentId = Number(req.params.documentId);
   if (!Number.isInteger(documentId) || documentId < 1) {
@@ -466,7 +639,7 @@ async function downloadVerificationDocument(req, res) {
 
     const doc = docRes.rows[0];
 
-    if (user.role !== "ADMIN" && Number(doc.user_id) !== Number(user.userId)) {
+    if (!["ADMIN", "SUPER_ADMIN"].includes(user.role) && Number(doc.user_id) !== Number(sessionUserId)) {
       return res.status(403).json({ message: "You are not authorized to download this document." });
     }
 
@@ -485,7 +658,7 @@ async function downloadVerificationDocument(req, res) {
       `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
        VALUES ($1, 'DOCUMENT_DOWNLOAD', 'VERIFICATION_DOCUMENT', $2, $3, $4)`,
       [
-        user.userId,
+        sessionUserId,
         String(documentId),
         JSON.stringify({ file_name: doc.file_name }),
         req.ip || null,
@@ -507,6 +680,7 @@ async function deleteVerificationDocument(req, res) {
   if (!user) {
     return res.status(401).json({ message: "Authentication required." });
   }
+  const sessionUserId = user.userId || user.user_id || user.id;
 
   const documentId = Number(req.params.documentId);
   if (!Number.isInteger(documentId) || documentId < 1) {
@@ -528,11 +702,11 @@ async function deleteVerificationDocument(req, res) {
 
     const doc = docRes.rows[0];
 
-    if (user.role !== "ADMIN" && Number(doc.user_id) !== Number(user.userId)) {
+    if (!["ADMIN", "SUPER_ADMIN"].includes(user.role) && Number(doc.user_id) !== Number(sessionUserId)) {
       return res.status(403).json({ message: "You are not authorized to delete this document." });
     }
 
-    if (user.role !== "ADMIN" && doc.status !== "PENDING") {
+    if (!["ADMIN", "SUPER_ADMIN"].includes(user.role) && doc.status !== "PENDING") {
       return res.status(400).json({
         message: "Cannot delete documents after verification has been processed.",
       });
@@ -550,7 +724,7 @@ async function deleteVerificationDocument(req, res) {
       `INSERT INTO public.admin_audit_logs (user_id, action_type, entity_type, entity_id, details, ip_address)
        VALUES ($1, 'DOCUMENT_DELETE', 'VERIFICATION_DOCUMENT', $2, $3, $4)`,
       [
-        user.userId,
+        sessionUserId,
         String(documentId),
         JSON.stringify({
           verification_id: doc.verification_id,
@@ -567,6 +741,8 @@ async function deleteVerificationDocument(req, res) {
 }
 
 module.exports = {
+  ensureUserInstitutionalVerification,
+  getCurrentUserVerification,
   getInstitutionalVerifications,
   reviewInstitutionalVerification,
   uploadMiddleware,

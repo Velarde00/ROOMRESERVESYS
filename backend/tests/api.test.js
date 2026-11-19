@@ -712,6 +712,312 @@ async function runApiTests() {
         restoreRes.status === 200
       );
 
+      // =====================================================
+      // 24. Fix Student COR Upload Tests
+      // =====================================================
+      // A. Logged-out COR upload -> 401
+      const unauthUploadRes = await fetch(`${baseUrl}/api/institutional-verifications/1/documents`, {
+        method: "POST",
+      });
+      assert("POST /api/institutional-verifications/:id/documents without session returns 401", unauthUploadRes.status === 401);
+
+      // B. Student fetches own verification -> 200 (not 403!)
+      const studentVerifFetch = await fetch(`${baseUrl}/api/institutional-verifications`, {
+        headers: { Cookie: studentCookie },
+      });
+      assert(
+        "GET /api/institutional-verifications with student session returns 200 (resolved 403 bug)",
+        studentVerifFetch.status === 200
+      );
+      const studentVerifData = await studentVerifFetch.json();
+      assert(
+        "Student verification response contains active verification record",
+        studentVerifData.verification && studentVerifData.verification.verification_id !== undefined
+      );
+
+      // Create a dedicated other student session to test wrong account ownership
+      const testOtherStudentSid = "test-other-student-" + Date.now();
+      await pool.query(
+        `INSERT INTO public.session (sid, sess, expire) VALUES ($1, $2, NOW() + INTERVAL '1 hour')`,
+        [
+          testOtherStudentSid,
+          JSON.stringify({
+            cookie: { originalMaxAge: 3600000, expires: new Date(Date.now() + 3600000).toISOString(), httpOnly: true, path: "/" },
+            user: { userId: 442, email: "other_student@test.com", role: "STUDENT", firstName: "Other", lastName: "Student" }
+          })
+        ]
+      );
+      const otherStudentCookie = makeSessionCookie(testOtherStudentSid);
+
+      // Get or create a verification record for student 52
+      let student52Verif = await pool.query(
+        "SELECT verification_id, status FROM public.institutional_verifications WHERE user_id = 52 ORDER BY submitted_at DESC LIMIT 1"
+      );
+      let s52VerifId = student52Verif.rows[0]?.verification_id;
+      if (!s52VerifId) {
+        const sem = await pool.query("SELECT semester_id FROM public.semesters WHERE is_current = TRUE LIMIT 1");
+        const ins = await pool.query(
+          "INSERT INTO public.institutional_verifications (user_id, semester_id, verification_type, status) VALUES (52, $1, 'STUDENT', 'PENDING') RETURNING verification_id",
+          [sem.rows[0].semester_id]
+        );
+        s52VerifId = ins.rows[0].verification_id;
+      }
+
+      // C. Wrong Account Ownership: Other student (user 442) tries to upload to Student 52's verification -> 403
+      const fakeForm = new FormData();
+      fakeForm.append("document", new Blob([Buffer.from("%PDF-1.4\n%%EOF")], { type: "application/pdf" }), "cor.pdf");
+      const wrongOwnerRes = await fetch(`${baseUrl}/api/institutional-verifications/${s52VerifId}/documents`, {
+        method: "POST",
+        headers: { Cookie: otherStudentCookie },
+        body: fakeForm,
+      });
+      assert(
+        "POST /api/institutional-verifications/:id/documents with wrong student ownership returns 403",
+        wrongOwnerRes.status === 403
+      );
+
+      // D. Upload with invalid file header (corrupted magic bytes) -> 400
+      // Ensure verification status is PENDING for upload test
+      await pool.query("UPDATE public.institutional_verifications SET status = 'PENDING', reviewed_by = NULL, reviewed_at = NULL WHERE verification_id = $1", [s52VerifId]);
+      const badMagicForm = new FormData();
+      badMagicForm.append("document", new Blob([Buffer.from("NOT_A_REAL_PDF_DATA")], { type: "application/pdf" }), "bad.pdf");
+      const badMagicRes = await fetch(`${baseUrl}/api/institutional-verifications/${s52VerifId}/documents`, {
+        method: "POST",
+        headers: { Cookie: studentCookie },
+        body: badMagicForm,
+      });
+      assert(
+        "POST /api/institutional-verifications/:id/documents with invalid file header returns 400",
+        badMagicRes.status === 400
+      );
+
+      // E. Upload with no file attached -> 400
+      const emptyForm = new FormData();
+      const emptyUploadRes = await fetch(`${baseUrl}/api/institutional-verifications/${s52VerifId}/documents`, {
+        method: "POST",
+        headers: { Cookie: studentCookie },
+        body: emptyForm,
+      });
+      assert(
+        "POST /api/institutional-verifications/:id/documents with no file returns 400",
+        emptyUploadRes.status === 400
+      );
+
+      // F. Successful COR Upload by Owner -> 201
+      const goodForm = new FormData();
+      goodForm.append("document", new Blob([Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF")], { type: "application/pdf" }), "valid_cor.pdf");
+      const goodUploadRes = await fetch(`${baseUrl}/api/institutional-verifications/${s52VerifId}/documents`, {
+        method: "POST",
+        headers: { Cookie: studentCookie },
+        body: goodForm,
+      });
+      const goodUploadData = await goodUploadRes.json();
+      assert(
+        "POST /api/institutional-verifications/:id/documents successful upload returns 201",
+        goodUploadRes.status === 201 && goodUploadData.document?.document_id !== undefined
+      );
+      const uploadedDocId = goodUploadData.document?.document_id;
+
+      // G. Invalid Verification Status: Upload when status is APPROVED -> 400
+      await pool.query("UPDATE public.institutional_verifications SET status = 'APPROVED', reviewed_by = 50, reviewed_at = CURRENT_TIMESTAMP WHERE verification_id = $1", [s52VerifId]);
+      const approvedUploadForm = new FormData();
+      approvedUploadForm.append("document", new Blob([Buffer.from("%PDF-1.4\n%%EOF")], { type: "application/pdf" }), "cor2.pdf");
+      const approvedUploadRes = await fetch(`${baseUrl}/api/institutional-verifications/${s52VerifId}/documents`, {
+        method: "POST",
+        headers: { Cookie: studentCookie },
+        body: approvedUploadForm,
+      });
+      assert(
+        "POST /api/institutional-verifications/:id/documents when status is APPROVED returns 400",
+        approvedUploadRes.status === 400
+      );
+
+      // Reset verification status to APPROVED for student reservation tests
+      await pool.query("UPDATE public.institutional_verifications SET status = 'APPROVED', reviewed_by = 50, reviewed_at = CURRENT_TIMESTAMP WHERE verification_id = $1", [s52VerifId]);
+
+      // Clean up uploaded document
+      if (uploadedDocId) {
+        await pool.query("DELETE FROM public.verification_documents WHERE document_id = $1", [uploadedDocId]);
+      }
+
+      // =====================================================
+      // 25. QR Check-In, Check-Out, and Early Check-Out Tests
+      // =====================================================
+      // Create a test room and today's approved reservation for QR tests
+      const qrRoomRes = await pool.query(
+        "INSERT INTO public.rooms (room_name, room_type, capacity, location, status) VALUES ('QR Test Hall', 'GENERAL', 40, 'Building Q', 'ACTIVE') RETURNING room_id"
+      );
+      const qrRoomId = qrRoomRes.rows[0].room_id;
+      await pool.query(
+        "INSERT INTO public.room_details (room_id, occupancy_status) VALUES ($1, 'AVAILABLE') ON CONFLICT (room_id) DO UPDATE SET occupancy_status = 'AVAILABLE'",
+        [qrRoomId]
+      );
+      await pool.query(
+        "INSERT INTO public.room_keys (room_id, key_code, status) VALUES ($1, $2, 'AVAILABLE') ON CONFLICT (key_code) DO NOTHING",
+        [qrRoomId, `KEY-${qrRoomId}-QRTEST`]
+      );
+
+      // Create an approved reservation for student 52
+      const qrRes = await pool.query(
+        `INSERT INTO public.reservations
+           (user_id, room_id, reservation_date, start_time, end_time, purpose, attendee_count, status, approved_by, approved_at)
+         VALUES (52, $1, CURRENT_DATE, (CURRENT_TIME + INTERVAL '5 minutes')::time, (CURRENT_TIME + INTERVAL '90 minutes')::time, 'QR Testing Session', 10, 'APPROVED', 50, CURRENT_TIMESTAMP)
+         RETURNING reservation_id`,
+        [qrRoomId]
+      );
+      const qrReservationId = qrRes.rows[0].reservation_id;
+
+      // A. GET /api/reservations/:id/qr -> 200 with QR token & statuses
+      const qrFetchRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/qr`, {
+        headers: { Cookie: studentCookie },
+      });
+      const qrData = await qrFetchRes.json();
+      assert(
+        "GET /api/reservations/:id/qr returns 200 with qr_token and separate room/key statuses",
+        qrFetchRes.status === 200 && qrData.qr_token && qrData.room_status === "AVAILABLE" && qrData.key_status === "AVAILABLE"
+      );
+      const testQrToken = qrData.qr_token;
+
+      // B. QR Check-in by unauthorized user (other student) -> 403
+      const wrongUserCheckinRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/checkin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: otherStudentCookie },
+        body: JSON.stringify({ qr_token: testQrToken }),
+      });
+      assert(
+        "POST /api/reservations/:id/checkin by unauthorized user returns 403",
+        wrongUserCheckinRes.status === 403
+      );
+
+      // C. QR Check-in with invalid token -> 400
+      const badTokenCheckinRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/checkin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ qr_token: "wrong-fake-token" }),
+      });
+      assert(
+        "POST /api/reservations/:id/checkin with invalid token returns 400",
+        badTokenCheckinRes.status === 400
+      );
+
+      // D. Valid QR Check-in by reservation owner -> 200 (Key: RELEASED, Room: IN_USE, Reservation: CHECKED_IN)
+      const validCheckinRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/checkin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ qr_token: testQrToken }),
+      });
+      const checkinData = await validCheckinRes.json();
+      assert(
+        "POST /api/reservations/:id/checkin succeeds: Reservation CHECKED_IN, Key RELEASED, Room IN_USE",
+        validCheckinRes.status === 200 &&
+        checkinData.reservation_status === "CHECKED_IN" &&
+        checkinData.key_status === "RELEASED" &&
+        checkinData.room_status === "IN_USE"
+      );
+
+      // E. Duplicate Check-in scan -> 400
+      const dupCheckinRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/checkin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ qr_token: testQrToken }),
+      });
+      assert(
+        "POST /api/reservations/:id/checkin on already checked-in reservation returns 400",
+        dupCheckinRes.status === 400
+      );
+
+      // F. QR Check-out by unauthorized user -> 403
+      const wrongUserCheckoutRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: otherStudentCookie },
+        body: JSON.stringify({ qr_token: testQrToken }),
+      });
+      assert(
+        "POST /api/reservations/:id/checkout by unauthorized user returns 403",
+        wrongUserCheckoutRes.status === 403
+      );
+
+      // G. Valid Early Check-out by owner -> 200 (Key: RETURNED, Room: AVAILABLE, Reservation: CHECKED_OUT)
+      // Since scheduled end is 23:59:59, checking out now is early check-out without penalty
+      const validCheckoutRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ qr_token: testQrToken }),
+      });
+      const checkoutData = await validCheckoutRes.json();
+      assert(
+        "POST /api/reservations/:id/checkout early checkout succeeds: is_early=true, Key RETURNED, Room AVAILABLE",
+        validCheckoutRes.status === 200 &&
+        checkoutData.reservation_status === "CHECKED_OUT" &&
+        checkoutData.key_status === "RETURNED" &&
+        checkoutData.room_status === "AVAILABLE" &&
+        checkoutData.is_early === true &&
+        checkoutData.is_late === false
+      );
+
+      // H. Check-out when already checked out -> 400
+      const reCheckoutRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ qr_token: testQrToken }),
+      });
+      assert(
+        "POST /api/reservations/:id/checkout on already checked-out reservation returns 400",
+        reCheckoutRes.status === 400
+      );
+
+      // =====================================================
+      // 26. No-Show & Late Key-Return Tracking Tests
+      // =====================================================
+      const { markNoShowReservations } = require("../src/services/reservationLifecycleService");
+
+      // A. Create an un-checked-in approved reservation past grace window to test automatic NO_SHOW detection
+      const expiredRes = await pool.query(
+        `INSERT INTO public.reservations
+           (user_id, room_id, reservation_date, start_time, end_time, purpose, attendee_count, status, approved_by, approved_at)
+         VALUES (52, $1, CURRENT_DATE, (CURRENT_TIME + INTERVAL '5 minutes')::time, (CURRENT_TIME + INTERVAL '90 minutes')::time, 'Past un-checked-in', 5, 'APPROVED', 50, CURRENT_TIMESTAMP)
+         RETURNING reservation_id`,
+        [qrRoomId]
+      );
+      const expiredResId = expiredRes.rows[0].reservation_id;
+      await pool.query(
+        `INSERT INTO public.reservation_lifecycle (reservation_id, reservation_status, qr_token, checkin_grace_minutes)
+         VALUES ($1, 'APPROVED', $2, -15)
+         ON CONFLICT (reservation_id) DO NOTHING`,
+        [expiredResId, `NS-TEST-${expiredResId}`]
+      );
+
+      const noShows = await markNoShowReservations(pool);
+      assert(
+        "markNoShowReservations detects un-checked-in past approved reservation as NO_SHOW",
+        noShows.some((ns) => ns.reservation_id === expiredResId)
+      );
+
+      // Verify DB record for NO_SHOW has timestamp
+      const noShowDb = await pool.query(
+        "SELECT reservation_status, no_show_recorded_at FROM public.reservation_lifecycle WHERE reservation_id = $1",
+        [expiredResId]
+      );
+      assert(
+        "No-show timestamp is saved in reservation_lifecycle",
+        noShowDb.rows[0]?.reservation_status === "NO_SHOW" && noShowDb.rows[0]?.no_show_recorded_at !== null
+      );
+
+      // B. Key status endpoints
+      const keysListRes = await fetch(`${baseUrl}/api/qr/keys`, {
+        headers: { Cookie: adminCookie },
+      });
+      const keysListData = await keysListRes.json();
+      assert(
+        "GET /api/qr/keys returns room keys with separate status",
+        keysListRes.status === 200 && Array.isArray(keysListData.keys)
+      );
+
+      // Clean up test sessions & data
+      await pool.query("DELETE FROM public.session WHERE sid = $1", [testOtherStudentSid]);
+      await pool.query("DELETE FROM public.reservations WHERE reservation_id IN ($1, $2)", [qrReservationId, expiredResId]);
+      await pool.query("DELETE FROM public.rooms WHERE room_id = $1", [qrRoomId]);
+
       // Clean up test room, college, and superadmin session
       await pool.query("DELETE FROM public.rooms WHERE room_id = $1", [amenityRoomId]);
       await pool.query("DELETE FROM public.colleges WHERE college_id = $1", [testColId]);

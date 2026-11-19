@@ -962,3 +962,60 @@ CREATE TABLE IF NOT EXISTS entity_change_logs (
 CREATE INDEX IF NOT EXISTS idx_change_logs_table_record ON entity_change_logs (table_name, record_id, changed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_change_logs_actor ON entity_change_logs (changed_by, changed_at DESC);
 
+-- =====================================================
+-- 22. QR CHECK-IN, ROOM KEYS, AND STATUS TRACKING
+-- =====================================================
+
+CREATE TABLE IF NOT EXISTS reservation_lifecycle (
+    reservation_id INTEGER PRIMARY KEY REFERENCES reservations(reservation_id) ON DELETE CASCADE,
+    reservation_status VARCHAR(20) NOT NULL DEFAULT 'APPROVED'
+        CHECK (reservation_status IN ('PENDING', 'APPROVED', 'CHECKED_IN', 'CHECKED_OUT', 'NO_SHOW', 'CANCELLED', 'DONE', 'REJECTED')),
+    actual_checkin_time TIMESTAMPTZ,
+    actual_checkout_time TIMESTAMPTZ,
+    qr_token VARCHAR(64) NOT NULL UNIQUE,
+    checkin_grace_minutes INTEGER NOT NULL DEFAULT 15,
+    no_show_recorded_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_res_lifecycle_status ON reservation_lifecycle (reservation_status);
+CREATE INDEX IF NOT EXISTS idx_res_lifecycle_qr_token ON reservation_lifecycle (qr_token);
+
+CREATE TABLE IF NOT EXISTS room_keys (
+    key_id SERIAL PRIMARY KEY,
+    room_id INTEGER NOT NULL REFERENCES rooms(room_id) ON DELETE CASCADE,
+    key_code VARCHAR(100) NOT NULL UNIQUE,
+    status VARCHAR(20) NOT NULL DEFAULT 'AVAILABLE'
+        CHECK (status IN ('AVAILABLE', 'RELEASED', 'RETURNED', 'OVERDUE')),
+    current_reservation_id INTEGER REFERENCES reservations(reservation_id) ON DELETE SET NULL,
+    released_to INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+    released_at TIMESTAMPTZ,
+    returned_at TIMESTAMPTZ,
+    is_late_return BOOLEAN NOT NULL DEFAULT FALSE,
+    late_minutes INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_room_keys_room_id ON room_keys (room_id);
+CREATE INDEX IF NOT EXISTS idx_room_keys_status ON room_keys (status);
+CREATE INDEX IF NOT EXISTS idx_room_keys_current_res ON room_keys (current_reservation_id);
+
+CREATE TABLE IF NOT EXISTS qr_scan_logs (
+    scan_id BIGSERIAL PRIMARY KEY,
+    reservation_id INTEGER NOT NULL REFERENCES reservations(reservation_id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    scan_type VARCHAR(20) NOT NULL CHECK (scan_type IN ('CHECK_IN', 'CHECK_OUT')),
+    qr_token VARCHAR(64) NOT NULL,
+    scanned_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    is_successful BOOLEAN NOT NULL DEFAULT TRUE,
+    failure_reason TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_qr_scan_logs_reservation ON qr_scan_logs (reservation_id, scanned_at DESC);
+CREATE INDEX IF NOT EXISTS idx_qr_scan_logs_user ON qr_scan_logs (user_id, scanned_at DESC);
+
+

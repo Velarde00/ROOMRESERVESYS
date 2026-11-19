@@ -29,6 +29,7 @@ const auditLogRoutes = require("./src/routes/auditLogRoutes");
 const collegeRoutes = require("./src/routes/collegeRoutes");
 const superAdminRoutes = require("./src/routes/superAdminRoutes");
 const historyRoutes = require("./src/routes/historyRoutes");
+const qrRoutes = require("./src/routes/qrRoutes");
 const { syncCompletedReservations } = require("./src/services/reservationLifecycleService");
 
 const app = express();
@@ -195,6 +196,7 @@ app.use("/api/admin/audit-logs", auditLogRoutes);
 app.use("/api/colleges", collegeRoutes);
 app.use("/api/super-admin", superAdminRoutes);
 app.use("/api/history", historyRoutes);
+app.use("/api/qr", qrRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
