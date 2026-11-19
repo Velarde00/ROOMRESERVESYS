@@ -376,7 +376,18 @@ const getReservations = async (req, res) => {
     r.start_time,
     r.end_time,
     r.purpose,
-    r.status,
+    COALESCE(rl.reservation_status, r.status) AS status,
+    rl.reservation_status,
+    rl.actual_checkin_time,
+    rl.actual_checkout_time,
+    rl.qr_token,
+    rl.checkin_grace_minutes,
+    rl.no_show_recorded_at,
+    COALESCE(rk.status, 'AVAILABLE') AS key_status,
+    rk.key_code,
+    rk.is_late_return,
+    rk.late_minutes,
+    COALESCE(rd.occupancy_status, CASE WHEN rm.status = 'ACTIVE' THEN 'AVAILABLE' ELSE rm.status END) AS room_status,
     r.created_at,
     r.updated_at,
     r.approved_by,
@@ -395,6 +406,8 @@ const getReservations = async (req, res) => {
   JOIN rooms rm ON rm.room_id = r.room_id
   LEFT JOIN room_details rd ON rd.room_id = rm.room_id
   LEFT JOIN colleges c ON c.college_id = rd.college_id
+  LEFT JOIN reservation_lifecycle rl ON rl.reservation_id = r.reservation_id
+  LEFT JOIN room_keys rk ON rk.room_id = rm.room_id
 `;
     const params = [];
 
@@ -472,7 +485,18 @@ const getReservationById = async (req, res) => {
         r.start_time,
         r.end_time,
         r.purpose,
-        r.status,
+        COALESCE(rl.reservation_status, r.status) AS status,
+        rl.reservation_status,
+        rl.actual_checkin_time,
+        rl.actual_checkout_time,
+        rl.qr_token,
+        rl.checkin_grace_minutes,
+        rl.no_show_recorded_at,
+        COALESCE(rk.status, 'AVAILABLE') AS key_status,
+        rk.key_code,
+        rk.is_late_return,
+        rk.late_minutes,
+        COALESCE(rd.occupancy_status, CASE WHEN rm.status = 'ACTIVE' THEN 'AVAILABLE' ELSE rm.status END) AS room_status,
         r.created_at,
         r.updated_at,
         r.approved_by,
@@ -486,6 +510,9 @@ const getReservationById = async (req, res) => {
       FROM reservations r
       JOIN rooms rm ON rm.room_id = r.room_id
       JOIN users u ON u.user_id = r.user_id
+      LEFT JOIN room_details rd ON rd.room_id = rm.room_id
+      LEFT JOIN reservation_lifecycle rl ON rl.reservation_id = r.reservation_id
+      LEFT JOIN room_keys rk ON rk.room_id = rm.room_id
       WHERE r.reservation_id = $1
     `;
 
@@ -675,29 +702,34 @@ const approveReservation = async (req, res) => {
       [req.session.user.userId, reservationId],
     );
 
+    const { ensureReservationLifecycle } = require("./qrController");
+    const lifecycle = await ensureReservationLifecycle(client, Number(reservationId));
+
     const approvedReservationResult = await client.query(
       `
     SELECT
-        reservation_id,
-        user_id,
-        room_id,
-        attendee_count,
-        TO_CHAR(reservation_date, 'YYYY-MM-DD') AS reservation_date,
-        start_time,
-        end_time,
-        purpose,
-        status,
-        created_at,
-        updated_at,
-        approved_by,
-        approved_at,
-        rejected_by,
-        rejected_at,
-        cancelled_by,
-        cancelled_at,
-        cancellation_reason
-    FROM reservations
-    WHERE reservation_id = $1
+        r.reservation_id,
+        r.user_id,
+        r.room_id,
+        r.attendee_count,
+        TO_CHAR(r.reservation_date, 'YYYY-MM-DD') AS reservation_date,
+        r.start_time,
+        r.end_time,
+        r.purpose,
+        COALESCE(rl.reservation_status, r.status) AS status,
+        rl.qr_token,
+        r.created_at,
+        r.updated_at,
+        r.approved_by,
+        r.approved_at,
+        r.rejected_by,
+        r.rejected_at,
+        r.cancelled_by,
+        r.cancelled_at,
+        r.cancellation_reason
+    FROM reservations r
+    LEFT JOIN reservation_lifecycle rl ON rl.reservation_id = r.reservation_id
+    WHERE r.reservation_id = $1
     `,
       [reservationId],
     );

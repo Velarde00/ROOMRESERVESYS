@@ -734,6 +734,10 @@ async function login(req, res) {
       );
 
       ivRecord = institutionalResult.rows[0] || null;
+      if (!ivRecord) {
+        const { ensureUserInstitutionalVerification } = require("./institutionalVerificationController");
+        ivRecord = await ensureUserInstitutionalVerification(pool, user.user_id, roleName);
+      }
       isApproved = ivRecord?.status === "APPROVED";
 
       if (roleName === "FACULTY" && !isApproved) {
@@ -831,11 +835,23 @@ function redirectToVerificationResult(res, result) {
 }
 
 // GET CURRENT USER
-function getMe(req, res) {
+async function getMe(req, res) {
   if (!req.session || !req.session.user) {
     return res.status(401).json({
       message: "You are not logged in.",
     });
+  }
+
+  if (["STUDENT", "FACULTY"].includes(req.session.user.role) && !req.session.user.verificationId) {
+    try {
+      const { ensureUserInstitutionalVerification } = require("./institutionalVerificationController");
+      const iv = await ensureUserInstitutionalVerification(pool, req.session.user.userId, req.session.user.role);
+      if (iv) {
+        req.session.user.verificationId = iv.verification_id;
+        req.session.user.verificationStatus = iv.status;
+        req.session.user.isVerified = iv.status === "APPROVED";
+      }
+    } catch (_) {}
   }
 
   return res.status(200).json({

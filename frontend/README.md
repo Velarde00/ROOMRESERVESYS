@@ -39,6 +39,7 @@ Below is the complete inventory of all missing or partially connected frontend f
 | **15** | **Room Amenities & Soft Delete** | ⚠️ Disconnected | `POST/PATCH /api/rooms` (`amenities` JSONB)<br>`DELETE /api/rooms/:id`<br>`POST /api/history/restore?table=rooms&id=:id` | Update `ManageRooms.jsx` with amenities checklist, Delete button, and Restore modal |
 | **16** | **Room Browsing Filter Mapping** | ⚠️ Disconnected | `GET /api/rooms?amenity=...&college_id=...` | Fix `facilities: []` and `type: "All"` mapping in `BrowseRooms.jsx`; add amenity filter pills |
 | **17** | **Scoped Alternative Suggestions** | ⚠️ Partial | `POST /api/reservations/:id/reject`<br>`GET /api/reservations/:id/suggestions` | Filter room options in `ManageReservation.jsx` to admin's college; connect pre-filled booking in `MyReservations.jsx` |
+| **18** | **QR Key Pick-Up & Return (Check-In / Check-Out)** | ❌ Missing UI | `GET /api/reservations/:id/qr`<br>`POST /api/reservations/:id/checkin`<br>`POST /api/reservations/:id/checkout`<br>`GET /api/qr/keys` | Add QR code modal to `MyReservations.jsx` for key pick-up / return and early check-out |
 
 ---
 
@@ -510,7 +511,7 @@ Use this testing plan to verify every feature in the browser:
    - Register a student $\rightarrow$ verify email $\rightarrow$ log in $\rightarrow$ verify user is gated to `/onboarding/upload-cor`.
    - Verify attempting to open `/reservation` returns 403 Forbidden.
 10. **COR Document Upload & College Admin Review:**
-    - Student uploads COR document on `/onboarding/upload-cor`.
+    - Student uploads COR document on `/onboarding/upload-cor` (via `GET /api/institutional-verifications` and `POST /api/institutional-verifications/:id/documents`).
     - College Admin opens `/admin/cor-queue` $\rightarrow$ previews document $\rightarrow$ clicks "Approve".
     - Student refreshes $\rightarrow$ status changes to `APPROVED` $\rightarrow$ room booking unlocks.
 11. **Super Admin 1-Admin-Per-College Enforcement:**
@@ -522,3 +523,10 @@ Use this testing plan to verify every feature in the browser:
 13. **Soft Delete & Restore:**
     - Admin soft-deletes a room $\rightarrow$ verify it disappears from student view.
     - Admin toggles "Show Deleted" $\rightarrow$ clicks "Restore" $\rightarrow$ verify room reappears in student browser.
+14. **QR Key Pick-Up & Check-In:**
+    - Student opens reservation in `/my-reservations` $\rightarrow$ clicks "Show QR Code".
+    - Student scans check-in QR code $\rightarrow$ `POST /api/reservations/:id/checkin`.
+    - System verifies owner identity, marks reservation `CHECKED_IN`, key `RELEASED`, room `IN_USE`.
+15. **Early Check-Out & Key Return:**
+    - Student scans check-out QR code before scheduled end time $\rightarrow$ `POST /api/reservations/:id/checkout`.
+    - System saves `actual_checkout_time`, keeps original scheduled `end_time`, does NOT penalize early departure, marks reservation `CHECKED_OUT`, key `RETURNED`, room `AVAILABLE`.
