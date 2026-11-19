@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   getInstitutionalVerifications,
+  getCurrentUserVerification,
   reviewInstitutionalVerification,
   uploadMiddleware,
   uploadVerificationDocument,
@@ -12,7 +13,9 @@ const { requireAuth, requireAdmin } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-router.get("/", requireAdmin, getInstitutionalVerifications);
+router.get("/current", requireAuth, getCurrentUserVerification);
+router.get("/me", requireAuth, getCurrentUserVerification);
+router.get("/", requireAuth, getInstitutionalVerifications);
 router.patch("/:id/review", requireAdmin, reviewInstitutionalVerification);
 
 // Document upload, list, download, and delete

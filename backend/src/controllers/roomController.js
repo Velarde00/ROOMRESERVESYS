@@ -49,6 +49,9 @@ const getRooms = async (req, res) => {
         r.capacity,
         r.location,
         r.status,
+        COALESCE(rd.occupancy_status, CASE WHEN r.status = 'ACTIVE' THEN 'AVAILABLE' ELSE r.status END) AS room_status,
+        COALESCE(rk.status, 'AVAILABLE') AS key_status,
+        rk.key_code,
         rd.created_at,
         rd.college_id,
         c.college_name,
@@ -58,6 +61,7 @@ const getRooms = async (req, res) => {
       FROM public.rooms r
       LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
       LEFT JOIN public.colleges c ON c.college_id = rd.college_id
+      LEFT JOIN public.room_keys rk ON rk.room_id = r.room_id
       ${whereClause}
       ORDER BY r.room_id ASC
     `;
@@ -212,11 +216,20 @@ const createRoom = async (req, res) => {
 
     // Persist college affiliation and amenities in room_details
     await client.query(
-      `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted)
-       VALUES ($1, $2, $3, FALSE)
+      `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted, occupancy_status)
+       VALUES ($1, $2, $3, FALSE, 'AVAILABLE')
        ON CONFLICT (room_id) DO UPDATE
        SET college_id = $2, amenities = $3, is_deleted = FALSE`,
       [createdRoom.room_id, assignedCollegeId, JSON.stringify(sanitizedAmenities)]
+    );
+
+    // Initialize key tracking for newly created room
+    const safeKeyCode = `KEY-${createdRoom.room_id}-${createdRoom.room_name.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()}`;
+    await client.query(
+      `INSERT INTO public.room_keys (room_id, key_code, status)
+       VALUES ($1, $2, 'AVAILABLE')
+       ON CONFLICT (key_code) DO NOTHING`,
+      [createdRoom.room_id, safeKeyCode]
     );
 
     // Atomically write admin audit log
