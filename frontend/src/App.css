@@ -4,12 +4,12 @@
 }
 
 :root {
-  --roomreserve-canvas: #faf9f1;
+  --roomreserve-canvas: var(--user-canvas, #F6F5EE);
 }
 
 .app-shell {
   min-height: 100vh;
-  background: #f5f3ee;
+  background: var(--roomreserve-canvas);
 }
 
 .app-main {
@@ -59,6 +59,12 @@
 
 .app-shell .app-main .portal-header {
   align-items: flex-end;
+}
+
+.app-shell .app-main > .rooms-page > .rooms-page-header,
+.app-shell .app-main > .mr-page > .mr-header,
+.app-shell .app-main > .portal-page > .portal-header {
+  animation: ui-fade-in-up 220ms var(--user-ease, cubic-bezier(0.16, 1, 0.3, 1)) both;
 }
 
 .page-heading { display: flex; align-items: center; gap: 12px; }

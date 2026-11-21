@@ -2,7 +2,11 @@ import { useEffect, useState, useCallback } from "react";
 import Modal from "@/components/Modal.jsx";
 import PageHeading from "@/components/PageHeading.jsx";
 import api, { apiErrorMessage } from "@/services/api.js";
-import { reviewVerification } from "@/services/verificationService.js";
+import {
+  downloadDocument,
+  listDocuments,
+  reviewVerification,
+} from "@/services/verificationService.js";
 import "@/components/admin/Status.css";
 import "@/components/admin/AdminTools.css";
 
@@ -20,6 +24,8 @@ export default function FacultyApprovals() {
   const [selectedApplication, setSelectedApplication] = useState(null);
   const [remarks, setRemarks] = useState("");
   const [sending, setSending] = useState(false);
+  const [documents, setDocuments] = useState([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
 
   const loadFacultyApplications = useCallback(async () => {
     try {
@@ -74,15 +80,41 @@ export default function FacultyApprovals() {
     }
   };
 
-  const openApplication = (application) => {
+  const openApplication = async (application) => {
     setSelectedApplication(application);
     setRemarks(application.remarks || "");
+    setDocuments([]);
+    if (!application.verification_id) return;
+    try {
+      setDocumentsLoading(true);
+      const result = await listDocuments(application.verification_id);
+      setDocuments(Array.isArray(result.documents) ? result.documents : []);
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setDocumentsLoading(false);
+    }
   };
 
   const closeApplication = () => {
     if (sending) return;
     setSelectedApplication(null);
     setRemarks("");
+    setDocuments([]);
+  };
+
+  const viewDocument = async (document) => {
+    try {
+      const blob = await downloadDocument(document.document_id);
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = document.file_name || "faculty-verification";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    }
   };
 
   const pendingApplications = facultyApplications.filter(
@@ -232,6 +264,30 @@ export default function FacultyApprovals() {
                 </dd>
               </div>
             </div>
+
+            <section className="admin-tools-form">
+              <h3>Uploaded faculty documents</h3>
+              {documentsLoading ? (
+                <p>Loading documents...</p>
+              ) : documents.length ? (
+                <ul>
+                  {documents.map((document) => (
+                    <li key={document.document_id}>
+                      {document.file_name || "Faculty document"}{" "}
+                      <button
+                        type="button"
+                        className="admin-tools-btn"
+                        onClick={() => void viewDocument(document)}
+                      >
+                        View / Download
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No documents have been uploaded.</p>
+              )}
+            </section>
 
             {canReview && (
               <>

@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BrowserRouter,
   Routes,
   Route,
   Navigate,
   Outlet,
+  useLocation,
+  useNavigate,
 } from "react-router-dom";
+import { useAuth } from "@/context/useAuth.js";
 
 import Login from "@/pages/authentication/Login";
 import Register from "@/pages/authentication/Register";
@@ -17,7 +20,9 @@ import Help from "@/pages/user/Help";
 import History from "@/pages/user/History";
 import CorOnboarding from "@/pages/user/CorOnboarding";
 import Verification from "@/pages/user/Verification";
+import ScanPage from "@/pages/user/ScanPage.jsx";
 import "./App.css";
+import "@/pages/user/user-ui.css";
 import UserRoom from "@/pages/user/BrowseRooms/BrowseRooms";
 import UserReservations from "@/pages/user/MyReservations/MyReservations";
 import Reservation from "@/pages/user/Reservation/reservation";
@@ -55,10 +60,66 @@ function Layout() {
   );
 }
 
+function RouteToast() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const message = location.state?.successToast;
+
+  useEffect(() => {
+    if (!message) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }, 5000);
+    return () => window.clearTimeout(timeoutId);
+  }, [location.pathname, location.search, message, navigate]);
+
+  if (!message) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{
+        position: "fixed",
+        top: "1.25rem",
+        right: "1.25rem",
+        zIndex: 10000,
+        padding: "0.75rem 1rem",
+        borderRadius: "0.5rem",
+        background: "#166534",
+        color: "white",
+        boxShadow: "0 4px 16px rgba(0, 0, 0, 0.18)",
+      }}
+    >
+      {message}
+    </div>
+  );
+}
+
+function InstitutionalApprovalRoute() {
+  const { user } = useAuth();
+  const role = String(user?.role || user?.role_name || "").toUpperCase();
+  const status = String(
+    user?.verificationStatus ??
+      user?.verification_status ??
+      user?.institutionalStatus ??
+      user?.institutional_status ??
+      (user?.isVerified === true || user?.is_verified === true ? "APPROVED" : "PENDING"),
+  ).toUpperCase();
+
+  if (
+    ["STUDENT", "FACULTY"].includes(role) &&
+    (user?.requiresVerification === true || status !== "APPROVED")
+  ) {
+    return <Navigate to="/onboarding/upload-cor" replace />;
+  }
+  return <Outlet />;
+}
+
 function App() {
   return (
     <BrowserRouter>
       <div className="app">
+        <RouteToast />
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<Login />} />
@@ -69,27 +130,29 @@ function App() {
 
           {/* Every page gets the navbar and sidebar from Layout */}
           <Route element={<ProtectedRoute />}>
-            <Route element={<UserRoute />}>
-              <Route path="/onboarding/upload-cor" element={<CorOnboarding />} />
-            </Route>
+            <Route path="/onboarding/upload-cor" element={<CorOnboarding />} />
+            <Route path="/scan" element={<ScanPage />} />
             <Route element={<Layout />}>
-            <Route element={<UserRoute />}>
-            {/* Student routes */}
-              <Route path="/userRoom" element={<UserRoom />} />
-            <Route path="/reservation" element={<Reservation />} />
-            <Route path="/my-reservations" element={<UserReservations />} />
-            <Route path="/history" element={<History />} />
-            <Route path="/help" element={<Help />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/verification" element={<Verification />} />
-            {/* Faculty routes — reuse the same pages; role context is read from session */}
-            </Route>
+              <Route element={<UserRoute />}>
+                <Route path="/history" element={<History />} />
+                <Route path="/help" element={<Help />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="/verification" element={<Verification />} />
+              </Route>
 
-            <Route element={<FacultyRoute />}>
-            <Route path="/faculty-dashboard" element={<UserRoom />} />
-            <Route path="/faculty-reservation" element={<Reservation />} />
-            <Route path="/faculty-my-reservations" element={<UserReservations />} />
-            </Route>
+              <Route element={<InstitutionalApprovalRoute />}>
+                <Route element={<UserRoute />}>
+                  <Route path="/userRoom" element={<UserRoom />} />
+                  <Route path="/reservation" element={<Reservation />} />
+                  <Route path="/my-reservations" element={<UserReservations />} />
+                </Route>
+
+                <Route element={<FacultyRoute />}>
+                  <Route path="/faculty-dashboard" element={<UserRoom />} />
+                  <Route path="/faculty-reservation" element={<Reservation />} />
+                  <Route path="/faculty-my-reservations" element={<UserReservations />} />
+                </Route>
+              </Route>
 
             <Route element={<AdminRoute />}>
               {/* College Admin landing dashboard */}
