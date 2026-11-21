@@ -22,23 +22,23 @@ import UserRoom from "@/pages/user/BrowseRooms/BrowseRooms";
 import UserReservations from "@/pages/user/MyReservations/MyReservations";
 import Reservation from "@/pages/user/Reservation/reservation";
 import AdminDash from "@/pages/admin/Dashboard/Dashboard";
-import AdminAnalytics from "@/pages/admin/Analytics/Analytics";
-import ManageReservation from "@/pages/admin/ManageReservation/ManageReservation";
-import RoomControl from "@/pages/admin/ManageRooms/ManageRooms";
-import UserControl from "@/pages/admin/ManageUsers/ManageUsers";
-import Semesters from "@/pages/admin/Semesters/Semesters";
-import AuditLogs from "@/pages/admin/AuditLogs/AuditLogs";
+import RoomControl from "@/pages/admin/Rooms & Amenities/ManageRooms";
+import ManageReservation from "@/pages/admin/Reservations & Blackouts/ManageReservation";
+import Semesters from "@/pages/admin/Reservations & Blackouts/Semesters/Semesters";
 import AdminVerifications from "@/pages/admin/Verifications/Verifications";
-import FacultyApprovals from "@/pages/admin/FacultyApprovals/FacultyApprovals";
-import CreateAdmin from "@/pages/admin/CreateAdmin/CreateAdmin";
-import AssignAdmin from "@/pages/admin/AssignAdmin/AssignAdmin";
+import FacultyApprovals from "@/pages/admin/Verifications/FacultyApprovals";
+import UserControl from "@/pages/admin/User Control/ManageUsers";
+import AssignAdmin from "@/pages/admin/User Control/AssignAdmin/AssignAdmin";
+import AuditLogs from "@/pages/admin/User Control/AuditLogs/AuditLogs";
+import CreateAdmin from "@/pages/super-admin/College Admin Appointments/CreateAdmin/CreateAdmin";
+
+import SuperAdminDashboard from "@/pages/super-admin/Dashboard/SuperAdminDashboard";
+import CollegesPage from "@/pages/super-admin/Colleges & Programs/CollegesPage";
+import AdminsPage from "@/pages/super-admin/College Admin Appointments/AdminsPage";
+import SharedVenuesPage from "@/pages/super-admin/Shared University Venues/SharedVenuesPage";
+import MasterAuditLogsPage from "@/pages/super-admin/Master System Audit Logs/MasterAuditLogsPage";
 import SideBar from "@/components/sidebar";
 import { AdminRoute, FacultyRoute, ProtectedRoute, UserRoute, SuperAdminRoute } from "@/components/ProtectedRoute";
-import SuperAdminDashboard from "@/pages/admin/SuperAdminDashboard/SuperAdminDashboard";
-import CollegesPage from "@/pages/admin/SuperAdminDashboard/CollegesPage/CollegesPage";
-import AdminsPage from "@/pages/admin/SuperAdminDashboard/AdminsPage/AdminsPage";
-import SharedVenuesPage from "@/pages/admin/SuperAdminDashboard/SharedVenuesPage/SharedVenuesPage";
-import MasterAuditLogsPage from "@/pages/admin/SuperAdminDashboard/MasterAuditLogsPage/MasterAuditLogsPage";
 
 // Shows the navbar + sidebar around every page placed inside it.
 // Same layout for user, faculty, and admin pages: the sidebar picks its links based on role.
@@ -92,27 +92,42 @@ function App() {
             </Route>
 
             <Route element={<AdminRoute />}>
-              {/* Admin routes */}
+              {/* College Admin landing dashboard */}
               <Route path="/AdminDash" element={<AdminDash />} />
-              <Route path="/admin-analytics" element={<AdminAnalytics />} />
-              <Route path="/manage-reservations" element={<ManageReservation />} />
-              <Route path="/room-control" element={<RoomControl />} />
-              <Route path="/user-control" element={<UserControl />} />
-              <Route path="/admin/semesters" element={<Semesters />} />
-              <Route path="/admin/audit-logs" element={<AuditLogs />} />
-              <Route path="/admin/verifications" element={<AdminVerifications />} />
+
+              {/* College Admin primary sections */}
+              <Route path="/admin/manage-rooms" element={<RoomControl />} />
+              <Route path="/admin/manage-reservations" element={<ManageReservation />} />
+              <Route path="/admin/student-verifications" element={<AdminVerifications />} />
               <Route path="/admin/faculty-approvals" element={<FacultyApprovals />} />
+              <Route path="/admin/users" element={<UserControl />} />
+
+              {/* Preserved college-admin pages (available, not primary nav) */}
+              <Route path="/admin-analytics" element={<Navigate to="/AdminDash" replace />} />
+              <Route path="/admin/semesters" element={<Semesters />} />
+              <Route path="/user-control" element={<Navigate to="/admin/users" replace />} />
               <Route path="/admin/assign-admin" element={<AssignAdmin />} />
+              <Route path="/admin/audit-logs" element={<AuditLogs />} />
+
+              {/* Backwards-compatible aliases for renamed primary routes */}
+              <Route path="/room-control" element={<Navigate to="/admin/manage-rooms" replace />} />
+              <Route path="/manage-reservations" element={<Navigate to="/admin/manage-reservations" replace />} />
+              <Route path="/admin/verifications" element={<Navigate to="/admin/student-verifications" replace />} />
             </Route>
 
             {/* Super Admin routes */}
             <Route element={<SuperAdminRoute />}>
               <Route path="/super-admin" element={<SuperAdminDashboard />} />
+
+              {/* Super Admin primary sections */}
               <Route path="/super-admin/colleges" element={<CollegesPage />} />
               <Route path="/super-admin/admins" element={<AdminsPage />} />
-              <Route path="/admin/create-admin" element={<CreateAdmin />} />
               <Route path="/super-admin/shared-venues" element={<SharedVenuesPage />} />
               <Route path="/super-admin/audit-logs" element={<MasterAuditLogsPage />} />
+
+              {/* Preserved super-admin pages (available, not primary nav) */}
+              <Route path="/super-admin/create-admin" element={<CreateAdmin />} />
+              <Route path="/admin/create-admin" element={<CreateAdmin />} />
             </Route>
             </Route>
           </Route>

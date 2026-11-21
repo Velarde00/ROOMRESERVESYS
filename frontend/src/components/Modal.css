@@ -146,6 +146,30 @@
 	background: #6f352c;
 }
 
+.modal-submit-create,
+.modal-submit-approve {
+	border: 1px solid #24563c;
+	background: #24563c;
+	color: #fff;
+}
+
+.modal-submit-create:hover:not(:disabled),
+.modal-submit-approve:hover:not(:disabled) {
+	border-color: #1c4530;
+	background: #1c4530;
+}
+
+.modal-submit-reject {
+	border: 1px solid #853f34;
+	background: #853f34;
+	color: #fff;
+}
+
+.modal-submit-reject:hover:not(:disabled) {
+	border-color: #6f352c;
+	background: #6f352c;
+}
+
 .modal-actions button:disabled {
 	opacity: 0.4;
 	cursor: default;

@@ -5,26 +5,23 @@ import Icon from "@/components/Icon.jsx";
 import "./Sidebar.css";
 import api from "@/services/api.js";
 
+// College Admin portal — six primary sections.
 const adminLinks = [
-	["Admin Dashboard", "/AdminDash", "grid"],
-	["Admin Analytics", "/admin-analytics", "analytics"],
-	["Manage Reservation", "/manage-reservations", "calendar"],
-	["Room Control", "/room-control", "room"],
-	["User Control", "/user-control", "users"],
-	["Semesters", "/admin/semesters", "calendar"],
-	["Audit Logs", "/admin/audit-logs", "logs"],
-	["Verifications", "/admin/verifications", "profile"],
+	["Dashboard", "/AdminDash", "grid"],
+	["Rooms & Amenities", "/admin/manage-rooms", "room"],
+	["Reservations & Blackouts", "/admin/manage-reservations", "calendar"],
+	["Student COR Queue", "/admin/student-verifications", "document"],
 	["Faculty Approvals", "/admin/faculty-approvals", "profile"],
-	["Assign Admin", "/admin/assign-admin", "user"],
+	["User Control", "/admin/users", "users"],
 ];
 
+// Super Admin portal — five primary sections.
 const superAdminLinks = [
-	["Governance Dashboard", "/super-admin", "grid"],
+	["Dashboard", "/super-admin", "grid"],
 	["Colleges & Programs", "/super-admin/colleges", "room"],
-	["College Admins", "/super-admin/admins", "users"],
-	["Create Admin", "/admin/create-admin", "user"],
-	["Shared Venues", "/super-admin/shared-venues", "room"],
-	["Master Audit Logs", "/super-admin/audit-logs", "logs"],
+	["College Admin Appointments", "/super-admin/admins", "users"],
+	["Shared University Venues", "/super-admin/shared-venues", "grid"],
+	["Master System Audit Logs", "/super-admin/audit-logs", "logs"],
 ];
 
 const userLinks = [
@@ -39,7 +36,19 @@ const facultyLinks = [
 	["My Reservations", "/faculty-my-reservations", "calendar"],
 	["History", "/history", "logs"],
 ];
+
 const facultyOnlyPaths = ["/faculty-dashboard", "/faculty-reservation", "/faculty-my-reservations"];
+
+// Legacy College Admin entry points that still resolve to the admin portal.
+const adminOnlyPaths = [
+	"/AdminDash",
+	"/admin",
+	"/admin-analytics",
+	"/user-control",
+	"/admin/users",
+	"/manage-reservations",
+	"/room-control",
+];
 
 function Bell() {
 	const [open, setOpen] = useState(false);
@@ -129,19 +138,16 @@ function Sidebar() {
 	const normalizedPath = pathname.replace(/\/+$/, "").toLowerCase() || "/";
 	const normalizedRole = String(role ?? "").trim().toLowerCase();
 
-	const isSuperAdmin =
-		normalizedRole === "super_admin" ||
-		superAdminLinks.some(([, to]) => {
-			const superAdminPath = to.toLowerCase();
-			return normalizedPath === superAdminPath || normalizedPath.startsWith(`${superAdminPath}/`);
-		});
+	const onSuperAdminPath =
+		normalizedPath === "/super-admin" || normalizedPath.startsWith("/super-admin/");
+	const onAdminPath = adminOnlyPaths.some((path) => {
+		const target = path.toLowerCase();
+		return normalizedPath === target || normalizedPath.startsWith(`${target}/`);
+	});
 
+	const isSuperAdmin = normalizedRole === "super_admin" || onSuperAdminPath;
 	const isAdmin =
-		normalizedRole === "admin" ||
-		adminLinks.some(([, to]) => {
-			const adminPath = to.toLowerCase();
-			return normalizedPath === adminPath || normalizedPath.startsWith(`${adminPath}/`);
-		});
+		!isSuperAdmin && (normalizedRole === "admin" || onAdminPath);
 
 	const isFaculty =
 		!isAdmin && !isSuperAdmin &&
@@ -152,12 +158,16 @@ function Sidebar() {
 
 	const links = isSuperAdmin ? superAdminLinks : isAdmin ? adminLinks : isFaculty ? facultyLinks : userLinks;
 	const home = isSuperAdmin ? "/super-admin" : isAdmin ? "/AdminDash" : isFaculty ? "/faculty-dashboard" : "/userRoom";
+	const sectionLabel = isSuperAdmin || isAdmin ? "Administration" : "Main Menu";
 	const mobileLinks = links.slice(0, 4);
 	const extraMobileLinks = links.slice(4);
 
-	const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || "User";
-	const roleLabel = user.role ? user.role[0].toUpperCase() + user.role.slice(1).toLowerCase() : "User";
-	const collegeName = user.college_name ? `${user.college_name} Admin` : "Admin";
+	const name = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || "User";
+	const roleLabel = user?.role ? user.role[0].toUpperCase() + user.role.slice(1).toLowerCase() : "User";
+	const collegeName = user?.college_name || user?.collegeName || "";
+	const collegeCode = user?.college_code || user?.collegeCode || "";
+	const collegeLabel = [collegeCode, collegeName].filter(Boolean).join(" · ");
+	const accountSubtitle = [roleLabel, collegeLabel].filter(Boolean).join(" • ");
 
 	const handleLogout = async () => {
 		try {
@@ -166,6 +176,20 @@ function Sidebar() {
 			navigate("/login");
 		}
 	};
+
+	const renderLinks = (items, onNavigate) =>
+		items.map(([label, to, icon]) => (
+			<NavLink
+				key={to}
+				to={to}
+				end
+				className="sb-link"
+				onClick={onNavigate}
+			>
+				<Icon name={icon} />
+				<span className="sb-link-label">{label}</span>
+			</NavLink>
+		));
 
 	return (
 		<>
@@ -176,18 +200,23 @@ function Sidebar() {
 					<Bell />
 				</div>
 
-				<p className="sb-label">Main Menu</p>
+				{isAdmin && collegeLabel && (
+					<div className="sb-college" title={collegeLabel}>
+						<span className="sb-college-dot" aria-hidden="true" />
+						<span className="sb-college-text">{collegeLabel}</span>
+					</div>
+				)}
+
+				<p className="sb-label">{sectionLabel}</p>
 				<nav className="sb-links">
-					{links.map(([label, to, icon]) => (
-						<NavLink key={to} to={to} className="sb-link"><Icon name={icon} />{label}</NavLink>
-					))}
+					{renderLinks(links)}
 				</nav>
 
 				<div className="sb-account">
 					<p className="sb-label">Account</p>
 					<div className="sb-user">
 						<span className="sb-account-avatar" aria-hidden="true"><Icon name="profile" /></span>
-						<span className="sb-name">{name}<small>{roleLabel}{user.college_name && ` • ${collegeName}`}</small></span>
+						<span className="sb-name">{name}<small>{accountSubtitle}</small></span>
 						<Link to="/settings" aria-label="Settings" className="sb-icon"><Icon name="settings" /></Link>
 						<button className="sb-icon" onClick={handleLogout} aria-label="Log out"><Icon name="logout" /></button>
 					</div>
@@ -204,9 +233,30 @@ function Sidebar() {
 			</header>
 			<nav className="mobile-tabs">
 				{mobileLinks.map(([label, to, icon]) => (
-					<NavLink key={to} to={to} className="mobile-tab"><Icon name={icon} />{label}</NavLink>
+					<NavLink key={to} to={to} end className="mobile-tab"><Icon name={icon} /><span>{label}</span></NavLink>
 				))}
-				{extraMobileLinks.length > 0 && <div className="mobile-more"><button type="button" className="mobile-tab" onClick={() => setShowMobileMore((current) => !current)} aria-expanded={showMobileMore}><Icon name="logs" />More</button>{showMobileMore && <div className="mobile-more-menu">{extraMobileLinks.map(([label, to, icon]) => <NavLink key={to} to={to} className="mobile-more-link" onClick={() => setShowMobileMore(false)}><Icon name={icon} />{label}</NavLink>)}</div>}</div>}
+				{extraMobileLinks.length > 0 && (
+					<div className="mobile-more">
+						<button type="button" className="mobile-tab" onClick={() => setShowMobileMore((current) => !current)} aria-expanded={showMobileMore}>
+							<Icon name="logs" /><span>More</span>
+						</button>
+						{showMobileMore && (
+							<div className="mobile-more-menu">
+								{extraMobileLinks.map(([label, to, icon]) => (
+								<NavLink
+									key={to}
+									to={to}
+									end
+									className="mobile-more-link"
+									onClick={() => setShowMobileMore(false)}
+								>
+										<Icon name={icon} /><span>{label}</span>
+									</NavLink>
+								))}
+							</div>
+						)}
+					</div>
+				)}
 			</nav>
 		</>
 	);
