@@ -143,6 +143,47 @@ body {
 	text-decoration: none;
 }
 
+.sb-link svg {
+	flex: none;
+}
+
+.sb-link-label {
+	min-width: 0;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+}
+
+/* Assigned college chip (College Admin portal) */
+.sb-college {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: -10px 6px 18px;
+	padding: 8px 12px;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.04);
+}
+
+.sb-college-dot {
+	width: 8px;
+	height: 8px;
+	flex: none;
+	border-radius: 50%;
+	background: #F7AD2B;
+}
+
+.sb-college-text {
+	min-width: 0;
+	color: #C9D6CF;
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.3;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .sb-link.active {
 	background: var(--dark-active);
 	color: #F4F7F5;
@@ -251,18 +292,27 @@ body {
 		border-top: 1px solid var(--line);
 	}
 
-	.mobile-tab {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 4px;
-		color: var(--muted);
-		font-size: 11px;
-		font-weight: 500;
-		text-decoration: none;
-	}
+.mobile-tab {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 500;
+	text-decoration: none;
+}
+
+.mobile-tab span {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	line-height: 1.15;
+	text-align: center;
+}
 
 	.mobile-tab.active {
 		color: var(--green);

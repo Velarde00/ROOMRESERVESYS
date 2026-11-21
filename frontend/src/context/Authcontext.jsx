@@ -6,11 +6,25 @@ const AuthContext = createContext(null);
 function normalizeUser(user) {
   if (!user) return null;
 
+  // The backend session exposes college fields in camelCase (collegeId,
+  // collegeName, collegeCode). Several admin screens read the snake_case
+  // equivalents, so expose both to keep college scoping and the sidebar
+  // header consistent without inventing any authorization logic.
+  const collegeId = user.collegeId ?? user.college_id ?? null;
+  const collegeName = user.collegeName ?? user.college_name ?? null;
+  const collegeCode = user.collegeCode ?? user.college_code ?? null;
+
   return {
     ...user,
     firstName: user.first_name ?? user.firstName ?? "",
     lastName: user.last_name ?? user.lastName ?? "",
     role: String(user.role ?? user.role_name ?? "").toLowerCase(),
+    collegeId,
+    college_id: collegeId,
+    collegeName,
+    college_name: collegeName,
+    collegeCode,
+    college_code: collegeCode,
   };
 }
 

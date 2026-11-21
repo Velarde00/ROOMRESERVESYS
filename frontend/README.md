@@ -86,17 +86,26 @@ Relevant files include:
 - User directory.
 - Account suspension and restoration.
 - Faculty application review.
-- Analytics page.
 - Existing backend features for semester and blackout management are not yet
   represented by frontend pages.
 
 Relevant files include:
 
 - `src/pages/admin/Dashboard/Dashboard.jsx`
-- `src/pages/admin/ManageReservation/ManageReservation.jsx`
-- `src/pages/admin/ManageRooms/ManageRooms.jsx`
-- `src/pages/admin/ManageUsers/ManageUsers.jsx`
-- `src/pages/admin/Analytics/Analytics.jsx`
+- `src/pages/admin/Rooms & Amenities/ManageRooms.jsx`
+- `src/pages/admin/Reservations & Blackouts/ManageReservation.jsx`
+- `src/pages/admin/Reservations & Blackouts/Semesters/Semesters.jsx`
+- `src/pages/admin/Verifications/Verifications.jsx`
+- `src/pages/admin/Verifications/FacultyApprovals.jsx`
+- `src/pages/admin/User Control/ManageUsers.jsx`
+- `src/pages/admin/User Control/AssignAdmin/AssignAdmin.jsx`
+- `src/pages/admin/User Control/AuditLogs/AuditLogs.jsx`
+- `src/pages/super-admin/Dashboard/SuperAdminDashboard.jsx`
+- `src/pages/super-admin/Colleges & Programs/CollegesPage.jsx`
+- `src/pages/super-admin/College Admin Appointments/AdminsPage.jsx`
+- `src/pages/super-admin/College Admin Appointments/CreateAdmin/CreateAdmin.jsx`
+- `src/pages/super-admin/Shared University Venues/SharedVenuesPage.jsx`
+- `src/pages/super-admin/Master System Audit Logs/MasterAuditLogsPage.jsx`
 
 ### Notifications
 
