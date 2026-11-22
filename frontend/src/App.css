@@ -86,3 +86,304 @@
     font-size: 24px;
   }
 }
+
+/* ============================================================
+   Admin & Super Admin form controls
+   One scoped system for text fields, dropdowns, and textareas so
+   every control across both admin surfaces looks the same.
+   ============================================================ */
+
+.app-main.app-main--admin :is(
+  input:not([type]),
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  select,
+  textarea
+),
+.app-main.app-main--super-admin :is(
+  input:not([type]),
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  select,
+  textarea
+) {
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #ded9cc;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #113825;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  color-scheme: light;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+/* Custom chevron for single-line dropdowns */
+.app-main.app-main--admin select:not([multiple]),
+.app-main.app-main--super-admin select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0 34px 0 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 12px;
+  cursor: pointer;
+}
+
+.app-main.app-main--admin select[multiple],
+.app-main.app-main--super-admin select[multiple] {
+  height: auto;
+  min-height: 96px;
+  padding: 8px 10px;
+  background-image: none;
+}
+
+.app-main.app-main--admin textarea,
+.app-main.app-main--super-admin textarea {
+  height: auto;
+  min-height: 88px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.app-main.app-main--admin :is(
+  input:not([type]),
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  select,
+  textarea
+):hover:not(:disabled),
+.app-main.app-main--super-admin :is(
+  input:not([type]),
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  select,
+  textarea
+):hover:not(:disabled) {
+  border-color: #c7c1b2;
+}
+
+.app-main.app-main--admin :is(
+  input:not([type]),
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  select,
+  textarea
+):focus,
+.app-main.app-main--super-admin :is(
+  input:not([type]),
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  select,
+  textarea
+):focus {
+  outline: none;
+  border-color: #24563c;
+  background-color: #fff;
+  box-shadow: 0 0 0 3px rgba(36, 86, 60, 0.14);
+}
+
+.app-main.app-main--admin :is(
+  input:not([type]),
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  select,
+  textarea
+):disabled,
+.app-main.app-main--super-admin :is(
+  input:not([type]),
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  select,
+  textarea
+):disabled {
+  border-color: #e6e2d8;
+  background-color: #f2efe7;
+  color: #8b918b;
+  -webkit-text-fill-color: #8b918b;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Validation state survives the shared control styling */
+.app-main.app-main--admin :is(input, select, textarea)[aria-invalid="true"],
+.app-main.app-main--super-admin :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: #b42318;
+}
+
+.app-main.app-main--admin :is(input, select, textarea)[aria-invalid="true"]:focus,
+.app-main.app-main--super-admin :is(input, select, textarea)[aria-invalid="true"]:focus {
+  border-color: #b42318;
+  box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.15);
+}
+
+.app-main.app-main--admin :is(input, textarea)::placeholder,
+.app-main.app-main--super-admin :is(input, textarea)::placeholder {
+  color: #98a099;
+  opacity: 1;
+}
+
+/* Keep icon spacing in search fields */
+.app-main.app-main--admin .sa-dash-search input,
+.app-main.app-main--super-admin .sa-dash-search input {
+  padding-left: 34px;
+}
+
+/* Dropdown options */
+.app-main.app-main--admin select option,
+.app-main.app-main--super-admin select option {
+  background: #fff;
+  color: #113825;
+}
+
+.app-main.app-main--admin select option:checked,
+.app-main.app-main--super-admin select option:checked {
+  background: #e8f3eb;
+  color: #113825;
+}
+
+/* Date & time picker buttons */
+.app-main.app-main--admin input::-webkit-calendar-picker-indicator,
+.app-main.app-main--super-admin input::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.app-main.app-main--admin input::-webkit-calendar-picker-indicator:hover,
+.app-main.app-main--super-admin input::-webkit-calendar-picker-indicator:hover {
+  opacity: 0.9;
+}
+
+.app-main.app-main--admin input[type="search"]::-webkit-search-cancel-button,
+.app-main.app-main--super-admin input[type="search"]::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+/* Checkboxes and radios keep the same accent colour as the controls */
+.app-main.app-main--admin input[type="checkbox"],
+.app-main.app-main--admin input[type="radio"],
+.app-main.app-main--super-admin input[type="checkbox"],
+.app-main.app-main--super-admin input[type="radio"] {
+  accent-color: #24563c;
+}
+
+/* File uploads */
+.app-main.app-main--admin input[type="file"],
+.app-main.app-main--super-admin input[type="file"] {
+  color: #6b7280;
+  font-size: 12.5px;
+}
+
+.app-main.app-main--admin input[type="file"]::file-selector-button,
+.app-main.app-main--super-admin input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 7px 12px;
+  border: 1px solid #ded9cc;
+  border-radius: 7px;
+  background: #fffdf9;
+  color: #113825;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.app-main.app-main--admin input[type="file"]::file-selector-button:hover,
+.app-main.app-main--super-admin input[type="file"]::file-selector-button:hover {
+  border-color: #24563c;
+  background: #f1f8f2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-main.app-main--admin :is(input, select, textarea),
+  .app-main.app-main--super-admin :is(input, select, textarea) {
+    transition: none;
+  }
+}

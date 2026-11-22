@@ -22,7 +22,7 @@
 	font-weight: 600;
 }
 
-.confirm-dialog-message p {
+.confirm-dialog-copy {
 	max-width: 340px;
 	margin: 0;
 }
@@ -58,6 +58,10 @@
 }
 
 .confirm-dialog-actions button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
 	min-height: 36px;
 	padding: 0 16px;
 	border-radius: 8px;
@@ -111,4 +115,33 @@
 .confirm-dialog-actions button:focus-visible {
 	outline: 2px solid #8aa493;
 	outline-offset: 2px;
+}
+
+.confirm-dialog-actions button:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+	transform: none;
+}
+
+.confirm-dialog-spinner {
+	width: 14px;
+	height: 14px;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: confirm-dialog-spin 0.6s linear infinite;
+}
+
+@keyframes confirm-dialog-spin {
+	to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.confirm-dialog-actions button {
+		transition: none;
+	}
+
+	.confirm-dialog-spinner {
+		animation: none;
+	}
 }

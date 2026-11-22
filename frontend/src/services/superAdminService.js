@@ -32,9 +32,13 @@ export const reassignCollegeAdmin = (userId, assignmentData) => api(`/super-admi
 export const suspendCollegeAdmin = (userId) => api(`/super-admin/admins/${userId}/suspend`, {
   method: "PATCH",
 });
+export const updateUserAccountStatus = (userId, status) => api(`/users/${userId}/status`, {
+  method: "PATCH",
+  body: { status },
+});
 
 // Shared Venues Management
-export const getSharedVenues = () => api("/rooms?shared_only=true");
+export const getSharedVenues = (params = {}) => api(`/rooms?${new URLSearchParams({ shared_only: "true", ...params })}`);
 export const createSharedVenue = (venueData) => api("/rooms", {
   method: "POST",
   body: { ...venueData, college_id: null },
@@ -43,12 +47,36 @@ export const updateSharedVenue = (roomId, venueData) => api(`/rooms/${roomId}`, 
   method: "PATCH",
   body: venueData,
 });
+export const updateSharedVenueStatus = (roomId, status) => api(`/rooms/${roomId}/status`, {
+  method: "PATCH",
+  body: { status },
+});
 export const deleteSharedVenue = (roomId) => api(`/rooms/${roomId}`, {
   method: "DELETE",
 });
+export const restoreSharedVenue = (roomId) => api("/history/restore", {
+  method: "POST",
+  body: { table: "rooms", id: roomId },
+});
+
+// Shared venue blackout schedules
+export const getRoomBlackouts = (roomId) => api(`/rooms/${roomId}/blackouts`);
+export const createRoomBlackout = (roomId, blackoutData) => api(`/rooms/${roomId}/blackouts`, {
+  method: "POST",
+  body: blackoutData,
+});
+export const deleteRoomBlackout = (blackoutId) => api(`/rooms/blackouts/${blackoutId}`, {
+  method: "DELETE",
+});
+
+// Entity change history for a single record
+export const getEntityHistory = (table, recordId) => api(`/history?${new URLSearchParams({ table, id: recordId })}`);
 
 // Master Audit Logs
 export const getMasterAuditLogs = (params = {}) => api(`/super-admin/audit/history?${new URLSearchParams(params)}`);
+
+// Reservation Reports (all-time summary for governance overview)
+export const getReservationReports = () => api("/reservations/reports/summary");
 
 // User Search for Admin Assignment
 export const searchUsers = (query) => api(`/users?search=${encodeURIComponent(query)}`);

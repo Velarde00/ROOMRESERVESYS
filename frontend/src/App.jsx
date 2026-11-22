@@ -38,17 +38,21 @@ import AdminsPage from "@/pages/super-admin/College Admin Appointments/AdminsPag
 import SharedVenuesPage from "@/pages/super-admin/Shared University Venues/SharedVenuesPage";
 import MasterAuditLogsPage from "@/pages/super-admin/Master System Audit Logs/MasterAuditLogsPage";
 import SideBar from "@/components/sidebar";
+import { useAuth } from "@/context/useAuth.js";
 import { AdminRoute, FacultyRoute, ProtectedRoute, UserRoute, SuperAdminRoute } from "@/components/ProtectedRoute";
 
 // Shows the navbar + sidebar around every page placed inside it.
 // Same layout for user, faculty, and admin pages: the sidebar picks its links based on role.
 function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { role } = useAuth();
+  const adminSurface =
+    role === "admin" ? " app-main--admin" : role === "super_admin" ? " app-main--super-admin" : "";
 
   return (
     <div className="app-shell">
       <SideBar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="app-main">
+      <div className={`app-main${adminSurface}`}>
         <Outlet />
       </div>
     </div>
@@ -73,6 +77,8 @@ function App() {
               <Route path="/onboarding/upload-cor" element={<CorOnboarding />} />
             </Route>
             <Route element={<Layout />}>
+            {/* Settings is shared by every role; the page adapts its sections to the signed-in role. */}
+            <Route path="/settings" element={<Settings />} />
             <Route element={<UserRoute />}>
             {/* Student routes */}
               <Route path="/userRoom" element={<UserRoom />} />
@@ -80,7 +86,6 @@ function App() {
             <Route path="/my-reservations" element={<UserReservations />} />
             <Route path="/history" element={<History />} />
             <Route path="/help" element={<Help />} />
-            <Route path="/settings" element={<Settings />} />
             <Route path="/verification" element={<Verification />} />
             {/* Faculty routes — reuse the same pages; role context is read from session */}
             </Route>

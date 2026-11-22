@@ -4,7 +4,12 @@ import { Bell, Lock, ShieldCheck, UserCheck } from "lucide-react";
 import { useAuth } from "@/context/useAuth.js";
 import { apiErrorMessage } from "@/services/api.js";
 import { changePassword, getProfile } from "@/services/profileService.js";
-import { getNotificationPreferences, saveNotificationPreferences } from "@/services/settingsService.js";
+import {
+  getAdminNotificationPreferences,
+  getNotificationPreferences,
+  saveAdminNotificationPreferences,
+  saveNotificationPreferences,
+} from "@/services/settingsService.js";
 import PageHeading from "@/components/PageHeading.jsx";
 import "./account.css";
 
@@ -13,6 +18,11 @@ const LEAD_TIMES = [
   ["30", "30 minutes before"],
   ["60", "1 hour before"],
 ];
+
+const isStaffRole = (value) => {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  return normalized === "admin" || normalized === "super_admin";
+};
 
 function PreferenceSwitch({ checked, onChange, label }) {
   return (
@@ -52,11 +62,14 @@ function PasswordInput({ label, name, value, onChange, visible, onToggle, autoCo
 }
 
 export default function Settings() {
-  const { user: sessionUser, logout } = useAuth();
+  const { user: sessionUser, role: sessionRole, logout } = useAuth();
   const navigate = useNavigate();
   const [user, setUser] = useState(sessionUser || {});
   const [profileError, setProfileError] = useState("");
-  const [preferences, setPreferences] = useState(getNotificationPreferences);
+  const initialRole = String(sessionUser?.role ?? sessionRole ?? "student");
+  const [preferences, setPreferences] = useState(() =>
+    isStaffRole(initialRole) ? getAdminNotificationPreferences() : getNotificationPreferences(),
+  );
   const [preferenceError, setPreferenceError] = useState("");
   const [leadMenuOpen, setLeadMenuOpen] = useState(false);
   const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
@@ -77,8 +90,11 @@ export default function Settings() {
   const fullName = [user.firstName || user.first_name, user.middleName || user.middle_name, user.lastName || user.last_name]
     .filter(Boolean)
     .join(" ") || "RoomReserve User";
-  const role = String(user.role || user.role_name || "Student");
-  const roleLabel = role.toLowerCase() === "faculty" ? "Faculty" : role.toLowerCase() === "student" ? "Student" : role;
+  const role = String(user.role || user.role_name || initialRole).toLowerCase();
+  const isAdmin = role === "admin";
+  const isSuperAdmin = role === "super_admin";
+  const isStaff = isAdmin || isSuperAdmin;
+  const roleLabel = isSuperAdmin ? "Super Admin" : isAdmin ? "Admin" : role === "faculty" ? "Faculty" : "Student";
   const initials = fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const emailVerified = user.isEmailVerified ?? user.is_email_verified ?? false;
   const email = user.email || sessionUser?.email || "—";
@@ -88,7 +104,8 @@ export default function Settings() {
   const updatePreference = (patch) => {
     const next = { ...preferences, ...patch };
     try {
-      saveNotificationPreferences(next);
+      if (isStaff) saveAdminNotificationPreferences(next);
+      else saveNotificationPreferences(next);
       setPreferences(next);
       setPreferenceError("");
     } catch {
@@ -136,9 +153,11 @@ export default function Settings() {
     <main className="portal-page settings-page">
       <header className="portal-header">
         <div>
-          <p className="portal-eyebrow">Account &amp; Preferences</p>
+          <p className="portal-eyebrow">{isStaff ? "Administration" : "Account &amp; Preferences"}</p>
           <PageHeading className="portal-title" icon="settings">Settings</PageHeading>
-          <p className="portal-muted settings-subtitle">Manage your account settings and preferences.</p>
+          <p className="portal-muted settings-subtitle">
+            {isStaff ? "Manage your account and administrative preferences." : "Manage your account settings and preferences."}
+          </p>
         </div>
       </header>
 
@@ -163,9 +182,10 @@ export default function Settings() {
             <div><dt>Email</dt><dd>{email}</dd></div>
             <div><dt>Status</dt><dd><span className={`portal-status ${emailVerified ? "status-approved" : "status-pending"}`}>{emailVerified ? "Verified" : "Not verified"}</span></dd></div>
             <div><dt>Role</dt><dd><span className="settings-role">{roleLabel}</span></dd></div>
-            <div><dt>School ID</dt><dd>{user.schoolId || user.school_id || "Not provided"}</dd></div>
-            <div><dt>College</dt><dd>{college}</dd></div>
-            <div><dt>Department</dt><dd>{department}</dd></div>
+            {!isStaff && <div><dt>School ID</dt><dd>{user.schoolId || user.school_id || "Not provided"}</dd></div>}
+            {college !== "Not provided" && <div><dt>College</dt><dd>{college}</dd></div>}
+            {!isStaff && <div><dt>Department</dt><dd>{department}</dd></div>}
+            {isStaff && <div><dt>Access</dt><dd>{isSuperAdmin ? "All colleges" : "College administrator"}</dd></div>}
           </dl>
         </section>
 
@@ -211,44 +231,77 @@ export default function Settings() {
 
         <section className="portal-card settings-card">
           <div className="portal-card-heading">
-            <div><h2 className="heading-with-icon"><Bell className="lucide-icon" />Notification preferences</h2><p className="portal-muted">Stay updated with your reservations and account activity.</p></div>
-          </div>
-          <div className="settings-preference">
-            <span><strong>Reservation status updates</strong><small>Approval, rejection, or cancellation updates</small></span>
-            <PreferenceSwitch label="Reservation status updates" checked={preferences.reservationUpdates} onChange={() => updatePreference({ reservationUpdates: !preferences.reservationUpdates })} />
-          </div>
-          <div className="settings-preference">
-            <span><strong>Upcoming booking email reminders</strong><small>Receive a reminder before your booking</small></span>
-            <PreferenceSwitch label="Upcoming booking email reminders" checked={preferences.emailReminders} onChange={() => updatePreference({ emailReminders: !preferences.emailReminders })} />
-          </div>
-          <div className="settings-lead-time">
-            <span>Reminder lead time</span>
-            <div className="settings-custom-select">
-              <button type="button" className="settings-select-trigger" aria-expanded={leadMenuOpen} onClick={() => setLeadMenuOpen((open) => !open)}>
-                {LEAD_TIMES.find(([value]) => value === String(preferences.reminderLeadTime))?.[1] || "30 minutes before"}
-                <span aria-hidden="true">⌄</span>
-              </button>
-              {leadMenuOpen && (
-                <div className="settings-select-menu" role="listbox" aria-label="Reminder lead time">
-                  {LEAD_TIMES.map(([value, label]) => (
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={String(preferences.reminderLeadTime) === value}
-                      key={value}
-                      onClick={() => { updatePreference({ reminderLeadTime: value }); setLeadMenuOpen(false); }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div>
+              <h2 className="heading-with-icon">
+                <Bell className="lucide-icon" />
+                {isStaff ? "Administration notifications" : "Notification preferences"}
+              </h2>
+              <p className="portal-muted">
+                {isStaff
+                  ? "Choose which administrative activity appears in your notification feed."
+                  : "Stay updated with your reservations and account activity."}
+              </p>
             </div>
           </div>
-          <div className="settings-preference">
-            <span><strong>Semester COR renewal alerts</strong><small>Get a reminder when a new semester begins</small></span>
-            <PreferenceSwitch label="Semester COR renewal alerts" checked={preferences.semesterAlerts} onChange={() => updatePreference({ semesterAlerts: !preferences.semesterAlerts })} />
-          </div>
+          {isStaff ? (
+            <>
+              <div className="settings-preference">
+                <span><strong>Reservation requests</strong><small>New booking requests awaiting review</small></span>
+                <PreferenceSwitch label="Reservation requests" checked={preferences.reservationRequests} onChange={() => updatePreference({ reservationRequests: !preferences.reservationRequests })} />
+              </div>
+              <div className="settings-preference">
+                <span><strong>Verification queue</strong><small>COR and faculty approval updates</small></span>
+                <PreferenceSwitch label="Verification queue" checked={preferences.verificationQueue} onChange={() => updatePreference({ verificationQueue: !preferences.verificationQueue })} />
+              </div>
+              <div className="settings-preference">
+                <span><strong>Audit log alerts</strong><small>Sensitive account and system changes</small></span>
+                <PreferenceSwitch label="Audit log alerts" checked={preferences.auditAlerts} onChange={() => updatePreference({ auditAlerts: !preferences.auditAlerts })} />
+              </div>
+              <div className="settings-preference">
+                <span><strong>Weekly activity digest</strong><small>Summary of reservations and approvals</small></span>
+                <PreferenceSwitch label="Weekly activity digest" checked={preferences.weeklyDigest} onChange={() => updatePreference({ weeklyDigest: !preferences.weeklyDigest })} />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="settings-preference">
+                <span><strong>Reservation status updates</strong><small>Approval, rejection, or cancellation updates</small></span>
+                <PreferenceSwitch label="Reservation status updates" checked={preferences.reservationUpdates} onChange={() => updatePreference({ reservationUpdates: !preferences.reservationUpdates })} />
+              </div>
+              <div className="settings-preference">
+                <span><strong>Upcoming booking email reminders</strong><small>Receive a reminder before your booking</small></span>
+                <PreferenceSwitch label="Upcoming booking email reminders" checked={preferences.emailReminders} onChange={() => updatePreference({ emailReminders: !preferences.emailReminders })} />
+              </div>
+              <div className="settings-lead-time">
+                <span>Reminder lead time</span>
+                <div className="settings-custom-select">
+                  <button type="button" className="settings-select-trigger" aria-expanded={leadMenuOpen} onClick={() => setLeadMenuOpen((open) => !open)}>
+                    {LEAD_TIMES.find(([value]) => value === String(preferences.reminderLeadTime))?.[1] || "30 minutes before"}
+                    <span aria-hidden="true">⌄</span>
+                  </button>
+                  {leadMenuOpen && (
+                    <div className="settings-select-menu" role="listbox" aria-label="Reminder lead time">
+                      {LEAD_TIMES.map(([value, label]) => (
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={String(preferences.reminderLeadTime) === value}
+                          key={value}
+                          onClick={() => { updatePreference({ reminderLeadTime: value }); setLeadMenuOpen(false); }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="settings-preference">
+                <span><strong>Semester COR renewal alerts</strong><small>Get a reminder when a new semester begins</small></span>
+                <PreferenceSwitch label="Semester COR renewal alerts" checked={preferences.semesterAlerts} onChange={() => updatePreference({ semesterAlerts: !preferences.semesterAlerts })} />
+              </div>
+            </>
+          )}
           {preferenceError && <p className="portal-alert" role="alert">{preferenceError}</p>}
           <p className="settings-footnote">These preferences are saved locally in this browser.</p>
         </section>
@@ -258,7 +311,7 @@ export default function Settings() {
             <div><h2 className="heading-with-icon"><ShieldCheck className="lucide-icon" />Session &amp; account actions</h2></div>
             <span className="portal-status status-approved"><span className="status-dot" />Active</span>
           </div>
-          <p className="settings-session-notice">You are signed in to RoomReserve in this browser as {roleLabel.toLowerCase()}.</p>
+          <p className="settings-session-notice">You are signed in to RoomReserve in this browser as {roleLabel}.</p>
           <button type="button" className="portal-button portal-button-danger" disabled={signingOut} onClick={() => void signOut()}>
             {signingOut ? "Signing out…" : "Sign out"}
           </button>

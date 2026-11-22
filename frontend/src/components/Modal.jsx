@@ -3,8 +3,21 @@ import "./Modal.css";
 
 export default function Modal({ open, title, onClose, children, className = "" }) {
 	const dialogRef = useRef(null);
+
+	// Move focus into the dialog once per opening. This must not depend on
+	// onClose (which is usually an inline function), otherwise every parent
+	// re-render - including each keystroke in a form - refocuses the dialog
+	// and yanks the caret out of the field being typed in.
 	useEffect(() => {
-		if (!open) return;
+		if (!open) return undefined;
+		const focusTimer = setTimeout(() => {
+			dialogRef.current?.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus();
+		}, 0);
+		return () => clearTimeout(focusTimer);
+	}, [open]);
+
+	useEffect(() => {
+		if (!open) return undefined;
 		const onKey = (event) => {
 			if (event.key === "Escape") return onClose();
 			if (event.key !== "Tab") return;
@@ -15,9 +28,8 @@ export default function Modal({ open, title, onClose, children, className = "" }
 			if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
 			else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 		};
-		const focusTimer = setTimeout(() => dialogRef.current?.querySelector("button, input, select, textarea")?.focus(), 0);
 		window.addEventListener("keydown", onKey);
-		return () => { clearTimeout(focusTimer); window.removeEventListener("keydown", onKey); };
+		return () => window.removeEventListener("keydown", onKey);
 	}, [open, onClose]);
 
 	if (!open) return null;

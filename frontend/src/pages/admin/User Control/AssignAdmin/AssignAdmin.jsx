@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/useAuth.js";
-import PageHeading from "@/components/PageHeading.jsx";
-import "@/components/admin/AdminTools.css";
+import Icon from "@/components/Icon.jsx";
 import "./AssignAdmin.css";
+import API_URL from "@/config/api.js";
 
 export default function AssignAdmin() {
   const { user } = useAuth();
@@ -11,26 +11,18 @@ export default function AssignAdmin() {
   const [error, setError] = useState("");
   const [admins, setAdmins] = useState([]);
   const [availableUsers, setAvailableUsers] = useState([]);
-  
-  const [formData, setFormData] = useState({
-    userId: "",
-    role: "ADMIN",
-  });
 
-  // Load existing admins for this college
+  const [formData, setFormData] = useState({ userId: "", role: "ADMIN" });
+
   const loadAdmins = useCallback(async () => {
     try {
       setLoading(true);
       const collegeId = user?.college_id;
-      
-      // Load admins for this college
       const response = await fetch(`/api/admins/college/${collegeId}`);
       if (response.ok) {
         const data = await response.json();
         setAdmins(data.admins || []);
       }
-      
-      // Load available users who are not yet admins
       const usersResponse = await fetch(`/api/users/available-admins/${collegeId}`);
       if (usersResponse.ok) {
         const usersData = await usersResponse.json();
@@ -52,54 +44,29 @@ export default function AssignAdmin() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleAssignAdmin = async (e) => {
     e.preventDefault();
-    
-    // Reset messages
     setSuccess("");
     setError("");
-    
-    // Validation
     if (!formData.userId) {
       setError("Please select a user to assign as admin.");
       return;
     }
-    
     setLoading(true);
-    
     try {
       const collegeId = user?.college_id;
       const response = await fetch(`/api/admins/assign`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          userId: formData.userId,
-          role: formData.role,
-          collegeId: collegeId,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: formData.userId, role: formData.role, collegeId }),
       });
-      
       const data = await response.json();
-      
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to assign admin.");
-      }
-      
+      if (!response.ok) throw new Error(data.message || "Failed to assign admin.");
       setSuccess("Admin assigned successfully!");
-      setFormData({
-        userId: "",
-        role: "ADMIN",
-      });
-      
-      // Reload the admin list
+      setFormData({ userId: "", role: "ADMIN" });
       loadAdmins();
     } catch (err) {
       setError(err.message || "An error occurred while assigning the admin.");
@@ -109,30 +76,17 @@ export default function AssignAdmin() {
   };
 
   const handleRemoveAdmin = async (adminId) => {
-    if (!confirm("Are you sure you want to remove this admin?")) {
-      return;
-    }
-    
+    if (!window.confirm("Are you sure you want to remove this admin?")) return;
     setLoading(true);
-    
     try {
       const collegeId = user?.college_id;
       const response = await fetch(`/api/admins/remove/${adminId}`, {
         method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          collegeId: collegeId,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ collegeId }),
       });
-      
       const data = await response.json();
-      
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to remove admin.");
-      }
-      
+      if (!response.ok) throw new Error(data.message || "Failed to remove admin.");
       setSuccess("Admin removed successfully!");
       loadAdmins();
     } catch (err) {
@@ -143,152 +97,128 @@ export default function AssignAdmin() {
   };
 
   return (
-    <main className="admin-tools">
-      <header>
-        <p className="eyebrow">Administration</p>
-        <PageHeading icon="user">Assign College Administrator</PageHeading>
-        <p>Assign administrators to manage your college's operations.</p>
+    <main className="sa-dash">
+      <header className="sa-dash-header">
+        <div className="sa-dash-header-main">
+          <p className="sa-dash-eyebrow">College Administration</p>
+          <h1 className="sa-dash-title">Assign College Administrator</h1>
+          <p className="sa-dash-subtitle">Assign administrators to manage your college's operations.</p>
+        </div>
       </header>
 
-      {success && <p className="admin-tools-toast" role="status">{success}</p>}
-      {error && <p className="admin-tools-alert" role="alert">{error}</p>}
+      {success && <p className="sa-dash-panel-error" style={{ background: "#e8f3eb", color: "#067647", borderColor: "#b7e0c2" }} role="status">{success}</p>}
+      {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
 
-      {/* Assign Admin Form */}
-      <div className="admin-tools-card">
-        <h3>Assign New Administrator</h3>
-        <form onSubmit={handleAssignAdmin} className="admin-tools-form">
-          <div>
-            <label htmlFor="userId">Select User *</label>
-            <select
-              id="userId"
-              name="userId"
-              value={formData.userId}
-              onChange={handleInputChange}
-              required
-              disabled={loading}
-            >
+      <section className="sa-dash-panel" aria-label="Assign new administrator">
+        <div className="sa-dash-panel-head">
+          <h2 className="sa-dash-panel-title">Assign New Administrator</h2>
+        </div>
+        <form onSubmit={handleAssignAdmin} className="sa-dash-form">
+          <div className="sa-dash-field">
+            <label>Select User *</label>
+            <select name="userId" value={formData.userId} onChange={handleInputChange} required disabled={loading}>
               <option value="">Choose a user...</option>
-              {availableUsers.map(user => (
-                <option key={user.user_id} value={user.user_id}>
-                  {user.first_name} {user.last_name} ({user.email})
+              {availableUsers.map((u) => (
+                <option key={u.user_id} value={u.user_id}>
+                  {u.first_name} {u.last_name} ({u.email})
                 </option>
               ))}
             </select>
           </div>
-
-          <div>
-            <label htmlFor="role">Admin Role *</label>
-            <select
-              id="role"
-              name="role"
-              value={formData.role}
-              onChange={handleInputChange}
-              required
-              disabled={loading}
-            >
+          <div className="sa-dash-field">
+            <label>Admin Role *</label>
+            <select name="role" value={formData.role} onChange={handleInputChange} required disabled={loading}>
               <option value="ADMIN">College Administrator</option>
               <option value="FACULTY">Faculty Coordinator</option>
             </select>
           </div>
-
-          <div className="admin-tools-actions">
-            <button
-              type="submit"
-              className="admin-tools-btn primary"
-              disabled={loading}
-            >
+          <div className="sa-dash-form-actions">
+            <button type="submit" className="sa-dash-btn sa-dash-btn--sm" disabled={loading}>
               {loading ? "Assigning..." : "Assign Administrator"}
             </button>
           </div>
         </form>
-      </div>
+      </section>
 
-      {/* Current Admins */}
-      <div className="admin-tools-card">
-        <h3>Current College Administrators</h3>
-        
+      <section className="sa-dash-panel" aria-label="Current administrators">
+        <div className="sa-dash-panel-head">
+          <h2 className="sa-dash-panel-title">Current College Administrators</h2>
+          <span className="sa-dash-count-tag">{admins.length}</span>
+        </div>
         {loading ? (
-          <p>Loading administrators...</p>
+          <p className="sa-dash-muted">Loading administrators...</p>
         ) : admins.length === 0 ? (
-          <p className="admin-tools-empty">No administrators assigned to this college.</p>
+          <div className="sa-dash-empty">
+            <p className="sa-dash-empty-title">No administrators assigned to this college.</p>
+          </div>
         ) : (
-          <table className="admin-tools-table">
-            <colgroup>
-              {[30, 30, 20, 20].map((w) => (
-                <col key={w} style={{ width: `${w}%` }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {admins.map(admin => (
-                <tr key={admin.admin_id} className="admin-tools-row">
-                  <td>
-                    <strong>{admin.first_name} {admin.last_name}</strong>
-                  </td>
-                  <td>{admin.email}</td>
-                  <td>
-                    <span className={`admin-status ${admin.role.toLowerCase()}`}>
-                      {admin.role}
-                    </span>
-                  </td>
-                  <td className="admin-actions">
-                    <button
-                      type="button"
-                      className="admin-tools-btn"
-                      onClick={() => handleRemoveAdmin(admin.admin_id)}
-                      disabled={loading}
-                    >
-                      Remove
-                    </button>
-                  </td>
+          <div className="sa-dash-table-wrap">
+            <table className="sa-dash-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th className="sa-dash-ta-right">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {admins.map((admin) => (
+                  <tr key={admin.admin_id}>
+                    <td><strong>{admin.first_name} {admin.last_name}</strong></td>
+                    <td>{admin.email}</td>
+                    <td>
+                      <span className={`sa-dash-badge sa-dash-badge--${String(admin.role).toLowerCase() === "admin" ? "active" : "muted"}`}>
+                        {admin.role}
+                      </span>
+                    </td>
+                    <td className="sa-dash-ta-right">
+                      <button type="button" className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger" onClick={() => handleRemoveAdmin(admin.admin_id)} disabled={loading}>
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </section>
 
-      {/* Information Panel */}
-      <div className="admin-tools-card">
-        <h3>Administrator Information</h3>
-        <div className="admin-tools-form">
-          <div>
+      <section className="sa-dash-panel" aria-label="Administrator information">
+        <div className="sa-dash-panel-head">
+          <h2 className="sa-dash-panel-title">Administrator Information</h2>
+        </div>
+        <div className="sa-dash-form">
+          <div className="sa-dash-field">
             <label>College Assignment</label>
-            <p className="info-text">
-              All administrators are assigned to: <strong>{user?.college_name || "Your College"}</strong>
+            <p className="sa-dash-muted">
+              All administrators are assigned to: <strong style={{ color: "var(--sa-dash-ink)" }}>{user?.college_name || "Your College"}</strong>
             </p>
           </div>
-          <div>
+          <div className="sa-dash-field">
             <label>Role Descriptions</label>
-            <ul className="info-list">
-              <li>
-                <strong>College Administrator</strong> - Full administrative access to manage rooms, 
-                reservations, verifications, and faculty approvals for the college.
+            <ul className="sa-dash-list">
+              <li className="sa-dash-list-item">
+                <span className="sa-dash-list-main"><strong>College Administrator</strong> — Full administrative access to manage rooms, reservations, verifications, and faculty approvals for the college.</span>
               </li>
-              <li>
-                <strong>Faculty Coordinator</strong> - Limited access to manage faculty-related 
-                operations and approvals within the college.
+              <li className="sa-dash-list-item">
+                <span className="sa-dash-list-main"><strong>Faculty Coordinator</strong> — Limited access to manage faculty-related operations and approvals within the college.</span>
               </li>
             </ul>
           </div>
-          <div>
+          <div className="sa-dash-field">
             <label>Permissions</label>
-            <ul className="info-list">
-              <li>View and manage room reservations</li>
-              <li>Review and approve faculty applications</li>
-              <li>Verify student COR documents</li>
-              <li>Set room availability and blackouts</li>
+            <ul className="sa-dash-list">
+              {["View and manage room reservations", "Review and approve faculty applications", "Verify student COR documents", "Set room availability and blackouts"].map((p) => (
+                <li key={p} className="sa-dash-list-item">
+                  <span className="sa-dash-list-main">{p}</span>
+                </li>
+              ))}
             </ul>
           </div>
         </div>
-      </div>
+      </section>
     </main>
   );
 }

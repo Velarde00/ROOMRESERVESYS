@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/useAuth.js";
 import Icon from "@/components/Icon.jsx";
+import Modal from "@/components/Modal.jsx";
 import "./Sidebar.css";
 import api from "@/services/api.js";
 
@@ -134,6 +135,8 @@ function Sidebar() {
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
 	const [showMobileMore, setShowMobileMore] = useState(false);
+	const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+	const [logoutLoading, setLogoutLoading] = useState(false);
 
 	const normalizedPath = pathname.replace(/\/+$/, "").toLowerCase() || "/";
 	const normalizedRole = String(role ?? "").trim().toLowerCase();
@@ -170,11 +173,27 @@ function Sidebar() {
 	const accountSubtitle = [roleLabel, collegeLabel].filter(Boolean).join(" • ");
 
 	const handleLogout = async () => {
+		setLogoutLoading(true);
 		try {
 			await logout();
 		} finally {
+			setLogoutLoading(false);
+			setShowLogoutConfirm(false);
 			navigate("/login");
 		}
+	};
+
+	const requestLogout = () => {
+		if (isSuperAdmin || isAdmin) {
+			setShowLogoutConfirm(true);
+			return;
+		}
+		void handleLogout();
+	};
+
+	const closeLogoutConfirm = () => {
+		if (logoutLoading) return;
+		setShowLogoutConfirm(false);
 	};
 
 	const renderLinks = (items, onNavigate) =>
@@ -218,7 +237,7 @@ function Sidebar() {
 						<span className="sb-account-avatar" aria-hidden="true"><Icon name="profile" /></span>
 						<span className="sb-name">{name}<small>{accountSubtitle}</small></span>
 						<Link to="/settings" aria-label="Settings" className="sb-icon"><Icon name="settings" /></Link>
-						<button className="sb-icon" onClick={handleLogout} aria-label="Log out"><Icon name="logout" /></button>
+						<button className="sb-icon" onClick={requestLogout} aria-label="Log out"><Icon name="logout" /></button>
 					</div>
 				</div>
 			</aside>
@@ -227,8 +246,9 @@ function Sidebar() {
 			<header className="mobile-top">
 				<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>RoomReserve</NavLink>
 				<div className="sb-group">
+					<Link to="/settings" aria-label="Settings" className="sb-icon"><Icon name="settings" /></Link>
 					<Bell />
-					<button className="sb-icon" onClick={handleLogout} aria-label="Log out"><Icon name="logout" /></button>
+					<button className="sb-icon" onClick={requestLogout} aria-label="Log out"><Icon name="logout" /></button>
 				</div>
 			</header>
 			<nav className="mobile-tabs">
@@ -258,6 +278,40 @@ function Sidebar() {
 					</div>
 				)}
 			</nav>
+
+			<Modal
+				open={showLogoutConfirm}
+				title=""
+				onClose={closeLogoutConfirm}
+				className="sb-logout-modal"
+			>
+				<div className="sb-logout">
+					<span className="sb-logout-icon" aria-hidden="true"><Icon name="logout" /></span>
+					<h2>Log out of RoomReserve?</h2>
+					<p>
+						You will need to sign in again to access your{" "}
+						{isSuperAdmin ? "super admin" : "admin"} account.
+					</p>
+					<div className="sb-logout-actions">
+						<button
+							type="button"
+							className="sb-logout-cancel"
+							onClick={closeLogoutConfirm}
+							disabled={logoutLoading}
+						>
+							Cancel
+						</button>
+						<button
+							type="button"
+							className="sb-logout-confirm"
+							onClick={handleLogout}
+							disabled={logoutLoading}
+						>
+							{logoutLoading ? "Logging out…" : "Log out"}
+						</button>
+					</div>
+				</div>
+			</Modal>
 		</>
 	);
 }

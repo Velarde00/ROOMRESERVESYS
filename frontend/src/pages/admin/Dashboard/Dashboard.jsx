@@ -1,758 +1,534 @@
-import { Fragment, useEffect, useState } from "react";
-import PageHeading from "@/components/PageHeading.jsx";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import Icon from "@/components/Icon.jsx";
+import { useAuth } from "@/context/useAuth.js";
 import "./Dashboard.css";
 import API_URL from "@/config/api.js";
 
-const NOW = new Date();
-const TODAY = NOW.toLocaleDateString("en-CA");
-const NOW_H = NOW.getHours() + NOW.getMinutes() / 60;
-const PAGE = 5;
-const FILTERS = [
-  "all",
-  "pending",
-  "approved",
-  "in use",
-  "rejected",
-  "completed",
-  "cancelled",
-];
-const SCOPES = [
-  ["upcoming", "Today & upcoming"],
-  ["today", "Today only"],
-  ["all", "All dates"],
+const findToday = () => new Date().toLocaleDateString("en-CA");
+
+const fmt = (h) => `${Math.floor(h) % 12 || 12}:${h % 1 ? "30" : "00"} ${h < 12 ? "AM" : "PM"}`;
+
+const MIX = [
+  { key: "pending", label: "Pending", color: "#f7ad2b" },
+  { key: "approved", label: "Approved", color: "#067647" },
+  { key: "in use", label: "In use", color: "#175cd3" },
+  { key: "completed", label: "Completed", color: "#24563c" },
+  { key: "rejected", label: "Rejected", color: "#b42318" },
+  { key: "cancelled", label: "Cancelled", color: "#98a2b3" },
 ];
 
-const fmt = (h) =>
-  `${Math.floor(h) % 12 || 12}:${h % 1 ? "30" : "00"} ${h < 12 ? "AM" : "PM"}`;
-const dateLabel = (d) =>
-  new Date(`${d}T00:00`).toLocaleDateString([], {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-const ended = (r) => r.date < TODAY || (r.date === TODAY && r.end <= NOW_H);
-// Map DONE to completed
-const live = (r) =>
-  r.status === "done"
-    ? "completed"
-    : r.status !== "approved"
-      ? r.status
-      : ended(r)
-        ? "completed"
-        : r.date === TODAY && r.start <= NOW_H
-          ? "in use"
-          : "approved";
-const Badge = ({ s }) => (
-  <span className={`dash-badge ${s.replace(" ", "-")}`}>
-    <span className="dash-dot" />
-    {s}
-  </span>
-);
-const has = (text, q) => text.toLowerCase().includes(q.trim().toLowerCase());
+const badgeClass = (s) => {
+  const v = String(s || "").toLowerCase().replace(" ", "-");
+  if (v === "pending") return "warning";
+  if (v === "approved" || v === "completed") return "active";
+  if (v === "in-use") return "info";
+  if (v === "rejected" || v === "cancelled") return "suspended";
+  return "muted";
+};
 
-function Pager({ page, count, onChange, label }) {
-  const cur = Math.min(page, count);
-  const first = Math.max(1, Math.min(cur, count - 2));
+function useClock() {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(id);
+  }, []);
+  return now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) +
+    " · " +
+    now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function BookingDonut({ mix, total }) {
+  const radius = 44;
+  const circumference = 2 * Math.PI * radius;
+
+  // Precompute each slice's arc length and starting offset without mutating
+  // anything during render.
+  const segments = mix
+    .filter((slice) => slice.count > 0)
+    .reduce((acc, slice) => {
+      const length = total ? (slice.count / total) * circumference : 0;
+      const previous = acc.length
+        ? acc[acc.length - 1].offset + acc[acc.length - 1].length
+        : 0;
+      return [...acc, { ...slice, length, offset: previous }];
+    }, []);
+
   return (
-    <nav className="dash-pager" aria-label={label}>
-      <button
-        type="button"
-        onClick={() => onChange(cur - 1)}
-        disabled={cur === 1}
-        aria-label="Previous page"
+    <div className="sa-dash-donut-wrap">
+      <svg
+        viewBox="0 0 120 120"
+        className="sa-dash-donut"
+        role="img"
+        aria-label={`${total} total reservations by status`}
       >
-        ‹
-      </button>
-      {Array.from({ length: Math.min(3, count) }, (_, i) => first + i).map(
-        (n) => (
-          <button
-            key={n}
-            type="button"
-            onClick={() => onChange(n)}
-            aria-current={cur === n ? "page" : undefined}
-          >
-            {n}
-          </button>
-        ),
-      )}
-      <button
-        type="button"
-        onClick={() => onChange(cur + 1)}
-        disabled={cur === count}
-        aria-label="Next page"
-      >
-        ›
-      </button>
-    </nav>
+        <circle cx="60" cy="60" r={radius} className="sa-dash-donut-track" />
+        {segments.map((slice) => (
+          <circle
+            key={slice.key}
+            cx="60"
+            cy="60"
+            r={radius}
+            fill="none"
+            stroke={slice.color}
+            strokeWidth="13"
+            strokeDasharray={`${Math.max(slice.length - 1.5, 0)} ${circumference}`}
+            strokeDashoffset={-slice.offset}
+            transform="rotate(-90 60 60)"
+          />
+        ))}
+        <text x="60" y="58" textAnchor="middle" className="sa-dash-donut-total">{total}</text>
+        <text x="60" y="73" textAnchor="middle" className="sa-dash-donut-caption">reservations</text>
+      </svg>
+
+      <ul className="sa-dash-legend">
+        {mix.map((slice) => (
+          <li key={slice.key}>
+            <span className="sa-dash-legend-dot" style={{ background: slice.color }} />
+            <span className="sa-dash-legend-label">{slice.label}</span>
+            <strong className="sa-dash-legend-value">{slice.count}</strong>
+            <span className="sa-dash-legend-pct">
+              {total ? Math.round((slice.count / total) * 100) : 0}%
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function WeekBars({ days, today }) {
+  const max = Math.max(1, ...days.map((day) => day.count));
+
+  return (
+    <div className="sa-dash-bars" role="img" aria-label="Reservations over the next seven days">
+      {days.map((day) => (
+        <div key={day.key} className="sa-dash-bars-col">
+          <span className="sa-dash-bars-value">{day.count}</span>
+          <div className="sa-dash-bars-track">
+            <span
+              className={`sa-dash-bars-fill${day.key === today ? " is-today" : ""}`}
+              style={{ height: `${Math.max(day.count ? 7 : 2, (day.count / max) * 100)}%` }}
+            />
+          </div>
+          <span className="sa-dash-bars-label">{day.label}</span>
+          <span className="sa-dash-bars-date">{day.dateNum}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 
 export default function AdminDash() {
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState(null);
 
-  const [f, setF] = useState({
-    q: "",
-    status: "all",
-    scope: "upcoming",
-    page: 1,
-    rq: "",
-    rpage: 1,
-  });
+  const clockLabel = useClock();
 
-  const set = (updates) => {
-    setF((prev) => ({ ...prev, ...updates }));
-  };
+  useEffect(() => {
+    let stopped = false;
 
-  const [rejecting, setRejecting] = useState(null);
-  const [note, setNote] = useState("");
-  const [feedback, setFeedback] = useState("");
-
-  
-useEffect(() => {
-  let stopped = false;
-
-  const loadDashboard = async (initial = false) => {
-    try {
-      if (initial) setLoading(true);
-      setLoadError("");
-
-      const [reservationRes, roomRes] = await Promise.all([
-        fetch(`${API_URL}/reservations`, {
-          credentials: "include",
-        }),
-        fetch(`${API_URL}/rooms`, {
-          credentials: "include",
-        }),
-      ]);
-
-      if (!reservationRes.ok || !roomRes.ok) {
-        throw new Error("Failed to load reservations or rooms.");
-      }
-
-      const reservationData = await reservationRes.json();
-      const roomData = await roomRes.json();
-
-      const reservations = Array.isArray(reservationData)
-        ? reservationData
-        : (reservationData.reservations ?? []);
-
-      const roomList = Array.isArray(roomData)
-        ? roomData
-        : (roomData.rooms ?? []);
-
-      if (stopped) return;
-
-      setItems(
-        reservations.map((r) => ({
-          id: r.reservation_id,
-          requester:
-            `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() ||
-            "Unknown user",
-          code: String(r.room_code ?? r.code ?? r.room_id),
-          date: String(r.reservation_date).slice(0, 10),
-          start:
-            Number(String(r.start_time).slice(0, 2)) +
-            Number(String(r.start_time).slice(3, 5)) / 60,
-          end:
-            Number(String(r.end_time).slice(0, 2)) +
-            Number(String(r.end_time).slice(3, 5)) / 60,
-          purpose: r.purpose ?? "",
-          people: r.attendee_count ?? 0,
-          status: String(r.status ?? "").toLowerCase(),
-          note: r.rejection_reason ?? "",
-          group: r.group ?? "",
-        }))
-      );
-
-      setRooms(
-        roomList.map((r) => ({
-          id: r.room_id,
-          code: String(r.room_code ?? r.code ?? r.room_id),
-          name: r.room_name ?? r.name ?? `Room ${r.room_id}`,
-          building: r.building ?? r.building_name ?? "",
-          active: String(r.status ?? "").toUpperCase() === "ACTIVE",
-        }))
-      );
-    } catch (error) {
-      if (!stopped) {
-        console.error("Dashboard loading error:", error);
-        setLoadError(error.message || "Unable to load dashboard data.");
-      }
-    } finally {
-      if (initial && !stopped) setLoading(false);
-    }
-  };
-
-  loadDashboard(true);
-
-  const intervalId = setInterval(() => {
-    loadDashboard(false);
-  }, 10000);
-
-  return () => {
-    stopped = true;
-    clearInterval(intervalId);
-  };
-}, []);
-
-
-  const notify = (msg) => {
-    setFeedback(msg);
-    setTimeout(() => setFeedback(""), 3500);
-  };
-
-  const patch = async (id, p) => {
-    // Handle approval through the backend.
-    if (p.status === "approved") {
+    const loadDashboard = async (initial = false) => {
       try {
-        const response = await fetch(
-          `${API_URL}/reservations/${id}/approve`,
-          {
-            method: "POST",
-            credentials: "include",
-          },
-        );
+        if (initial) setLoading(true);
+        setLoadError("");
 
-        const data = await response.json();
+        const [reservationRes, roomRes] = await Promise.all([
+          fetch(`${API_URL}/reservations`, { credentials: "include" }),
+          fetch(`${API_URL}/rooms`, { credentials: "include" }),
+        ]);
 
-        if (!response.ok) {
-          throw new Error(
-            data.message || data.error || "Failed to approve reservation.",
-          );
+        if (!reservationRes.ok || !roomRes.ok) {
+          throw new Error("Failed to load reservations or rooms.");
         }
 
-        setItems((list) =>
-          list.map((r) => (r.id === id ? { ...r, status: "approved" } : r)),
+        const reservationData = await reservationRes.json();
+        const roomData = await roomRes.json();
+        const reservations = Array.isArray(reservationData)
+          ? reservationData
+          : (reservationData.reservations ?? []);
+        const roomList = Array.isArray(roomData) ? roomData : (roomData.rooms ?? []);
+
+        if (stopped) return;
+
+        setItems(
+          reservations.map((r) => ({
+            id: r.reservation_id,
+            requester: `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() || "Unknown user",
+            code: String(r.room_code ?? r.code ?? r.room_id),
+            date: String(r.reservation_date).slice(0, 10),
+            start: Number(String(r.start_time).slice(0, 2)) + Number(String(r.start_time).slice(3, 5)) / 60,
+            end: Number(String(r.end_time).slice(0, 2)) + Number(String(r.end_time).slice(3, 5)) / 60,
+            purpose: r.purpose ?? "",
+            people: r.attendee_count ?? 0,
+            status: String(r.status ?? "").toLowerCase(),
+          })),
         );
 
-        notify(`Request ${id} approved.`);
+        setRooms(
+          roomList.map((r) => ({
+            id: r.room_id,
+            code: String(r.room_code ?? r.code ?? r.room_id),
+            name: r.room_name ?? r.name ?? `Room ${r.room_id}`,
+            location: r.location ?? r.building ?? "",
+            active: String(r.status ?? "").toUpperCase() === "ACTIVE",
+          })),
+        );
+
+        setUpdatedAt(new Date());
       } catch (error) {
-        console.error("Approve reservation error:", error);
-        notify(error.message || "Failed to approve reservation.");
+        if (!stopped) {
+          console.error("Dashboard loading error:", error);
+          setLoadError(error.message || "Unable to load dashboard data.");
+        }
+      } finally {
+        if (initial && !stopped) setLoading(false);
       }
+    };
 
-      return;
-    }
+    loadDashboard(true);
+    const intervalId = setInterval(() => loadDashboard(false), 30000);
 
-    // Keep other updates local for now.
-    setItems((list) => list.map((r) => (r.id === id ? { ...r, ...p } : r)));
-    notify(`Request ${id} updated.`);
+    return () => {
+      stopped = true;
+      clearInterval(intervalId);
+    };
+  }, []);
+
+  const now = new Date();
+  const today = findToday();
+  const nowH = now.getHours() + now.getMinutes() / 60;
+
+  const ended = (r) => r.date < today || (r.date === today && r.end <= nowH);
+  const live = (r) => {
+    if (r.status === "done") return "completed";
+    if (r.status !== "approved") return r.status;
+    if (ended(r)) return "completed";
+    if (r.date === today && r.start <= nowH) return "in use";
+    return "approved";
   };
 
-  const reject = async (id) => {
+  const enriched = items.map((r) => ({ ...r, s: live(r) }));
+  const byCode = Object.fromEntries(rooms.map((room) => [room.code, room]));
 
-    try {
-      const response = await fetch(
-        `${API_URL}/reservations/${id}/reject`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({ reason: note.trim() }),
-        },
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.message || data.error || "Failed to reject reservation.",
-        );
-      }
-
-      setItems((list) =>
-        list.map((r) =>
-          r.id === id ? { ...r, status: "rejected", note: note.trim() } : r,
-        ),
-      );
-
-      setRejecting(null);
-      setNote("");
-      notify(`Request ${id} rejected.`);
-    } catch (error) {
-      console.error("Reject reservation error:", error);
-      notify(error.message || "Failed to reject reservation.");
-    }
-  };
-
-const toggleRoom = async (id, currentlyActive, roomName) => {
-  const status = currentlyActive ? "INACTIVE" : "ACTIVE";
-
-  try {
-    const response = await fetch(
-      `${API_URL}/rooms/${id}/status`,
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify({ status }),
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || data.message || "Failed to update room status.");
-    }
-
-    setRooms((prev) =>
-      prev.map((room) =>
-        room.id === id
-          ? { ...room, active: status === "ACTIVE" }
-          : room
-      )
-    );
-
-    notify(`${roomName} marked ${status === "ACTIVE" ? "Active" : "Inactive"}.`);
-  } catch (error) {
-    console.error("Room status update error:", error);
-    notify(error.message || "Failed to update room status.");
-  }
-};
-
-  const clash = (r) =>
-    items.find(
-      (o) =>
-        o.id !== r.id &&
-        o.status === "approved" &&
-        o.code === r.code &&
-        o.date === r.date &&
-        r.start < o.end &&
-        r.end > o.start,
-    );
-
-  const byCode = Object.fromEntries(rooms.map((r) => [r.code, r]));
-  const scoped = items
-    .map((r) => ({ ...r, s: live(r), room: byCode[r.code] }))
-    .filter(
-      (r) =>
-        (f.scope === "all" ||
-          (f.scope === "today" ? r.date === TODAY : r.date >= TODAY)) &&
-        has(
-          `${r.id} ${r.requester} ${r.purpose} ${r.code} ${r.room?.name || ""}`,
-          f.q,
-        ),
-    )
-    .sort((a, b) =>
-      (a.date + String(a.start).padStart(5, "0")).localeCompare(
-        b.date + String(b.start).padStart(5, "0"),
-      ),
-    );
-  const rows = scoped.filter((r) => f.status === "all" || r.s === f.status);
-  const count = (s) =>
-    (s === "all" ? scoped : scoped.filter((r) => r.s === s)).length;
-  const pages = Math.ceil(rows.length / PAGE) || 1;
-  const page = Math.min(f.page, pages);
-  const visible = rows.slice((page - 1) * PAGE, page * PAGE);
-
-  const todays = items.filter(
-    (r) => r.date === TODAY && r.status === "approved",
+  const pending = enriched.filter((r) => r.s === "pending" && !ended(r));
+  const inUseNow = enriched.filter((r) => r.date === today && r.s === "in use");
+  const todays = enriched.filter(
+    (r) => r.date === today && ["approved", "in use", "completed"].includes(r.s),
   );
-  const roomRows = rooms.map((r) => {
-    const mine = todays
-      .filter((b) => b.code === r.code)
-      .sort((a, b) => a.start - b.start);
-    const cur = mine.find((b) => b.start <= NOW_H && NOW_H < b.end);
-    const nxt = mine.find((b) => b.start > NOW_H);
+  const decided = enriched.filter((r) =>
+    ["approved", "in use", "completed", "rejected"].includes(r.s),
+  );
+  const approved = decided.filter((r) => r.s !== "rejected");
+  const approvalRate = decided.length ? Math.round((approved.length / decided.length) * 100) : null;
+
+  const activeRooms = rooms.filter((room) => room.active);
+  const openRooms = Math.max(0, activeRooms.length - new Set(inUseNow.map((r) => r.code)).size);
+
+  const mix = MIX.map((slice) => ({
+    ...slice,
+    count: enriched.filter((r) => r.s === slice.key).length,
+  }));
+
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + index);
+    const key = date.toLocaleDateString("en-CA");
     return {
-      ...r,
-      s: !r.active
-        ? "inactive"
-        : cur
-          ? "in use"
-          : nxt
-            ? "reserved"
-            : "available",
-      next: !r.active
-        ? "Closed for booking"
-        : cur
-          ? `Until ${fmt(cur.end)}`
-          : nxt
-            ? `Next at ${fmt(nxt.start)}`
-            : "Free rest of today",
+      key,
+      label: index === 0 ? "Today" : date.toLocaleDateString([], { weekday: "short" }),
+      dateNum: date.getDate(),
+      count: enriched.filter(
+        (r) => r.date === key && !["cancelled", "rejected"].includes(r.s),
+      ).length,
     };
   });
-  const shownRooms = roomRows.filter((r) =>
-    has(`${r.name} ${r.code} ${r.building} ${r.s}`, f.rq),
-  );
-  const rPages = Math.ceil(shownRooms.length / PAGE) || 1;
-  const rPage = Math.min(f.rpage, rPages);
-  const open = roomRows.filter(
-    (r) => r.s !== "in use" && r.s !== "inactive",
-  ).length;
-  const pendingCount = items.filter(
-    (r) => r.status === "pending" && !ended(r),
-  ).length;
-  const activeCount = roomRows.filter((r) => r.s === "in use").length;
+
+  const roomUsage = rooms
+    .map((room) => ({
+      ...room,
+      count: enriched.filter(
+        (r) => r.code === room.code && !["cancelled", "rejected"].includes(r.s),
+      ).length,
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5);
+  const busiestRoomCount = Math.max(1, ...roomUsage.map((room) => room.count));
+
+  const agenda = todays
+    .filter((r) => ["approved", "in use"].includes(r.s))
+    .sort((a, b) => a.start - b.start)
+    .slice(0, 5);
 
   const stats = [
     {
-      label: "Pending Requests",
-      v: pendingCount,
-      sub: pendingCount > 0 ? "Requires review" : "All cleared",
-      flag: pendingCount > 0 ? "alert" : "ok",
-      icon: (
-        <svg viewBox="0 0 24 24" className="dash-stat-icon">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7v5l3 2" />
-        </svg>
-      ),
-      onClick: () => set({ status: "pending" }),
+      label: "Pending requests",
+      value: pending.length,
+      sub: pending.length ? "Needs your review" : "All cleared",
+      flag: pending.length ? "warning" : "active",
+      icon: "document",
     },
     {
-      label: "Bookings Today",
-      v: todays.length,
-      sub: `${activeCount} currently in use`,
+      label: "Bookings today",
+      value: todays.length,
+      sub: `${inUseNow.length} in use right now`,
       flag: "info",
-      icon: (
-        <svg viewBox="0 0 24 24" className="dash-stat-icon">
-          <rect x="3" y="5" width="18" height="16" rx="2" />
-          <path d="M16 3v4M8 3v4M3 11h18" />
-        </svg>
-      ),
-      onClick: () => set({ scope: "today", status: "all" }),
+      icon: "calendar",
     },
     {
-      label: "Rooms Open Now",
-      v: `${open}/${rooms.length}`,
-      sub: `${rooms.length - open} in use / closed`,
-      flag: "neutral",
-      icon: (
-        <svg viewBox="0 0 24 24" className="dash-stat-icon">
-          <path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M9 9h1M14 9h1M9 13h1M14 13h1" />
-        </svg>
-      ),
-      onClick: () => set({ rq: "" }),
+      label: "Rooms open now",
+      value: `${openRooms}/${activeRooms.length}`,
+      sub: `${activeRooms.length - openRooms} occupied · ${rooms.length - activeRooms.length} inactive`,
+      flag: "muted",
+      icon: "room",
+    },
+    {
+      label: "Approval rate",
+      value: approvalRate === null ? "—" : `${approvalRate}%`,
+      sub: `${decided.length} decided requests`,
+      flag: approvalRate !== null && approvalRate >= 70 ? "active" : "warning",
+      icon: "analytics",
     },
   ];
 
+  const quickActions = [
+    {
+      to: "/admin/manage-reservations",
+      icon: "calendar",
+      title: "Review pending",
+      hint: `${pending.length} awaiting approval`,
+      tone: "gold",
+    },
+    {
+      to: "/admin/manage-rooms",
+      icon: "room",
+      title: "Manage rooms",
+      hint: `${rooms.length} rooms configured`,
+      tone: "green",
+    },
+    {
+      to: "/admin/student-verifications",
+      icon: "document",
+      title: "COR queue",
+      hint: "Verify student records",
+      tone: "blue",
+    },
+    {
+      to: "/admin/faculty-approvals",
+      icon: "profile",
+      title: "Faculty approvals",
+      hint: "Review faculty accounts",
+      tone: "violet",
+    },
+    {
+      to: "/admin/users",
+      icon: "users",
+      title: "User control",
+      hint: "Manage accounts",
+      tone: "neutral",
+    },
+    {
+      to: "/admin/audit-logs",
+      icon: "logs",
+      title: "Audit logs",
+      hint: "Track admin activity",
+      tone: "teal",
+    },
+  ];
+
+  const todayBookings = enriched.filter((r) => r.date === today).length;
+
   return (
-    <main className="dash">
-      <header className="dash-topbar">
-        <div>
-          <PageHeading className="dash-title" icon="grid">Dashboard</PageHeading>
-          <p className="dash-subtitle">
-            Manage reservations and room availability.
+    <main className="sa-dash sa-dash--overview">
+      <header className="sa-dash-header">
+        <div className="sa-dash-header-main">
+          <p className="sa-dash-eyebrow">
+            College Administration
+            <span className="sa-dash-eyebrow-time" aria-label="Current time">{clockLabel}</span>
+          </p>
+          <h1 className="sa-dash-title">Welcome back, {user?.firstName || "Admin"}</h1>
+          <p className="sa-dash-subtitle">
+            Here is how your rooms and reservations are shaping up today.
           </p>
         </div>
       </header>
 
-      {feedback && (
-        <div className="dash-toast" role="status">
-          {feedback}
+      {loadError && <p role="alert" className="sa-dash-panel-error">{loadError}</p>}
+      {loading && !items.length && (
+        <div className="sa-dash-skeleton-wrap" role="status" aria-label="Loading dashboard">
+          {Array.from({ length: 3 }, (_, i) => <span key={i} className="sa-dash-skeleton-row" />)}
         </div>
       )}
 
-      {loading && <p>Loading dashboard...</p>}
-      {loadError && <p role="alert">{loadError}</p>}
-
-      <div className="dash-stats">
-        {stats.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            className={`dash-stat is-${s.flag}`}
-            onClick={s.onClick}
-          >
-            <div className="dash-stat-top">
-              <div className="dash-stat-meta">
-                <span className="dash-stat-title">{s.label}</span>
-                <b className="dash-stat-val">{s.v}</b>
-              </div>
-              <div className="dash-stat-badge">{s.icon}</div>
-            </div>
-            <small className="dash-stat-sub">{s.sub}</small>
-          </button>
+      <section className="sa-dash-kpis" aria-label="Key metrics">
+        {stats.map((stat) => (
+          <article key={stat.label} className={`sa-dash-kpi sa-dash-kpi--${stat.flag}`}>
+            <span className="sa-dash-kpi-icon" aria-hidden="true"><Icon name={stat.icon} /></span>
+            <span className="sa-dash-kpi-label">{stat.label}</span>
+            <span className="sa-dash-kpi-value">{stat.value}</span>
+            <span className="sa-dash-kpi-sub">{stat.sub}</span>
+          </article>
         ))}
-      </div>
+      </section>
 
-      <div className="dash-content">
-        <section className="dash-panel">
-          <div className="dash-head">
-            <h2>Reservations</h2>
-            <span className="dash-count-tag">{rows.length} requests</span>
-          </div>
-          <div className="dash-tools">
-            <div className="dash-search-wrap">
-              <svg className="dash-icon" viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <input
-                className="dash-input"
-                type="search"
-                value={f.q}
-                onChange={(e) => set({ q: e.target.value })}
-                placeholder="Search requester, room, purpose, or ID..."
-                aria-label="Search reservations"
-              />
-            </div>
-            <select
-              className="dash-input dash-select"
-              value={f.scope}
-              onChange={(e) => set({ scope: e.target.value })}
-              aria-label="Date range"
+      <section
+        className={`sa-dash-hero${pending.length ? "" : " sa-dash-hero--clear"}`}
+        aria-label="Reservation attention"
+      >
+        <div className="sa-dash-hero-copy">
+          <span className="sa-dash-hero-pill">
+            {pending.length ? "Needs attention" : "All clear"}
+          </span>
+          <h2 className="sa-dash-hero-title">
+            {pending.length
+              ? `${pending.length} request${pending.length === 1 ? "" : "s"} waiting for approval`
+              : "No pending requests right now"}
+          </h2>
+          <p className="sa-dash-hero-text">
+            {pending.length
+              ? "Keep bookings moving by reviewing the queue."
+              : `${todayBookings} booking${todayBookings === 1 ? "" : "s"} on the calendar today.`}
+          </p>
+        </div>
+        <Link className="sa-dash-hero-cta" to="/admin/manage-reservations">
+          {pending.length ? "Review queue" : "View schedule"}
+          <span aria-hidden="true">→</span>
+        </Link>
+      </section>
+
+      <section aria-label="Quick actions">
+        <div className="sa-dash-section-head">
+          <h2>Quick actions</h2>
+          <p>Jump straight to the work that matters most.</p>
+        </div>
+        <div className="sa-dash-action-grid">
+          {quickActions.map((action) => (
+            <Link
+              key={action.title}
+              to={action.to}
+              className={`sa-dash-action-card sa-dash-action-card--${action.tone}`}
             >
-              {SCOPES.map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+              <span className="sa-dash-action-icon" aria-hidden="true">
+                <Icon name={action.icon} />
+              </span>
+              <span className="sa-dash-action-text">
+                <strong>{action.title}</strong>
+                <small>{action.hint}</small>
+              </span>
+              <span className="sa-dash-action-arrow" aria-hidden="true">→</span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
-          <div
-            className="dash-filters"
-            role="group"
-            aria-label="Filter by status"
-          >
-            {FILTERS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={f.status === s}
-                onClick={() => set({ status: s })}
-              >
-                {s} <i>{count(s)}</i>
-              </button>
-            ))}
-          </div>
+      <section aria-label="Analytics">
+        <div className="sa-dash-section-head">
+          <h2>Analytics</h2>
+          <p>A live snapshot of booking activity.</p>
+        </div>
 
-          <div className="dash-wrap">
-            <table className="dash-table">
-              <thead>
-                <tr>
-                  <th>Request ID & Purpose</th>
-                  <th>Requester</th>
-                  <th>Room</th>
-                  <th>Schedule</th>
-                  <th>Status</th>
-                  <th>Review Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.length === 0 && (
-                  <tr>
-                    <td className="dash-none" colSpan="6">
-                      <div className="dash-empty-content">
-                        <p>No reservations found matching current criteria.</p>
-                        {(f.q ||
-                          f.status !== "all" ||
-                          f.scope !== "upcoming") && (
-                          <button
-                            type="button"
-                            className="dash-link-btn"
-                            onClick={() =>
-                              set({ q: "", status: "all", scope: "upcoming" })
-                            }
-                          >
-                            Reset filters
-                          </button>
-                        )}
+        <div className="sa-dash-analytics">
+          <article className="sa-dash-card sa-dash-card--mix">
+            <div className="sa-dash-card-head">
+              <h3>Booking mix</h3>
+              <span className="sa-dash-count-tag">{items.length} total</span>
+            </div>
+            {items.length ? (
+              <BookingDonut mix={mix} total={items.length} />
+            ) : (
+              <p className="sa-dash-empty-msg">No reservations yet.</p>
+            )}
+          </article>
+
+          <article className="sa-dash-card sa-dash-card--week">
+            <div className="sa-dash-card-head">
+              <h3>Next 7 days</h3>
+              <span className="sa-dash-count-tag">
+                {days.reduce((sum, day) => sum + day.count, 0)} bookings
+              </span>
+            </div>
+            <WeekBars days={days} today={today} />
+          </article>
+
+          <article className="sa-dash-card sa-dash-card--rooms">
+            <div className="sa-dash-card-head">
+              <h3>Most booked rooms</h3>
+              <span className="sa-dash-count-tag">Top {roomUsage.length}</span>
+            </div>
+            {roomUsage.some((room) => room.count > 0) ? (
+              <ul className="sa-dash-rank">
+                {roomUsage.map((room, index) => (
+                  <li key={room.id}>
+                    <span className="sa-dash-rank-index">{index + 1}</span>
+                    <div className="sa-dash-rank-body">
+                      <div className="sa-dash-rank-top">
+                        <strong>{room.name}</strong>
+                        <span>{room.count} booking{room.count === 1 ? "" : "s"}</span>
                       </div>
-                    </td>
-                  </tr>
-                )}
-                {visible.map((r) => {
-                  const hit = r.status === "pending" && clash(r);
+                      <div className="sa-dash-rank-track">
+                        <span style={{ width: `${(room.count / busiestRoomCount) * 100}%` }} />
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="sa-dash-empty-msg">No room bookings have been recorded yet.</p>
+            )}
+          </article>
+
+          <article className="sa-dash-card sa-dash-card--today">
+            <div className="sa-dash-card-head">
+              <h3>Today&rsquo;s schedule</h3>
+              <span className="sa-dash-count-tag">{agenda.length} upcoming</span>
+            </div>
+            {agenda.length ? (
+              <ul className="sa-dash-agenda">
+                {agenda.map((reservation) => {
+                  const room = byCode[reservation.code];
                   return (
-                    <Fragment key={r.id}>
-                      <tr
-                        className={
-                          r.status === "pending" && hit ? "has-clash" : ""
-                        }
-                      >
-                        <td className="dash-id" title={`Group ${r.group}`}>
-                          <strong>{r.id}</strong>
-                          <small>
-                            {r.purpose} · {r.people} pax
-                          </small>
-                          {r.note && (
-                            <small className="dash-note">Note: {r.note}</small>
-                          )}
-                        </td>
-                        <td className="dash-user">
-                          <b>{r.requester}</b>
-                        </td>
-                        <td>
-                          <b>{r.room?.name || r.code}</b>
-                          <small>{r.code}</small>
-                        </td>
-                        <td>
-                          <b>{dateLabel(r.date)}</b>
-                          <small>
-                            {fmt(r.start)} – {fmt(r.end)}
-                          </small>
-                        </td>
-                        <td>
-                          <Badge s={r.s} />
-                        </td>
-                        <td>
-                          {r.status === "pending" ? (
-                            <div className="dash-actions">
-                              <button
-                                type="button"
-                                className="dash-btn"
-                                disabled={Boolean(hit) || ended(r)}
-                                title={
-                                  ended(r)
-                                    ? "Time passed"
-                                    : hit
-                                      ? "Clash detected"
-                                      : undefined
-                                }
-                                onClick={() =>
-                                  patch(r.id, { status: "approved" })
-                                }
-                              >
-                                Approve
-                              </button>
-                              <button
-                                type="button"
-                                className="dash-btn ghost"
-                                onClick={() => {
-                                  setRejecting(r.id);
-                                  setNote("");
-                                }}
-                              >
-                                Reject
-                              </button>
-                              {hit && (
-                                <span
-                                  className="dash-warn"
-                                  title={`Overlaps with approved booking ${hit.id}`}
-                                >
-                                  Clash with {hit.id}
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="dash-done">—</span>
-                          )}
-                        </td>
-                      </tr>
-                      {rejecting === r.id && (
-                        <tr className="dash-reject">
-                          <td colSpan="6">
-                            <div className="dash-reject-box">
-                              <input
-                                className="dash-input"
-                                autoFocus
-                                value={note}
-                                onChange={(e) => setNote(e.target.value)}
-                                placeholder="Provide rejection explanation for requester..."
-                                aria-label="Rejection reason"
-                              />
-                              <button
-                                type="button"
-                                className="dash-btn danger"
-                                disabled={note.trim().length < 5}
-                                onClick={() => reject(r.id)}
-                              >
-                                Confirm Reject
-                              </button>
-                              <button
-                                type="button"
-                                className="dash-btn ghost"
-                                onClick={() => setRejecting(null)}
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
+                    <li key={reservation.id} className="sa-dash-agenda-item">
+                      <div className="sa-dash-agenda-time">
+                        <strong>{fmt(reservation.start)}</strong>
+                        <span>{fmt(reservation.end)}</span>
+                      </div>
+                      <div className="sa-dash-agenda-main">
+                        <strong>{room?.name || `Room ${reservation.code}`}</strong>
+                        <span>
+                          {reservation.purpose || "Reservation"} · {reservation.requester}
+                        </span>
+                      </div>
+                      <span className={`sa-dash-badge sa-dash-badge--${badgeClass(reservation.s)}`}>
+                        {reservation.s === "in use" && (
+                          <span className="sa-dash-live-dot" aria-hidden="true" />
+                        )}
+                        {reservation.s}
+                      </span>
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-          <Pager
-            page={page}
-            count={pages}
-            onChange={(n) => setF({ ...f, page: n })}
-            label="Reservation pages"
-          />
-        </section>
+              </ul>
+            ) : (
+              <div className="sa-dash-empty">
+                <Icon name="calendar" className="sa-dash-empty-icon" />
+                <p className="sa-dash-empty-title">Nothing scheduled today</p>
+                <p className="sa-dash-empty-msg">Approved bookings will appear here as they come in.</p>
+              </div>
+            )}
+          </article>
+        </div>
+      </section>
 
-        <aside className="dash-panel dash-rooms">
-          <div className="dash-head">
-            <h2>Room status</h2>
-            <span className="dash-count-tag">{open} available</span>
-          </div>
-          <div className="dash-search-wrap">
-            <svg className="dash-icon" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              className="dash-input"
-              type="search"
-              value={f.rq}
-              onChange={(e) => set({ rq: e.target.value })}
-              placeholder="Filter by room, code or building..."
-              aria-label="Search rooms"
-            />
-          </div>
-          <div className="dash-wrap">
-            <table className="dash-table">
-              <thead>
-                <tr>
-                  <th>Facility</th>
-                  <th>Status</th>
-                  <th>Utilization</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shownRooms.length === 0 && (
-                  <tr>
-                    <td className="dash-none" colSpan="3">
-                      No rooms match filter.
-                    </td>
-                  </tr>
-                )}
-                {shownRooms.slice((rPage - 1) * PAGE, rPage * PAGE).map((r) => (
-                  <tr key={r.code}>
-                    <td className="dash-id">
-                      <strong>{r.name}</strong>
-                      <small>
-                        {r.code} · {r.building}
-                      </small>
-                    </td>
-                    <td>
-                      <Badge s={r.s} />
-                    </td>
-                    <td>
-                      <span className="dash-next-text">{r.next}</span>
-                      <button
-                        type="button"
-                        className={`dash-toggle-btn ${r.active ? "is-off" : "is-on"}`}
-                        onClick={() => toggleRoom(r.id, r.active, r.name)}
-                      >
-                        {r.active ? "Deactivate" : "Activate"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pager
-            page={rPage}
-            count={rPages}
-            onChange={(n) => setF({ ...f, rpage: n })}
-            label="Room pages"
-          />
-        </aside>
-      </div>
+      {updatedAt && (
+        <p className="sa-dash-footnote">
+          <span className="sa-dash-live-dot" aria-hidden="true" />
+          Live · updated {updatedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+        </p>
+      )}
     </main>
   );
 }
