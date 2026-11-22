@@ -438,12 +438,6 @@ async function assignCollegeAdmin(req, res) {
       [userId, collegeId]
     );
 
-    // Also attempt direct column update if table owner has granted it
-    await client.query(
-      `UPDATE public.users SET college_id = $1 WHERE user_id = $2`,
-      [collegeId, userId]
-    ).catch(() => {});
-
     await logEntityChange({
       client,
       tableName: "college_admins",
@@ -522,10 +516,16 @@ async function suspendCollegeAdmin(req, res) {
     );
 
     // Invalidate any active sessions in persistent session store
-    await client.query(
-      `DELETE FROM public.session WHERE sess::jsonb->'user'->>'userId' = $1`,
-      [String(userId)]
-    ).catch(() => {});
+    await client.query("SAVEPOINT sp_clear_session");
+    try {
+      await client.query(
+        `DELETE FROM public.session WHERE sess::jsonb->'user'->>'userId' = $1`,
+        [String(userId)]
+      );
+      await client.query("RELEASE SAVEPOINT sp_clear_session");
+    } catch {
+      await client.query("ROLLBACK TO SAVEPOINT sp_clear_session");
+    }
 
     await logEntityChange({
       client,
@@ -635,11 +635,6 @@ async function restoreEntity(req, res) {
          SET is_deleted = FALSE, deleted_at = NULL`,
         [recordId]
       );
-
-      await client.query(
-        `UPDATE public.rooms SET is_deleted = FALSE, deleted_at = NULL WHERE room_id = $1`,
-        [recordId]
-      ).catch(() => {});
 
       await logEntityChange({
         client,
