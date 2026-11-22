@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
 import {
   getAllColleges,
@@ -65,6 +66,7 @@ function AccessBadge({ active }) {
 }
 
 export default function AdminsPage() {
+  const navigate = useNavigate();
   const [admins, setAdmins] = useState([]);
   const [colleges, setColleges] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -422,6 +424,9 @@ export default function AdminsPage() {
           <div className="caa-header-actions">
             <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => void loadData()} disabled={loading}>
               {loading ? "Refreshing…" : "Refresh"}
+            </button>
+            <button type="button" className="sa-dash-btn" onClick={() => navigate("/super-admin/create-admin")}>
+              Create admin
             </button>
             <button type="button" className="sa-dash-btn" onClick={() => startAssign()}>
               Appoint administrator
