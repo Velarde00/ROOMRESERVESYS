@@ -2,12 +2,15 @@
 
 .mr-page {
   --mr-canvas: #F6F5EE;
-  --mr-card: #FFFFFF;
+  --mr-card: #FFFDF9;
+  --mr-soft: #FCFBF8;
   --mr-border: #D6DDD2;
   --mr-border-strong: #C8D3C3;
   --mr-forest: #123C24;
   --mr-hover: #1B5133;
   --mr-muted: #66756A;
+  --mr-shadow: 0 1px 3px rgba(17, 56, 37, 0.03);
+  --mr-shadow-hover: 0 6px 16px rgba(17, 56, 37, 0.07);
   box-sizing: border-box;
   display: flex;
   flex: 1;

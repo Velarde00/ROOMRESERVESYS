@@ -16,7 +16,7 @@
 
 .reservation-timeline-section { animation-delay: 45ms; }
 .reservation-details-section h4,
-.reservation-timeline-section h4 { margin: 0 0 12px; display: flex; align-items: center; gap: 8px; color: var(--user-green); font-size: 13px; font-weight: 700; }
+.reservation-timeline-section h4 { margin: 0 0 14px; display: flex; align-items: center; gap: 8px; color: var(--user-green); font-size: 13px; font-weight: 700; }
 .ui-detail-tile.is-room { border-left: 3px solid var(--user-green); }
 
 .reservation-timeline { position: relative; margin: 0; padding: 0; display: grid; list-style: none; }

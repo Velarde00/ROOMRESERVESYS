@@ -76,33 +76,30 @@ const normalizeReservation = (item) => ({
   cancellation_reason: item.cancellation_reason,
   rejection_reason: item.rejection_reason || item.remarks,
 });
+const parseLocalDateTime = (dateValue, timeValueInput) => {
+  const [year, month, day] = String(dateValue || "").slice(0, 10).split("-").map(Number);
+  const [hour, minute] = String(timeValueInput || "").slice(0, 5).split(":").map(Number);
+  if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
+  const date = new Date(year, month - 1, day, hour, minute, 0, 0);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
 const getCheckInState = (item, now) => {
   if (String(item.status || "").toUpperCase() !== "APPROVED") return { active: false, caption: "" };
 
-  const reservationDate = String(item.date || "").slice(0, 10);
-  const startValue = timeValue(item.start);
-  const startMinutes = startMinute(startValue);
-  if (!reservationDate || !/^\d{1,2}:\d{2}/.test(startValue) || !Number.isFinite(startMinutes) || startMinutes < 0 || startMinutes > 1439) {
-    return { active: false, caption: "Schedule unavailable" };
-  }
+  const startDateTime = parseLocalDateTime(item.date, item.start);
+  const endDateTime = parseLocalDateTime(item.date, item.end);
+  if (!startDateTime || !endDateTime) return { active: false, caption: "Schedule unavailable" };
 
   const graceValue = Number(item.checkin_grace_minutes ?? 15);
   const graceMinutes = Number.isFinite(graceValue) && graceValue >= 0 ? graceValue : 15;
-  const openMinutes = (startMinutes - 30 + 1440) % 1440;
-  const cutoffMinutes = (startMinutes + graceMinutes * 60 + 1440) % 1440;
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const isSameDay = makeDateKey(now) === reservationDate;
-  const openingCaption = "Opens 30 mins before start";
+  const openAt = new Date(startDateTime.getTime() - 30 * 60 * 1000);
+  const graceCutoff = new Date(startDateTime.getTime() + graceMinutes * 60 * 1000);
+  const cutoffAt = endDateTime > graceCutoff ? endDateTime : graceCutoff;
+  const openLabel = openAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-  if (!isSameDay) {
-    return {
-      active: false,
-      caption: now < new Date(`${reservationDate}T00:00:00`) ? openingCaption : "Check-in window closed",
-    };
-  }
-
-  if (nowMinutes < openMinutes) return { active: false, caption: openingCaption };
-  if (nowMinutes > cutoffMinutes) return { active: false, caption: "Check-in window closed" };
+  if (now < openAt) return { active: false, caption: `Opens at ${openLabel}` };
+  if (now > cutoffAt) return { active: false, caption: "Check-in window closed" };
   return { active: true, caption: "" };
 };
 
@@ -314,7 +311,10 @@ export default function UserReservations() {
     pending: reservations.filter((item) => item.status === "PENDING" || item.status === "PENDING_CANCELLATION").length,
     closed: reservations.filter((item) => ["CANCELLED", "REJECTED"].includes(item.status)).length,
   }), [reservations]);
-  const nextReservation = activeReservations[0];
+  const nextReservation = activeReservations.find((item) => ["APPROVED", "CHECKED_IN"].includes(item.status)) || null;
+  const upcomingAgendaReservations = nextReservation
+    ? activeReservations.filter((item) => item.id !== nextReservation.id)
+    : activeReservations;
 
   const bookingDays = useMemo(() => {
     const days = new Map();
@@ -325,7 +325,7 @@ export default function UserReservations() {
     return days;
   }, [activeReservations]);
 
-  const agendaReservations = activeReservations
+  const agendaReservations = upcomingAgendaReservations
     .filter((item) => !selectedDate || item.date === selectedDate)
     .slice()
     .sort((a, b) => {

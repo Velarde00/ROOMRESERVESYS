@@ -113,7 +113,7 @@
 .rooms-filters {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     padding: 0;
 }
 
@@ -130,12 +130,14 @@
 .rooms-search {
     position: relative;
     /* anchors dropdowns on mobile */
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto auto auto;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
-    border-radius: 12px;
+    min-height: 0;
+    height: auto;
+    padding: 8px;
+    border-radius: 10px;
     transition: border-color 0.2s, box-shadow 0.2s;
 }
 
@@ -145,7 +147,6 @@
 }
 
 .rooms-search-field {
-    flex: 1 1 200px;
     min-width: 0;
     display: flex;
     align-items: center;
@@ -154,14 +155,16 @@
 }
 
 .rooms-search-field input {
-    flex: 1;
+    width: 100%;
     min-width: 0;
-    height: 32px;
+    height: 36px;
+    padding: 0;
     border: 0;
     outline: 0;
     background: transparent;
     color: var(--r-text);
     font-size: 13px;
+    line-height: 1.2;
 }
 
 /* Desktop: menu opens under its button, toward the left. Mobile: see media query */
@@ -220,16 +223,18 @@
 .rooms-pop-btn,
 .rooms-chip {
     color: var(--r-text);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s var(--r-ease);
 }
 
 .rooms-pop-btn {
-    height: 34px;
+    height: 36px;
     padding: 0 12px;
-    border-radius: 9px;
+    border-radius: 8px;
+    flex: 0 0 auto;
+    white-space: nowrap;
 }
 
 .rooms-pop-btn:hover,
@@ -522,9 +527,22 @@ a.rooms-card:hover {
         grid-template-columns: 1fr;
     }
 
+    .rooms-search {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
+        min-height: 0;
+        padding: 8px;
+        gap: 8px;
+    }
+
     /* Search on its own row, the 3 filter buttons share the next row */
     .rooms-search-field {
-        flex-basis: 100%;
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+
+    .rooms-search-field input {
+        height: 38px;
     }
 
     .rooms-pop {

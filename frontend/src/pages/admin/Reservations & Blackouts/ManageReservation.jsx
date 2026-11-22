@@ -247,14 +247,19 @@ function ManageReservation() {
 
   const overlaps = (a, b) =>
     a.roomId === b.roomId && a.date === b.date && a.start < b.end && b.start < a.end;
+  const isInactiveStatus = (status) => ["CANCELLED", "DECLINED", "REJECTED", "NO_SHOW"].includes(status);
 
-  const conflictsFor = (reservation) =>
-    requests.filter(
+  const conflictsFor = (reservation) => {
+    if (!reservation || isInactiveStatus(reservation.statusRaw)) return [];
+    return requests.filter(
       (other) =>
         other.id !== reservation.id &&
+        ACTIVE_STATUSES.includes(reservation.statusRaw) &&
         ACTIVE_STATUSES.includes(other.statusRaw) &&
+        !isInactiveStatus(other.statusRaw) &&
         overlaps(reservation, other),
     );
+  };
 
   const pending = requests.filter((r) => r.statusRaw === "PENDING");
   const pendingClashes = pending.filter((r) =>

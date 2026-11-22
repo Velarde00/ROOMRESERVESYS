@@ -1,18 +1,17 @@
 :root {
-	--user-canvas: #F6F5EE;
-	--user-surface: #FFFFFF;
-	--user-surface-soft: #FDFCF8;
-	--user-border: #D6DDD2;
-	--user-border-hover: #B8C4B2;
-	--user-border-strong: #C8D3C3;
-	--user-green: #123C24;
-	--user-green-hover: #1B5133;
-	--user-ink: #123C24;
-	--user-muted: #66756A;
-	--user-shadow: 0 1px 2px rgba(18, 60, 36, 0.04), 0 8px 24px -12px rgba(18, 60, 36, 0.08);
-	--user-skeleton: #ECEAE1;
-	--user-skeleton-sheen: #F7F5EC;
-	--user-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --user-canvas: #F6F5EE;
+  --user-surface: #FFFDF9;
+  --user-surface-soft: #FCFBF8;
+  --user-border: #D6DDD2;
+  --user-border-hover: #B8C4B2;
+  --user-border-strong: #C8D3C3;
+  --user-green: #123C24;
+  --user-green-soft: #ECF7EE;
+  --user-muted: #66756A;
+  --user-shadow: 0 1px 3px rgba(17, 56, 37, 0.03);
+  --user-shadow-hover: 0 6px 16px rgba(17, 56, 37, 0.07);
+  --user-radius: 14px;
+  --user-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ui-surface {
