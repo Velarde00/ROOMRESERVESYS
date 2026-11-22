@@ -712,6 +712,22 @@ async function runApiTests() {
         restoreRes.status === 200
       );
 
+      // L. Super Admin appoints College Admin to the test college
+      const assignAdminRes = await fetch(`${baseUrl}/api/super-admin/admins`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: superAdminCookie },
+        body: JSON.stringify({ college_id: testColId, user_id: 50, force: true }),
+      });
+      const assignAdminData = await assignAdminRes.json();
+      assert(
+        "POST /api/super-admin/admins assigns College Admin to college (200)",
+        assignAdminRes.status === 200 && assignAdminData.assignment?.college_id === testColId,
+        `status=${assignAdminRes.status} body=${JSON.stringify(assignAdminData)}`
+      );
+      // Clean up test college admin assignment so test user 50 remains unassigned
+      await pool.query("DELETE FROM public.college_admins WHERE user_id = 50 AND college_id = $1", [testColId]);
+      await pool.query("DELETE FROM public.user_colleges WHERE user_id = 50 AND college_id = $1", [testColId]);
+
       // =====================================================
       // 24. Fix Student COR Upload Tests
       // =====================================================
