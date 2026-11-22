@@ -17,14 +17,26 @@ export function ProtectedRoute({ role }) {
   const location = useLocation();
 
   if (loading) return <LoadingScreen />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
   if (role === "admin" && userRole !== "admin") return <Navigate to={homeFor(userRole)} replace />;
   if (role === "user" && userRole === "admin") return <Navigate to={homeFor(userRole)} replace />;
   if (role === "faculty" && userRole !== "faculty") return <Navigate to={homeFor(userRole)} replace />;
-  if (location.pathname === "/onboarding/upload-cor" && userRole !== "student") {
+  if (
+    location.pathname === "/onboarding/upload-cor" &&
+    !["student", "faculty"].includes(userRole)
+  ) {
     return <Navigate to={homeFor(userRole)} replace />;
   }
-  const bookingPaths = ["/userRoom", "/reservation", "/my-reservations"];
+  const bookingPaths = [
+    "/userRoom",
+    "/reservation",
+    "/my-reservations",
+    "/faculty-dashboard",
+    "/faculty-reservation",
+    "/faculty-my-reservations",
+  ];
   const verificationStatus = String(
     user.verification_status ??
     user.verificationStatus ??
@@ -32,18 +44,20 @@ export function ProtectedRoute({ role }) {
     user.institutional_status ??
     (user.is_verified === true || user.isVerified === true ? "APPROVED" : "PENDING"),
   ).toUpperCase();
+  const needsInstitutionalApproval =
+    user.requiresVerification === true || verificationStatus !== "APPROVED";
   if (
     location.pathname === "/verification" &&
-    userRole === "student" &&
-    verificationStatus !== "APPROVED"
+    ["student", "faculty"].includes(userRole) &&
+    needsInstitutionalApproval
   ) {
     return <Navigate to="/onboarding/upload-cor" replace />;
   }
   if (
-    role === "user" &&
-    userRole === "student" &&
+    ((role === "user" && userRole === "student") ||
+      (role === "faculty" && userRole === "faculty")) &&
     bookingPaths.includes(location.pathname) &&
-    verificationStatus !== "APPROVED"
+    needsInstitutionalApproval
   ) {
     return <Navigate to="/onboarding/upload-cor" replace />;
   }

@@ -1,20 +1,50 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock, FileText, MapPin, Users, XCircle } from "lucide-react";
 import PageHeading from "@/components/PageHeading.jsx";
-import Modal from "@/components/Modal.jsx";
+import ReservationDetailsModal from "@/pages/user/Reservation/ReservationDetailsModal.jsx";
+import CancelReservationModal from "@/pages/user/Reservation/CancelReservationModal.jsx";
 import { useAuth } from "@/context/useAuth.js";
 import { apiErrorMessage } from "@/services/api.js";
 import { getReservationHistory, getReservationTimeline } from "@/services/historyService.js";
-import { cancelReservation } from "@/services/reservationService.js";
+import { Bell } from "@/components/sidebar.jsx";
+import { formatTimeRange12 } from "@/pages/user/timeFormat.js";
 import "./account.css";
 
 const PAGE_SIZE = 10;
-const FILTERS = ["ALL", "APPROVED", "PENDING", "CANCELLED", "REJECTED"];
+const FILTERS = ["ALL", "APPROVED", "PENDING", "PENDING_CANCELLATION", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW", "CANCELLED", "REJECTED"];
 const normalizedStatus = (item) => String(item.status || "PENDING").toUpperCase();
 const time = (value) => String(value || "").slice(0, 5);
 const dateValue = (value) => new Date(`${value}T00:00:00`);
-const statusLabel = (status) => status.charAt(0) + status.slice(1).toLowerCase();
+const startOfToday = () => {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+const canCancel = (item) =>
+  ["APPROVED", "PENDING"].includes(item.status) && dateValue(item.reservation_date) >= startOfToday();
+const statusLabel = (status) => ({
+  APPROVED: "Confirmed",
+  PENDING: "Pending",
+  PENDING_CANCELLATION: "Pending Cancellation",
+  CHECKED_IN: "Checked In",
+  CHECKED_OUT: "Checked Out",
+  DONE: "Checked Out",
+  NO_SHOW: "No Show",
+  CANCELLED: "Cancelled",
+  REJECTED: "Rejected",
+})[status] || status.charAt(0) + status.slice(1).toLowerCase();
+const statusClass = (status) => ({
+  APPROVED: "is-confirmed",
+  PENDING: "is-pending",
+  PENDING_CANCELLATION: "is-pending-cancellation",
+  CHECKED_IN: "is-checked-in",
+  CHECKED_OUT: "is-checked-out",
+  DONE: "is-checked-out",
+  NO_SHOW: "is-no-show",
+  CANCELLED: "is-cancelled",
+  REJECTED: "is-cancelled",
+})[status] || "";
 const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
 
 function DateBadge({ value }) {
@@ -25,6 +55,39 @@ function DateBadge({ value }) {
       <span>{date.toLocaleDateString("en-US", { month: "short" }).toUpperCase()}</span>
       <strong>{date.toLocaleDateString("en-US", { day: "2-digit" })}</strong>
       <small>{date.getFullYear()}</small>
+    </div>
+  );
+}
+
+function HistorySkeleton() {
+  return (
+    <div className="history-skeleton" role="status" aria-live="polite" aria-busy="true" aria-label="Loading reservation history">
+      <section className="history-skeleton-kpis" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => (
+          <article className="history-skeleton-kpi ui-surface" key={index}>
+            <span className="ui-skeleton ui-skeleton-line is-medium" />
+            <span className="ui-skeleton ui-skeleton-line is-short" />
+          </article>
+        ))}
+      </section>
+      <section className="history-list" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => (
+          <article className="history-skeleton-row ui-surface" key={index}>
+            <span className="ui-skeleton history-skeleton-date" />
+            <span className="history-skeleton-divider" />
+            <div className="history-skeleton-content">
+              <span className="ui-skeleton ui-skeleton-line is-short" />
+              <span className="ui-skeleton ui-skeleton-line is-title is-medium" />
+              <span className="ui-skeleton ui-skeleton-line is-medium" />
+              <span className="ui-skeleton ui-skeleton-line is-short" />
+              <div className="history-skeleton-tags">
+                <span className="ui-skeleton history-skeleton-tag" />
+                <span className="ui-skeleton history-skeleton-tag" />
+              </div>
+            </div>
+          </article>
+        ))}
+      </section>
     </div>
   );
 }
@@ -44,9 +107,6 @@ export default function History() {
   const [page, setPage] = useState(1);
   const [details, setDetails] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
-  const [cancelReason, setCancelReason] = useState("");
-  const [cancelError, setCancelError] = useState("");
-  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -71,7 +131,7 @@ export default function History() {
   const counts = useMemo(() => ({
     total: items.length,
     approved: items.filter((item) => item.status === "APPROVED").length,
-    pending: items.filter((item) => item.status === "PENDING").length,
+    pending: items.filter((item) => item.status === "PENDING" || item.status === "PENDING_CANCELLATION").length,
     closed: items.filter((item) => ["CANCELLED", "REJECTED"].includes(item.status)).length,
   }), [items]);
 
@@ -83,7 +143,7 @@ export default function History() {
       const matchesSearch = !search ||
         `${roomName} ${roomCode} ${item.purpose || ""}`.toLowerCase().includes(search);
       return matchesSearch &&
-        (filter === "ALL" || item.status === filter) &&
+        (filter === "ALL" || item.status === filter || (filter === "CHECKED_OUT" && item.status === "DONE")) &&
         (!from || item.reservation_date >= from) &&
         (!to || item.reservation_date <= to);
     });
@@ -134,27 +194,6 @@ export default function History() {
     }
   };
 
-  const submitCancellation = async (event) => {
-    event.preventDefault();
-    if (!cancelTarget || !cancelReason.trim() || cancelling) return;
-    setCancelling(true);
-    setCancelError("");
-    try {
-      await cancelReservation(cancelTarget.reservation_id, cancelReason.trim());
-      setItems((current) => current.map((item) =>
-        item.reservation_id === cancelTarget.reservation_id
-          ? { ...item, status: "CANCELLED", cancellation_reason: cancelReason.trim() }
-          : item,
-      ));
-      setCancelTarget(null);
-      setCancelReason("");
-    } catch (requestError) {
-      setCancelError(requestError.data?.message || apiErrorMessage(requestError));
-    } finally {
-      setCancelling(false);
-    }
-  };
-
   return (
     <main className="portal-page history-page">
       <header className="portal-header">
@@ -162,19 +201,23 @@ export default function History() {
           <p className="portal-eyebrow">Activity &amp; Logs</p>
           <PageHeading className="portal-title" icon="logs">Reservation history</PageHeading>
         </div>
-        <button type="button" className="portal-button portal-button-secondary" onClick={exportCsv}>
-          Export CSV
-        </button>
+        <div className="portal-header-actions">
+          <Bell className="user-page-bell" />
+          <Link className="portal-button" to={browsePath}><span aria-hidden="true">+</span> Book a room</Link>
+          <button type="button" className="portal-button portal-button-secondary" onClick={exportCsv}>
+            Export CSV
+          </button>
+        </div>
       </header>
 
       <section className="history-kpis" aria-label="Reservation summary">
-        <article className="portal-card history-kpi"><span className="history-kpi-label"><span className="stat-icon-badge"><CalendarDays className="lucide-icon" /></span>Total bookings</span><strong>{counts.total}</strong></article>
-        <article className="portal-card history-kpi"><span className="history-kpi-label"><span className="stat-icon-badge"><CheckCircle2 className="lucide-icon" /></span>Approved</span><strong className="tone-green">{counts.approved}</strong></article>
-        <article className="portal-card history-kpi"><span className="history-kpi-label"><span className="stat-icon-badge"><Clock className="lucide-icon" /></span>Pending</span><strong className="tone-amber">{counts.pending}</strong></article>
-        <article className="portal-card history-kpi"><span className="history-kpi-label"><span className="stat-icon-badge"><XCircle className="lucide-icon" /></span>Cancelled / Rejected</span><strong className="tone-red">{counts.closed}</strong></article>
+        <article className="portal-card history-kpi ui-surface"><span className="history-kpi-label"><span className="stat-icon-badge"><CalendarDays className="lucide-icon" /></span>Total bookings</span><strong>{counts.total}</strong></article>
+        <article className="portal-card history-kpi ui-surface"><span className="history-kpi-label"><span className="stat-icon-badge"><CheckCircle2 className="lucide-icon" /></span>Approved</span><strong className="tone-green">{counts.approved}</strong></article>
+        <article className="portal-card history-kpi ui-surface"><span className="history-kpi-label"><span className="stat-icon-badge"><Clock className="lucide-icon" /></span>Pending</span><strong className="tone-amber">{counts.pending}</strong></article>
+        <article className="portal-card history-kpi ui-surface"><span className="history-kpi-label"><span className="stat-icon-badge"><XCircle className="lucide-icon" /></span>Cancelled / Rejected</span><strong className="tone-red">{counts.closed}</strong></article>
       </section>
 
-      <section className="portal-card history-toolbar" aria-label="Search reservation history">
+      <section className="portal-card history-toolbar ui-surface" aria-label="Search reservation history">
         <label className="history-search">
           <span aria-hidden="true">⌕</span>
           <input
@@ -211,9 +254,9 @@ export default function History() {
 
       {error && <p className="portal-alert" role="alert">{error}</p>}
       {loading ? (
-        <section className="portal-card portal-empty" role="status">Loading reservation history…</section>
+        <HistorySkeleton />
       ) : !error && visible.length === 0 ? (
-        <section className="portal-card portal-empty">
+        <section className="portal-card portal-empty ui-surface">
           <h2>No reservations found</h2>
           <p>Try adjusting your search or filters, or find a room to make a booking.</p>
           <Link className="portal-button" to={browsePath}>Browse rooms</Link>
@@ -223,41 +266,69 @@ export default function History() {
           {visible.map((item) => {
             const roomName = item.room_name || `Room ${item.room_id}`;
             const roomCode = item.room_code || `ROOM-${item.room_id}`;
+            const location = [
+              item.building || item.building_name || item.location || "",
+              item.floor != null && item.floor !== ""
+                ? `Floor ${item.floor}`
+                : item.floor_number != null && item.floor_number !== ""
+                  ? `Floor ${item.floor_number}`
+                  : "",
+            ].filter(Boolean).join(" · ");
             const reason = item.rejection_reason || item.rejected_reason ||
               item.admin_remarks || item.remarks || "";
             return (
-              <article className="portal-card history-row" key={item.reservation_id}>
+              <article className="portal-card history-row ui-surface" key={item.reservation_id}>
                 <DateBadge value={item.reservation_date} />
+                <div className="history-divider" aria-hidden="true" />
                 <div className="history-content">
                   <div className="history-title-line">
                     <div>
-                      <p className="history-room-code">{roomCode}</p>
+                      <span className="ui-badge">{roomCode}</span>
                       <h2>{roomName}</h2>
                     </div>
-                    <span className={`portal-status status-${item.status.toLowerCase()}`}>
-                      {statusLabel(item.status)}
+                    <span className="history-status-group">
+                      <span className={`ui-status ${statusClass(item.status)}`}>
+                        {statusLabel(item.status)}
+                      </span>
+                      {(item.is_late_return || Number(item.late_minutes) > 0) && (
+                        <span className="ui-status is-late-return">
+                          Late by {item.late_minutes || 0} min
+                        </span>
+                      )}
                     </span>
                   </div>
-                  <p className="history-time">{time(item.start_time)} – {time(item.end_time)}</p>
-                  <p className="history-purpose">{item.purpose || "No purpose provided."}</p>
+                  <div className="ui-meta-grid">
+                    <p className="ui-meta">
+                      <Clock aria-hidden="true" />
+                      <span className="ui-meta-value"><strong>Time:</strong> {formatTimeRange12(item.start_time, item.end_time)}</span>
+                    </p>
+                    <p className="ui-meta ui-meta-wide">
+                      <MapPin aria-hidden="true" />
+                      <span className="ui-meta-value"><strong>Location:</strong> {location || "Not provided"}</span>
+                    </p>
+                    <p className="ui-meta">
+                      <Users aria-hidden="true" />
+                      <span className="ui-meta-value"><strong>Attendees:</strong> {item.attendee_count ?? item.number_of_attendees ?? item.attendees ?? "Not specified"}</span>
+                    </p>
+                    <p className="ui-meta ui-meta-wide">
+                      <FileText aria-hidden="true" />
+                      <span className="ui-meta-value" title={item.purpose || "Not provided"}><strong>Purpose:</strong> {item.purpose || "Not provided"}</span>
+                    </p>
+                  </div>
                   {reason && <p className="history-admin-note"><strong>Admin note:</strong> {reason}</p>}
                   <div className="history-actions">
-                    <button type="button" className="portal-text-button" onClick={() => void showDetails(item)}>View Details</button>
-                    {item.status === "PENDING" && (
-                      <button
-                        type="button"
-                        className="portal-text-button tone-red"
-                        onClick={() => { setCancelTarget(item); setCancelReason(""); setCancelError(""); }}
-                      >
-                        Cancel
-                      </button>
-                    )}
+                    <button type="button" className="ui-btn ui-btn-outline ui-btn-block" onClick={() => void showDetails(item)}>View Details</button>
                     <Link
-                      className="portal-text-button"
+                      className="ui-btn ui-btn-outline ui-btn-block"
                       to={`${browsePath}?${new URLSearchParams({ room: String(item.room_id) })}`}
                     >
                       Book Again
                     </Link>
+                    {canCancel(item) && (
+                      <button type="button" className="ui-btn ui-btn-danger ui-btn-block" onClick={() => setCancelTarget(item)}>
+                        Cancel
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
@@ -277,61 +348,26 @@ export default function History() {
         </footer>
       )}
 
-      <Modal
+      <ReservationDetailsModal
         open={Boolean(details)}
-        title="Reservation details"
-        className="history-modal"
+        reservation={details?.item}
+        history={details?.history}
+        loading={details?.loading}
+        error={details?.error}
         onClose={() => setDetails(null)}
-      >
-        {details && (
-          <div className="history-detail-body">
-            <dl className="history-detail-grid">
-              <div><dt>Room</dt><dd>{details.item.room_name || `Room ${details.item.room_id}`} · ROOM-{details.item.room_id}</dd></div>
-              <div><dt>Date</dt><dd>{details.item.reservation_date}</dd></div>
-              <div><dt>Time</dt><dd>{time(details.item.start_time)} – {time(details.item.end_time)}</dd></div>
-              <div><dt>Status</dt><dd>{statusLabel(details.item.status)}</dd></div>
-              <div><dt>Purpose</dt><dd>{details.item.purpose || "—"}</dd></div>
-              <div><dt>Submitted</dt><dd>{details.item.created_at ? new Date(details.item.created_at).toLocaleString() : "—"}</dd></div>
-              <div><dt>Last updated</dt><dd>{details.item.updated_at ? new Date(details.item.updated_at).toLocaleString() : "—"}</dd></div>
-            </dl>
-            {(details.item.rejection_reason || details.item.rejected_reason || details.item.remarks) && (
-              <div className="history-admin-note"><strong>Admin remarks:</strong> {details.item.rejection_reason || details.item.rejected_reason || details.item.remarks}</div>
-            )}
-            <h3>Status timeline</h3>
-            {details.loading ? <p className="portal-muted">Loading timeline…</p> :
-              details.error ? <p className="portal-alert" role="alert">{details.error}</p> :
-                <ol className="history-timeline">
-                  {details.history.length ? details.history.map((entry) => (
-                    <li key={entry.history_id}>
-                      <strong>{statusLabel(String(entry.new_status || "").toUpperCase())}</strong>
-                      <span>{entry.changed_at ? new Date(entry.changed_at).toLocaleString() : "Timestamp unavailable"}</span>
-                      {entry.reason && <p>{entry.reason}</p>}
-                    </li>
-                  )) : <li>No status changes recorded.</li>}
-                </ol>}
-          </div>
-        )}
-      </Modal>
+      />
 
-      <Modal
+      <CancelReservationModal
+        key={cancelTarget?.reservation_id ?? cancelTarget?.id ?? "none"}
         open={Boolean(cancelTarget)}
-        title="Cancel pending reservation"
-        className="history-modal"
-        onClose={() => !cancelling && setCancelTarget(null)}
-      >
-        <form className="history-cancel-form" onSubmit={(event) => void submitCancellation(event)}>
-          <p className="portal-muted">Please provide a reason for cancelling this booking.</p>
-          <label>
-            Cancellation reason
-            <textarea required value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} />
-          </label>
-          {cancelError && <p className="portal-alert" role="alert">{cancelError}</p>}
-          <div className="portal-modal-actions">
-            <button type="button" className="portal-button portal-button-secondary" disabled={cancelling} onClick={() => setCancelTarget(null)}>Keep booking</button>
-            <button type="submit" className="portal-button portal-button-danger" disabled={!cancelReason.trim() || cancelling}>{cancelling ? "Cancelling…" : "Cancel reservation"}</button>
-          </div>
-        </form>
-      </Modal>
+        reservation={cancelTarget}
+        onClose={() => setCancelTarget(null)}
+        onCancelled={(id, reason) => setItems((current) => current.map((item) =>
+          String(item.reservation_id) === String(id)
+            ? { ...item, status: "CANCELLED", cancellation_reason: reason }
+            : item,
+        ))}
+      />
     </main>
   );
 }

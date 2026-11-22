@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import "./Modal.css";
 
-export default function Modal({ open, title, onClose, children, className = "" }) {
+export default function Modal({ open, title, headerContent, onClose, children, className = "" }) {
 	const dialogRef = useRef(null);
 
 	// Move focus into the dialog once per opening. This must not depend on
@@ -38,7 +38,10 @@ export default function Modal({ open, title, onClose, children, className = "" }
 		<div className="modal-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
 			<section className={`modal ${className}`.trim()} ref={dialogRef} role="dialog" aria-modal="true">
 				<header className="modal-head">
-					<h3>{title}</h3>
+					<div className="modal-title-group">
+						<h3>{title}</h3>
+						{headerContent}
+					</div>
 					<button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
 				</header>
 				{children}

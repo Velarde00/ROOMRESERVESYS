@@ -1,14 +1,14 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
 
 :root {
-	--page: #f5f3ee;
-	--surface: #fcfbf8;
-	--line: #e6e2d8;
-	--ink: #113825;
-	--muted: #6B7280;
-	--green: #166534;
-	--dark: #0d2d20;
-	--dark-active: #1b4d35;
+	--page: #F6F5EE;
+	--surface: #FFFFFF;
+	--line: #D6DDD2;
+	--ink: #123C24;
+	--muted: #66756A;
+	--green: #123C24;
+	--dark: #123C24;
+	--dark-active: #1B5133;
 }
 
 body {
@@ -37,6 +37,7 @@ body {
 	position: fixed;
 	top: 0;
 	left: 0;
+	z-index: 40;
 	width: 234px;
 	height: 100vh;
 	padding: 20px 14px;
@@ -45,7 +46,7 @@ body {
 	flex-direction: column;
 	background: var(--dark);
 	color: #bad1c5;
-	border-right: 1px solid rgba(255, 255, 255, .08);
+	border-right: 1px solid var(--user-border-strong, #C8D3C3);
 }
 
 .sb-header {
@@ -160,9 +161,10 @@ body {
 	gap: 8px;
 	margin: -10px 6px 18px;
 	padding: 8px 12px;
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	border: 1.5px solid rgba(214, 221, 210, 0.45);
 	border-radius: 10px;
-	background: rgba(255, 255, 255, 0.04);
+	background: rgba(253, 252, 248, 0.06);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .sb-college-dot {
@@ -202,8 +204,10 @@ body {
 	align-items: center;
 	gap: 4px;
 	padding: 8px;
+	border: 1.5px solid rgba(214, 221, 210, 0.35);
 	border-radius: 12px;
 	background: #0E3027;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
 .sb-account-avatar {
@@ -356,12 +360,8 @@ body {
 		text-decoration: none;
 	}
 
-	.mobile-more-link:hover { background: #EDE9DF; }
+	.mobile-more-link:hover { background: #EBF3EC; }
 	.mobile-more-link svg { width: 17px; height: 17px; }
-}
-
-.sidebar {
-	z-index: 40;
 }
 
 .sb-name small {
@@ -377,6 +377,30 @@ body {
 
 .bell .sb-icon {
 	position: relative;
+}
+
+.user-page-bell .sb-icon {
+	width: 40px;
+	height: 40px;
+	border: 1.5px solid var(--line);
+	background: var(--surface);
+	box-shadow: 0 2px 8px rgba(18, 60, 36, 0.05);
+	color: var(--ink);
+}
+
+.user-page-bell .sb-icon:hover {
+	border-color: var(--dark-active);
+	background: #f0f3ed;
+	color: var(--ink);
+}
+
+.user-page-bell .bell-menu {
+	position: fixed;
+	top: 76px;
+	right: 16px;
+	left: auto;
+	width: min(280px, calc(100vw - 32px));
+	box-sizing: border-box;
 }
 
 .bell-badge {
@@ -409,13 +433,41 @@ body {
 	border: 1px solid var(--line);
 	border-radius: 12px;
 	box-shadow: 0 10px 25px rgba(15, 42, 32, 0.15);
+	animation: ui-scale-in 220ms var(--user-ease, cubic-bezier(0.16, 1, 0.3, 1)) both;
+	transform-origin: top right;
+}
+
+.bell-menu-head {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	margin: 4px 8px 8px;
 }
 
 .bell-title {
-	margin: 4px 8px 6px;
+	margin: 0;
 	font-size: 13px;
 	font-weight: 600;
 }
+
+.bell-mark-all {
+	width: 100%;
+	padding: 6px 8px;
+	box-sizing: border-box;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--green);
+	font: inherit;
+	font-size: 10px;
+	font-weight: 650;
+	text-align: center;
+	cursor: pointer;
+}
+
+.bell-mark-all:hover:not(:disabled) { text-decoration: underline; }
+.bell-mark-all:disabled { color: var(--muted); opacity: 0.6; cursor: not-allowed; }
 
 .bell-item {
 	display: block;
@@ -442,12 +494,35 @@ body {
 	line-height: 1.4;
 }
 
-.bell-item-unread {
-	background: #fff8e7;
-}
-
 .bell-item:hover {
 	background: #EDE9DF;
+}
+
+.bell-item-unread {
+	background: #FFF4D9;
+}
+
+.bell-item-unread:hover {
+	background: #FFEDBF;
+}
+
+.bell-item-unread strong {
+	color: var(--ink);
+	font-weight: 700;
+}
+
+.bell-item-read {
+	background: #F1F2F0;
+}
+
+.bell-item-read strong,
+.bell-item-read span {
+	color: #8A948C;
+	font-weight: 400;
+}
+
+.bell-item-read:hover {
+	background: #E9EBE8;
 }
 
 .bell-empty {
@@ -461,6 +536,11 @@ body {
 	.bell-menu {
 		left: auto;
 		right: 0;
+	}
+
+	.user-page-bell .bell-menu {
+		top: 116px;
+		right: 16px;
 	}
 }
 

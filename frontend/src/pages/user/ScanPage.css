@@ -1,0 +1,119 @@
+.scan-page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 32px 18px;
+  display: grid;
+  place-items: center;
+  background: var(--user-canvas);
+}
+
+.scan-card {
+  width: min(100%, 470px);
+  padding: 30px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  animation: ui-fade-in-up 220ms var(--user-ease, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.scan-card-icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--user-border);
+  border-radius: 50%;
+  background: var(--user-surface-soft);
+  color: var(--user-green);
+}
+
+.scan-card-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.scan-card.is-success .scan-card-icon {
+  border-color: #BFE0C8;
+  background: #E8F5EC;
+  color: #0F7A3D;
+}
+
+.scan-card.is-error .scan-card-icon,
+.scan-card.is-blocked .scan-card-icon {
+  border-color: #F3C7C3;
+  background: #FDECEA;
+  color: #B42318;
+}
+
+.scan-eyebrow {
+  margin: 0;
+  color: var(--user-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.scan-card h1 {
+  margin: 0;
+  color: var(--user-green);
+  font-size: 20px;
+}
+
+.scan-message {
+  max-width: 360px;
+  margin: 0;
+  color: var(--user-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.scan-details {
+  width: 100%;
+  margin-top: 4px;
+  padding: 14px;
+  display: grid;
+  gap: 9px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--user-border);
+  border-radius: 11px;
+  background: var(--user-surface-soft);
+  text-align: left;
+}
+
+.scan-details > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+}
+
+.scan-details > div span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--user-muted);
+}
+
+.scan-details > div svg {
+  width: 14px;
+  height: 14px;
+  color: var(--user-green);
+}
+
+.scan-details strong {
+  color: var(--user-green);
+  text-align: right;
+  text-transform: capitalize;
+}
+
+.scan-return {
+  min-width: 220px;
+  margin-top: 6px;
+}
+
+@media (max-width: 520px) {
+  .scan-page { padding: 18px; }
+  .scan-card { padding: 22px; }
+}

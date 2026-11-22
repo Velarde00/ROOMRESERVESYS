@@ -166,7 +166,7 @@ export default function Register() {
       setError("Please select your college.");
       return;
     }
-    if (!selectedDepartmentId) {
+    if (accountType === "STUDENT" && !selectedDepartmentId) {
       setError("Please select your academic program.");
       return;
     }
@@ -191,7 +191,7 @@ export default function Register() {
           password: values.password,
           role: accountType,
           college_id: Number(selectedCollegeId),
-          department_id: Number(selectedDepartmentId),
+          department_id: selectedDepartmentId ? Number(selectedDepartmentId) : null,
         },
       });
 
@@ -394,7 +394,11 @@ export default function Register() {
         </div>
 
         <div className="auth-field">
-          <div className="auth-label"><label htmlFor="department_id">Academic program</label></div>
+          <div className="auth-label">
+            <label htmlFor="department_id">
+              Department / academic program{accountType === "FACULTY" ? " (optional)" : ""}
+            </label>
+          </div>
           <div className="auth-input-wrap auth-select-wrap">
             <select
               className="auth-input auth-select"
@@ -402,10 +406,14 @@ export default function Register() {
               name="department_id"
               value={selectedDepartmentId}
               onChange={(event) => setSelectedDepartmentId(event.target.value)}
-              disabled={collegesLoading || departments.length === 0}
-              required
+              disabled={collegesLoading || (departments.length === 0 && accountType === "STUDENT")}
+              required={accountType === "STUDENT"}
             >
-              <option value="">{departments.length ? "Select your program" : "No programs available"}</option>
+              <option value="">
+                {accountType === "FACULTY"
+                  ? "No department / program "
+                  : departments.length ? "Select your program" : "No programs available"}
+              </option>
               {departments.map((department) => (
                 <option key={department.department_id} value={department.department_id}>
                   {department.program_code ? `${department.program_code} — ` : ""}{department.department_name}

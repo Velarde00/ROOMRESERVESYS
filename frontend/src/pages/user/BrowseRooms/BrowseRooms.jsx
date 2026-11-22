@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageHeading from "@/components/PageHeading.jsx";
+import { Bell } from "@/components/sidebar.jsx";
 import "./BrowseRooms.css";
 import API_URL from "@/config/api.js";
 import { useAuth } from "@/context/useAuth.js";
@@ -55,6 +56,8 @@ const ICONS = {
   people: (
     <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
   ),
+  tag: <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V4h9l8.6 8.6a.6.6 0 0 1 0 .8ZM7.5 7.5h.01" />,
+  amenity: <><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" /><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" /></>,
 };
 const Icon = ({ name }) => (
   <svg className="rooms-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -102,6 +105,26 @@ const bookedAt = (roomId, date, from, to, bookings) =>
       toMinutes(to) > toMinutes(b.start_time),
   );
 // carry = chosen date/time, passed on to the reservation form
+function RoomSkeletonCard() {
+  return (
+    <div className="room-skeleton-card ui-surface" aria-hidden="true">
+      <div className="rooms-skeleton-top">
+        <span className="ui-skeleton rooms-skeleton-chip" />
+        <span className="ui-skeleton rooms-skeleton-status" />
+      </div>
+      <span className="ui-skeleton ui-skeleton-line is-title is-medium" />
+      <div className="rooms-skeleton-meta">
+        <span className="ui-skeleton ui-skeleton-line is-medium" />
+        <span className="ui-skeleton ui-skeleton-line is-short" />
+      </div>
+      <div className="rooms-skeleton-tags">
+        <span className="ui-skeleton rooms-skeleton-tag" />
+        <span className="ui-skeleton rooms-skeleton-tag" />
+      </div>
+    </div>
+  );
+}
+
 function RoomCard({ room, carry, i, selected }) {
   const status = room.status === "MAINTENANCE" ? ["Maintenance", "off"] : room.status === "INACTIVE" ? ["Inactive", "off"] : ["Active", "free"];
   const available = room.status === "ACTIVE";
@@ -115,34 +138,52 @@ function RoomCard({ room, carry, i, selected }) {
       }
     : { "aria-disabled": true };
 
+  const location = [
+    room.building,
+    room.floor != null && room.floor !== "" ? `Floor ${room.floor}` : "",
+  ].filter(Boolean).join(" · ");
+
   return (
     <Tag
-      className={`rooms-card${available ? "" : " rooms-card-inactive"}${selected ? " rooms-card-selected" : ""}`}
+      className={`rooms-card ui-surface${available ? "" : " rooms-card-inactive"}${selected ? " rooms-card-selected" : ""}`}
       style={{ "--i": i % 12 }}
       {...props}
     >
       <div className="rooms-card-top">
-        <span className="rooms-code">{room.code}</span>
+        <span className="ui-badge">{room.code}</span>
         <span className="rooms-card-statuses">
           {selected && <span className="rooms-selected-badge">Selected</span>}
-          <span className={`rooms-status rooms-status-${status[1]}`}>{status[0]}</span>
+          <span className={`ui-status is-${status[1] === "free" ? "confirmed" : "cancelled"}`}>{status[0]}</span>
         </span>
       </div>
       <h2 className="rooms-name">{room.name}</h2>
-      <p className="rooms-location">
-        <Icon name="pin" /> {room.building} · Floor {room.floor}
-      </p>
-      <ul className="rooms-tags">
-        {room.facilities.map((x) => (
-          <li key={x}>{x}</li>
-        ))}
-      </ul>
-      <div className="rooms-card-bottom">
-        <span className="rooms-capacity">
-          <Icon name="people" /> {room.capacity}
-        </span>
-        <span className="rooms-type">{room.type}</span>
+      <div className="ui-meta-grid rooms-meta">
+        {location && (
+          <p className="ui-meta ui-meta-wide">
+            <Icon name="pin" />
+            <span className="ui-meta-value"><strong>Location:</strong> {location}</span>
+          </p>
+        )}
+        {room.capacity != null && room.capacity !== "" && (
+          <p className="ui-meta">
+            <Icon name="people" />
+            <span className="ui-meta-value"><strong>Capacity:</strong> {room.capacity}</span>
+          </p>
+        )}
+        {room.type && (
+          <p className="ui-meta">
+            <Icon name="tag" />
+            <span className="ui-meta-value"><strong>Room type:</strong> {room.type}</span>
+          </p>
+        )}
       </div>
+      {room.facilities.length > 0 && (
+        <ul className="rooms-tags" aria-label="Amenities">
+          {room.facilities.map((x) => (
+            <li key={x}><Icon name="amenity" />{x}</li>
+          ))}
+        </ul>
+      )}
       {!available && <p className="rooms-unavailable">{room.status === "MAINTENANCE" ? "Unavailable while this room is under maintenance." : "This room is currently inactive."}</p>}
     </Tag>
   );
@@ -198,8 +239,10 @@ export default function UserRoom() {
             code: `ROOM-${room.room_id}`,
             name: room.room_name,
             building: room.location,
-            floor: "Not specified",
-            facilities: AMENITY_FALLBACK,
+            floor: room.floor_number ?? room.floor ?? "",
+            facilities: Array.isArray(room.facilities)
+              ? room.facilities
+              : Array.isArray(room.amenities) ? room.amenities : AMENITY_FALLBACK,
             capacity: room.capacity,
             type: room.room_type || "GENERAL",
             status: room.status || "INACTIVE",
@@ -320,9 +363,15 @@ export default function UserRoom() {
 
   return (
     <main className="rooms-page">
-      <header>
-        <p className="rooms-eyebrow">Hello, {firstName || "there"}</p>
-        <PageHeading className="rooms-title" icon="room">Browse rooms</PageHeading>
+      <header className="rooms-page-header">
+        <div>
+          <p className="rooms-eyebrow">Hello, {firstName || "there"}</p>
+          <PageHeading className="rooms-title" icon="room">Browse rooms</PageHeading>
+        </div>
+        <div className="rooms-header-actions">
+          <Bell className="user-page-bell" />
+          <a className="rooms-book-button" href="#rooms-list"><span aria-hidden="true">+</span> Book a room</a>
+        </div>
       </header>
 
       <section className="rooms-filters" aria-label="Filter rooms">
@@ -448,12 +497,11 @@ export default function UserRoom() {
       </section>
 
       {loadingRooms || loadingAvailability ? (
-        <div className="rooms-empty">
-          <h2>{loadingRooms ? "Loading rooms..." : "Checking availability..."}</h2>
-          <p>Please wait while we fetch the latest room information.</p>
-        </div>
+        <section className="rooms-skeleton-grid" role="status" aria-live="polite" aria-busy="true" aria-label={loadingRooms ? "Loading rooms" : "Checking availability"}>
+          {Array.from({ length: 6 }, (_, index) => <RoomSkeletonCard key={index} />)}
+        </section>
       ) : roomsError ? (
-        <div className="rooms-empty">
+        <div className="rooms-empty ui-surface">
           <h2>Unable to load rooms</h2>
           <p>{roomsError}</p>
           <button
@@ -465,12 +513,12 @@ export default function UserRoom() {
           </button>
         </div>
       ) : availabilityError ? (
-        <div className="rooms-empty" role="alert">
+        <div className="rooms-empty ui-surface" role="alert">
           <h2>Unable to check availability</h2>
           <p>{availabilityError}</p>
         </div>
       ) : rooms.length === 0 ? (
-        <div className="rooms-empty">
+        <div className="rooms-empty ui-surface">
           <h2>No rooms match your search</h2>
           <p>Try a different name, room type or time slot.</p>
           <button
@@ -482,7 +530,7 @@ export default function UserRoom() {
           </button>
         </div>
       ) : (
-        <section className="rooms-grid" aria-label="Rooms">
+        <section className="rooms-grid" id="rooms-list" aria-label="Rooms">
           {rooms.map((room, i) => (
             <RoomCard
               key={room.id}

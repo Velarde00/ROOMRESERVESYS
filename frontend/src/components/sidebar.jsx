@@ -36,6 +36,7 @@ const facultyLinks = [
 	["Find a room", "/faculty-dashboard", "room"],
 	["My Reservations", "/faculty-my-reservations", "calendar"],
 	["History", "/history", "logs"],
+	["Verification", "/verification", "profile"],
 ];
 
 const facultyOnlyPaths = ["/faculty-dashboard", "/faculty-reservation", "/faculty-my-reservations"];
@@ -51,16 +52,22 @@ const adminOnlyPaths = [
 	"/room-control",
 ];
 
-function Bell() {
+export function Bell({ className = "" }) {
 	const [open, setOpen] = useState(false);
 	const [notifications, setNotifications] = useState([]);
 	const [loading, setLoading] = useState(true);
+	const [markingRead, setMarkingRead] = useState(false);
 	const ref = useRef(null);
+	const readIdsRef = useRef(new Set());
 
 	const loadNotifications = async () => {
 		try {
 			const data = await api("/notifications");
-			setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+			const rows = Array.isArray(data.notifications) ? data.notifications : [];
+			setNotifications(rows.map((notification) => ({
+				...notification,
+				is_read: Boolean(notification.is_read || readIdsRef.current.has(notification.notification_id)),
+			})));
 		} catch (error) {
 			console.error("Unable to load notifications:", error);
 		} finally {
@@ -85,39 +92,58 @@ function Bell() {
 		return () => document.removeEventListener("mousedown", close);
 	}, []);
 
-	const openNotifications = async () => {
-		setOpen((current) => !current);
-		if (!open) {
-			setNotifications((current) =>
-				current.map((notification) => ({ ...notification, is_read: true })),
-			);
-			try {
-				await api("/notifications/read", { method: "POST" });
-			} catch (error) {
-				console.error("Unable to mark notifications as read:", error);
-			}
+	const markNotificationAsRead = (notificationId) => {
+		readIdsRef.current.add(notificationId);
+		setNotifications((current) => current.map((notification) =>
+			notification.notification_id === notificationId ? { ...notification, is_read: true } : notification,
+		));
+	};
+
+	const markAllAsRead = async () => {
+		if (markingRead || !notifications.some((notification) => !notification.is_read)) return;
+		const ids = notifications.map((notification) => notification.notification_id);
+		setMarkingRead(true);
+		setNotifications((current) => current.map((notification) => ({ ...notification, is_read: true })));
+		try {
+			await api("/notifications/read", { method: "POST" });
+			ids.forEach((id) => readIdsRef.current.add(id));
+		} catch (error) {
+			console.error("Unable to mark notifications as read:", error);
+			await loadNotifications().catch(() => {});
+		} finally {
+			setMarkingRead(false);
 		}
 	};
 
 	const unreadCount = notifications.filter((notification) => !notification.is_read).length;
 
 	return (
-		<div className="bell" ref={ref}>
-			<button className="sb-icon" onClick={openNotifications} aria-label="Notifications">
+		<div className={`bell ${className}`.trim()} ref={ref}>
+			<button type="button" className="sb-icon" onClick={() => setOpen((current) => !current)} aria-label="Notifications">
 				<Icon name="bell" />
 				{unreadCount > 0 && <i className="bell-badge">{unreadCount}</i>}
 			</button>
 			{open && (
 				<div className="bell-menu">
-					<p className="bell-title">Notifications</p>
+					<div className="bell-menu-head">
+						<p className="bell-title">Notifications</p>
+						<button
+							type="button"
+							className="bell-mark-all"
+							disabled={loading || markingRead}
+							onClick={() => void markAllAsRead()}
+						>
+							{markingRead ? "Marking…" : "Mark all as read"}
+						</button>
+					</div>
 					{loading ? <p className="bell-empty">Loading notifications…</p> :
 						notifications.length
 							? notifications.map((notification) => (
 								<Link
 									key={notification.notification_id}
 									to={notification.link || "/my-reservations"}
-									className={`bell-item ${notification.is_read ? "" : "bell-item-unread"}`}
-									onClick={() => setOpen(false)}
+									className={`bell-item ${notification.is_read ? "bell-item-read" : "bell-item-unread"}`}
+									onClick={() => { markNotificationAsRead(notification.notification_id); setOpen(false); }}
 								>
 									<strong>{notification.title}</strong>
 									<span>{notification.message}</span>
@@ -216,7 +242,6 @@ function Sidebar() {
 			<aside className="sidebar">
 				<div className="sb-header">
 					<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>RoomReserve</NavLink>
-					<Bell />
 				</div>
 
 				{isAdmin && collegeLabel && (

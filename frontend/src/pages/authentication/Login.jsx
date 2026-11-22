@@ -14,6 +14,10 @@ const HOME = {
   super_admin: "/super-admin",
 };
 const saved = () => { try { return localStorage.getItem("roomly_email") || ""; } catch { return ""; } };
+const returnPath = (location) => {
+  const from = location.state?.from;
+  return typeof from === "string" && from.startsWith("/") && !from.startsWith("//") ? from : "";
+};
 
 export default function Login() {
   const [error, setError] = useState("");
@@ -92,10 +96,13 @@ export default function Login() {
           console.error("Unable to check the current semester:", semesterError);
         }
       }
+      const needsInstitutionalApproval =
+        ["student", "faculty"].includes(role) &&
+        (data.requiresVerification === true || verificationStatus !== "APPROVED");
+      const redirectTo = returnPath(location);
       navigate(
-        role === "student" && verificationStatus !== "APPROVED"
-          ? "/onboarding/upload-cor"
-          : HOME[role],
+        redirectTo || (needsInstitutionalApproval ? "/onboarding/upload-cor" : HOME[role]),
+        { replace: true },
       );
     } catch (requestError) {
       setError(requestError.data?.message || requestError.message || "Cannot connect to the server. Check that the backend is running.");

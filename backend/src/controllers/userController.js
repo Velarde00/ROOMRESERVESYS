@@ -409,7 +409,7 @@ async function getMyProfile(req, res) {
        FROM public.users u
        JOIN public.roles r ON r.role_id = u.role_id
        LEFT JOIN LATERAL (
-         SELECT iv_inner.status, iv_inner.remarks, iv_inner.semester_id
+         SELECT iv_inner.verification_id, iv_inner.status, iv_inner.remarks, iv_inner.semester_id
          FROM public.institutional_verifications iv_inner
          WHERE iv_inner.user_id = u.user_id
          ORDER BY iv_inner.submitted_at DESC, iv_inner.verification_id DESC
@@ -428,6 +428,7 @@ async function getMyProfile(req, res) {
     return res.json({
       user: {
         userId: row.user_id,
+        id: row.user_id,
         firstName: row.first_name,
         middleName: row.middle_name,
         lastName: row.last_name,
@@ -437,6 +438,8 @@ async function getMyProfile(req, res) {
         accountStatus: row.account_status,
         role: row.role_name,
         isEmailVerified: row.is_email_verified,
+        verificationId: row.verification_id || null,
+        verification_id: row.verification_id || null,
         institutionalStatus: row.institutional_status || null,
         institutionalRemarks: row.institutional_remarks || null,
         semester: row.semester_academic_year

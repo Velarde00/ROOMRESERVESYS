@@ -64,11 +64,13 @@ export default function ResetPassword() {
   }
 
   return (
-    <AuthHero title="Choose a new password" subtitle="Your new password must be at least 8 characters long." switchText="Back to" switchTo="/login" switchLabel="Sign in">
+    <AuthHero title="Choose a new password" subtitle="Your new password must be at least 8 characters long." switchText="Back to" switchTo="/login" switchLabel="Sign in" hideSwitch={success}>
       {success ? (
         <>
           <Alert type="success">Your password has been reset successfully.</Alert>
-          <p className="auth-switch"><Link to="/login">Sign in</Link></p>
+          <Link to="/login" className="auth-submit auth-login-button">
+            <span>Sign in</span><span className="auth-arrow">→</span>
+          </Link>
         </>
       ) : invalidToken ? (
         <Alert type="error">This reset link is invalid, expired, or has already been used. {requestNewLink()}</Alert>

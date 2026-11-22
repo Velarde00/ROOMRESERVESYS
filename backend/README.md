@@ -7,10 +7,10 @@ for development, demonstration, and controlled pilot testing**. No known
 functional database or backend blocker remains in the tested core flows. The
 latest validation results are:
 
-- Migration status: 9 applied, 0 pending (`001` through `009`).
-- Live schema verification: 57 checks passed (100% PASS across tables, columns, constraints, exclusion rules, triggers, and audit indexes).
+- Migration status: 10 applied, 0 pending (`001` through `010`).
+- Live schema verification: 63 checks passed (100% PASS across tables, columns, constraints, exclusion rules, triggers, and audit indexes).
 - Database suites: 3 SQL suites passed (25 roomreserve_tests, 21 behavioral tests, CRUD suite).
-- API integration tests: 72 passed (100% PASS across authentication, authorization, multi-college governance, super admin controls, scoped room amenities, COR onboarding gate, soft deletes, and universal change history).
+- API integration tests: 91 passed (100% PASS across authentication, authorization, multi-college governance, super admin controls, scoped room amenities, COR onboarding gate, soft deletes, universal change history, QR check-in/out, room keys, early check-out, and no-show tracking).
 
 The main remaining work is frontend integration and production hardening. The
 backend must still be operated with safe legacy-data migration, secure document
@@ -76,11 +76,15 @@ The server registers routes for:
 - Authentication: `/api/auth`
 - Rooms: `/api/rooms`
 - Reservations: `/api/reservations`
+- QR Check-In / Check-Out: `/api/qr` and `/api/reservations/:id/checkin`, `/api/reservations/:id/checkout`, `/api/reservations/:id/qr`
 - Users: `/api/users`
 - Notifications: `/api/notifications`
 - Institutional verifications: `/api/institutional-verifications`
 - Semesters: `/api/semesters`
 - Administrator audit logs: `/api/admin/audit-logs`
+- University Multi-College System: `/api/colleges`
+- Super Administrator Portal: `/api/super-admin`
+- Universal Change & Audit History: `/api/history`
 
 Main integration points:
 

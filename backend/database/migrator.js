@@ -275,6 +275,9 @@ async function cmdVerify() {
       "room_details",
       "institutional_verification_colleges",
       "entity_change_logs",
+      "reservation_lifecycle",
+      "room_keys",
+      "qr_scan_logs",
     ];
 
     const tablesRes = await client.query(`
@@ -306,6 +309,9 @@ async function cmdVerify() {
     report("Column room_blackouts.reason", colSet.has("room_blackouts.reason"));
     report("Column reservation_status_history.actor_role", colSet.has("reservation_status_history.actor_role"));
     report("Column reservation_status_history.metadata", colSet.has("reservation_status_history.metadata"));
+    report("Column room_details.occupancy_status", colSet.has("room_details.occupancy_status"));
+    report("Column room_keys.status", colSet.has("room_keys.status"));
+    report("Column reservation_lifecycle.reservation_status", colSet.has("reservation_lifecycle.reservation_status"));
     report(
       "Semester archive support (semesters.is_archived or semester_archives)",
       colSet.has("semesters.is_archived") || liveTables.has("semester_archives")
