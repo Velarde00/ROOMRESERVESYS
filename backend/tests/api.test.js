@@ -818,6 +818,24 @@ async function runApiTests() {
       );
       const uploadedDocId = goodUploadData.document?.document_id;
 
+      // F2. Frontend path: upload via /institutional-verifications/current/documents -> 201
+      const currentForm = new FormData();
+      currentForm.append("document", new Blob([Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF")], { type: "application/pdf" }), "current_cor.pdf");
+      const currentUploadRes = await fetch(`${baseUrl}/api/institutional-verifications/current/documents`, {
+        method: "POST",
+        headers: { Cookie: studentCookie },
+        body: currentForm,
+      });
+      const currentUploadData = await currentUploadRes.json();
+      assert(
+        "POST /api/institutional-verifications/current/documents (frontend path) returns 201",
+        currentUploadRes.status === 201 && currentUploadData.document?.document_id !== undefined,
+        `status=${currentUploadRes.status}`
+      );
+      if (currentUploadData.document?.document_id) {
+        await pool.query("DELETE FROM public.verification_documents WHERE document_id = $1", [currentUploadData.document.document_id]);
+      }
+
       // G. Invalid Verification Status: Upload when status is APPROVED -> 400
       await pool.query("UPDATE public.institutional_verifications SET status = 'APPROVED', reviewed_by = 50, reviewed_at = CURRENT_TIMESTAMP WHERE verification_id = $1", [s52VerifId]);
       const approvedUploadForm = new FormData();
@@ -926,6 +944,29 @@ async function runApiTests() {
         dupCheckinRes.status === 400
       );
 
+      // E2. List shows lifecycle status so the frontend renders the check-out button
+      const checkedInDetail = await fetch(`${baseUrl}/api/reservations/${qrReservationId}`, {
+        headers: { Cookie: studentCookie },
+      });
+      const checkedInDetailData = await checkedInDetail.json();
+      const checkedInRow = checkedInDetailData.reservation || checkedInDetailData;
+      assert(
+        "GET /api/reservations/:id returns status CHECKED_IN after check-in",
+        checkedInRow.status === "CHECKED_IN",
+        `status=${checkedInRow.status}`
+      );
+
+      // E3. Cancelling a checked-in reservation (key out) is blocked -> 400
+      const cancelCheckedInRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ cancellation_reason: "Trying to cancel while key is out" }),
+      });
+      assert(
+        "POST /api/reservations/:id/cancel on CHECKED_IN reservation returns 400",
+        cancelCheckedInRes.status === 400
+      );
+
       // F. QR Check-out by unauthorized user -> 403
       const wrongUserCheckoutRes = await fetch(`${baseUrl}/api/reservations/${qrReservationId}/checkout`, {
         method: "POST",
@@ -965,6 +1006,43 @@ async function runApiTests() {
         "POST /api/reservations/:id/checkout on already checked-out reservation returns 400",
         reCheckoutRes.status === 400
       );
+
+      // I. Cancelled-after-approval reservation: status shows CANCELLED and QR check-in is rejected
+      const cancelLaterRes = await pool.query(
+        `INSERT INTO public.reservations
+           (user_id, room_id, reservation_date, start_time, end_time, purpose, attendee_count, status, approved_by, approved_at)
+         VALUES (52, $1, CURRENT_DATE, (CURRENT_TIME + INTERVAL '100 minutes')::time, (CURRENT_TIME + INTERVAL '150 minutes')::time, 'Cancel after approval', 5, 'APPROVED', 50, CURRENT_TIMESTAMP)
+         RETURNING reservation_id`,
+        [qrRoomId]
+      );
+      const cancelLaterId = cancelLaterRes.rows[0].reservation_id;
+      const cancelLaterQr = await (await fetch(`${baseUrl}/api/reservations/${cancelLaterId}/qr`, {
+        headers: { Cookie: studentCookie },
+      })).json();
+      const cancelLaterCancel = await fetch(`${baseUrl}/api/reservations/${cancelLaterId}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ cancellation_reason: "Plans changed" }),
+      });
+      const cancelLaterDetail = await (await fetch(`${baseUrl}/api/reservations/${cancelLaterId}`, {
+        headers: { Cookie: studentCookie },
+      })).json();
+      const cancelLaterRow = cancelLaterDetail.reservation || cancelLaterDetail;
+      assert(
+        "Cancelling an approved reservation shows status CANCELLED (lifecycle synced)",
+        cancelLaterCancel.status === 200 && cancelLaterRow.status === "CANCELLED",
+        `cancel=${cancelLaterCancel.status} status=${cancelLaterRow.status}`
+      );
+      const cancelLaterCheckin = await fetch(`${baseUrl}/api/reservations/${cancelLaterId}/checkin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: studentCookie },
+        body: JSON.stringify({ qr_token: cancelLaterQr.qr_token }),
+      });
+      assert(
+        "QR check-in on a cancelled reservation returns 400",
+        cancelLaterCheckin.status === 400
+      );
+      await pool.query("DELETE FROM public.reservations WHERE reservation_id = $1", [cancelLaterId]);
 
       // =====================================================
       // 26. No-Show & Late Key-Return Tracking Tests

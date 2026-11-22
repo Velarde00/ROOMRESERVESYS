@@ -96,7 +96,9 @@ async function getReservationQR(req, res) {
       qrToken = lifecycle.qr_token;
     }
 
-    const effectiveStatus = row.reservation_status || row.legacy_status;
+    const effectiveStatus = ["CANCELLED", "REJECTED"].includes(row.legacy_status)
+      ? row.legacy_status
+      : row.reservation_status || row.legacy_status;
 
     return res.json({
       reservation_id: row.reservation_id,
@@ -219,7 +221,9 @@ async function checkInWithQR(req, res) {
       return res.status(400).json({ error: "Invalid QR code token" });
     }
 
-    const effectiveStatus = row.reservation_status || row.legacy_status;
+    const effectiveStatus = ["CANCELLED", "REJECTED"].includes(row.legacy_status)
+      ? row.legacy_status
+      : row.reservation_status || row.legacy_status;
 
     // 3. Status checks
     if (effectiveStatus === "CHECKED_IN") {
@@ -481,7 +485,9 @@ async function checkOutWithQR(req, res) {
       return res.status(400).json({ error: "Invalid QR code token" });
     }
 
-    const effectiveStatus = row.reservation_status || row.legacy_status;
+    const effectiveStatus = ["CANCELLED", "REJECTED"].includes(row.legacy_status)
+      ? row.legacy_status
+      : row.reservation_status || row.legacy_status;
 
     // 3. Status checks: Reservation must currently be CHECKED_IN
     if (["CHECKED_OUT", "DONE"].includes(effectiveStatus)) {

@@ -376,7 +376,7 @@ const getReservations = async (req, res) => {
     r.start_time,
     r.end_time,
     r.purpose,
-    COALESCE(rl.reservation_status, r.status) AS status,
+    CASE WHEN r.status IN ('CANCELLED', 'REJECTED') THEN r.status ELSE COALESCE(rl.reservation_status, r.status) END AS status,
     rl.reservation_status,
     rl.actual_checkin_time,
     rl.actual_checkout_time,
@@ -485,7 +485,7 @@ const getReservationById = async (req, res) => {
         r.start_time,
         r.end_time,
         r.purpose,
-        COALESCE(rl.reservation_status, r.status) AS status,
+        CASE WHEN r.status IN ('CANCELLED', 'REJECTED') THEN r.status ELSE COALESCE(rl.reservation_status, r.status) END AS status,
         rl.reservation_status,
         rl.actual_checkin_time,
         rl.actual_checkout_time,
@@ -716,7 +716,7 @@ const approveReservation = async (req, res) => {
         r.start_time,
         r.end_time,
         r.purpose,
-        COALESCE(rl.reservation_status, r.status) AS status,
+        CASE WHEN r.status IN ('CANCELLED', 'REJECTED') THEN r.status ELSE COALESCE(rl.reservation_status, r.status) END AS status,
         rl.qr_token,
         r.created_at,
         r.updated_at,
@@ -880,6 +880,13 @@ WHERE reservation_id = $3
           rejection_reason
       `,
      [Number(req.session.user.userId), reason.trim(), Number(reservationId)],
+    );
+
+    await client.query(
+      `UPDATE reservation_lifecycle
+       SET reservation_status = 'REJECTED', updated_at = CURRENT_TIMESTAMP
+       WHERE reservation_id = $1`,
+      [Number(reservationId)],
     );
 
     if (suggestions?.length) {
@@ -1084,10 +1091,11 @@ const cancelReservation = async (req, res) => {
 
     const reservationResult = await client.query(
       `
-            SELECT reservation_id, user_id, status
-            FROM reservations
-            WHERE reservation_id = $1
-            FOR UPDATE
+            SELECT r.reservation_id, r.user_id, r.status, rl.reservation_status AS lifecycle_status
+            FROM reservations r
+            LEFT JOIN reservation_lifecycle rl ON rl.reservation_id = r.reservation_id
+            WHERE r.reservation_id = $1
+            FOR UPDATE OF r
             `,
       [Number(reservationId)],
     );
@@ -1124,6 +1132,19 @@ const cancelReservation = async (req, res) => {
       });
     }
 
+    // A reservation whose key is already picked up (or that has concluded via
+    // the QR lifecycle) cannot be cancelled; the holder must check out instead.
+    if (reservation.lifecycle_status && reservation.lifecycle_status !== "APPROVED") {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(400).json({
+        error: reservation.lifecycle_status === "CHECKED_IN"
+          ? "Reservation is checked in. Return the key with a check-out scan instead of cancelling."
+          : `Reservation cannot be cancelled because its status is ${reservation.lifecycle_status}`,
+      });
+    }
+
     const result = await client.query(
       `
             UPDATE reservations
@@ -1153,6 +1174,14 @@ const cancelReservation = async (req, res) => {
                 cancellation_reason
             `,
       [Number(user.userId), cancellation_reason.trim(), Number(reservationId)],
+    );
+
+    // Keep the QR lifecycle record in sync so the cancelled reservation can't be scanned.
+    await client.query(
+      `UPDATE reservation_lifecycle
+       SET reservation_status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP
+       WHERE reservation_id = $1`,
+      [Number(reservationId)],
     );
 
     if (isAdmin) {
