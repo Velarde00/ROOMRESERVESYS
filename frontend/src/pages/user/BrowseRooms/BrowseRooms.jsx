@@ -335,7 +335,7 @@ export default function UserRoom() {
       f.fac.every((x) => r.facilities.includes(x)) &&
       (!q ||
         [r.name, r.code, r.building].some((v) =>
-          v.toLowerCase().includes(q),
+          String(v ?? "").toLowerCase().includes(q),
         )) &&
       (!slotSet ||
         (r.status === "ACTIVE" &&

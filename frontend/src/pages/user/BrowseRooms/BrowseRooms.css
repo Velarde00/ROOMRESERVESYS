@@ -146,6 +146,13 @@
     box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.12);
 }
 
+/* Keep the filter bar content-sized inside the column flex layout.
+   (An admin stylesheet's `.rooms-search { flex: 0 1 250px }` used to leak here
+   and stretch this bar to 250px tall.) */
+.rooms-filters > .rooms-search {
+    flex: 0 0 auto;
+}
+
 .rooms-search-field {
     min-width: 0;
     display: flex;
@@ -165,6 +172,13 @@
     color: var(--r-text);
     font-size: 13px;
     line-height: 1.2;
+}
+
+.rooms-search-field svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: var(--r-muted);
 }
 
 /* Desktop: menu opens under its button, toward the left. Mobile: see media query */
