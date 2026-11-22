@@ -18,6 +18,21 @@ const returnPath = (location) => {
   const from = location.state?.from;
   return typeof from === "string" && from.startsWith("/") && !from.startsWith("//") ? from : "";
 };
+// Only honour a saved "from" path when it belongs to the signed-in role, so
+// e.g. a college admin is never dropped onto a super-admin URL.
+const returnPathForRole = (location, role) => {
+  const target = returnPath(location);
+  if (!target) return "";
+  const isSuperPath = target === "/super-admin" || target.startsWith("/super-admin/");
+  const isAdminPath =
+    target === "/AdminDash" ||
+    target.startsWith("/AdminDash/") ||
+    target.startsWith("/admin/") ||
+    ["/admin-analytics", "/user-control", "/room-control", "/manage-reservations"].includes(target);
+  if (role === "super_admin") return isAdminPath ? "" : target;
+  if (role === "admin") return isSuperPath ? "" : target;
+  return isSuperPath || isAdminPath ? "" : target;
+};
 
 export default function Login() {
   const [error, setError] = useState("");
@@ -99,7 +114,7 @@ export default function Login() {
       const needsInstitutionalApproval =
         ["student", "faculty"].includes(role) &&
         (data.requiresVerification === true || verificationStatus !== "APPROVED");
-      const redirectTo = returnPath(location);
+      const redirectTo = returnPathForRole(location, role);
       navigate(
         redirectTo || (needsInstitutionalApproval ? "/onboarding/upload-cor" : HOME[role]),
         { replace: true },

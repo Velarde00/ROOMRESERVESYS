@@ -167,14 +167,12 @@ function Sidebar() {
 	const normalizedPath = pathname.replace(/\/+$/, "").toLowerCase() || "/";
 	const normalizedRole = String(role ?? "").trim().toLowerCase();
 
-	const onSuperAdminPath =
-		normalizedPath === "/super-admin" || normalizedPath.startsWith("/super-admin/");
 	const onAdminPath = adminOnlyPaths.some((path) => {
 		const target = path.toLowerCase();
 		return normalizedPath === target || normalizedPath.startsWith(`${target}/`);
 	});
 
-	const isSuperAdmin = normalizedRole === "super_admin" || onSuperAdminPath;
+	const isSuperAdmin = normalizedRole === "super_admin";
 	const isAdmin =
 		!isSuperAdmin && (normalizedRole === "admin" || onAdminPath);
 

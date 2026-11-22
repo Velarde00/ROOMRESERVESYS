@@ -21,6 +21,7 @@ export function ProtectedRoute({ role }) {
     return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
   if (role === "admin" && userRole !== "admin") return <Navigate to={homeFor(userRole)} replace />;
+  if (role === "super_admin" && userRole !== "super_admin") return <Navigate to={homeFor(userRole)} replace />;
   if (role === "user" && userRole === "admin") return <Navigate to={homeFor(userRole)} replace />;
   if (role === "faculty" && userRole !== "faculty") return <Navigate to={homeFor(userRole)} replace />;
   if (
