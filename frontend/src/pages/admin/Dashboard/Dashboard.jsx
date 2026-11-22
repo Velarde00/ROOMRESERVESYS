@@ -394,10 +394,12 @@ export default function AdminDash() {
               : `${todayBookings} booking${todayBookings === 1 ? "" : "s"} on the calendar today.`}
           </p>
         </div>
-        <Link className="sa-dash-hero-cta" to="/admin/manage-reservations">
-          {pending.length ? "Review queue" : "View schedule"}
-          <span aria-hidden="true">→</span>
-        </Link>
+        {pending.length > 0 && (
+          <Link className="sa-dash-hero-cta" to="/admin/manage-reservations">
+            GO
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
       </section>
 
       <section aria-label="Quick actions">
