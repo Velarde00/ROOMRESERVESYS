@@ -10,6 +10,7 @@
     "migrate:status": "node database/migrator.js status",
     "migrate:verify": "node database/migrator.js verify",
     "migrate:baseline": "node database/migrator.js baseline",
+    "seed": "node database/seed.js",
     "test:db": "node database/test_runner.js",
     "test:api": "node tests/api.test.js",
     "test": "npm run test:db && npm run test:api"
