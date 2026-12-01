@@ -17,13 +17,25 @@ require("dotenv").config({
   path: path.resolve(__dirname, "../.env"),
 });
 
-const pool = new Pool({
-  host: process.env.DB_MIGRATION_HOST || process.env.PGHOST || process.env.DB_HOST || "localhost",
-  port: Number(process.env.DB_MIGRATION_PORT || process.env.PGPORT || process.env.DB_PORT) || 5432,
-  database: process.env.DB_MIGRATION_NAME || process.env.PGDATABASE || process.env.DB_NAME || "roomreserve",
-  user: process.env.DB_MIGRATION_USER || process.env.PGUSER || process.env.DB_USER || "roomreserve_user",
-  password: process.env.DB_MIGRATION_PASSWORD || process.env.PGPASSWORD || process.env.DB_PASSWORD,
-});
+const migrationConnectionString = process.env.DB_MIGRATION_URL || process.env.DATABASE_URL;
+const useMigrationSsl =
+  process.env.DB_SSL === "true" ||
+  (Boolean(migrationConnectionString) && process.env.DB_SSL !== "false");
+const migrationSslConfig = useMigrationSsl ? { rejectUnauthorized: false } : undefined;
+
+const pool = migrationConnectionString
+  ? new Pool({
+      connectionString: migrationConnectionString,
+      ssl: migrationSslConfig,
+    })
+  : new Pool({
+      host: process.env.DB_MIGRATION_HOST || process.env.PGHOST || process.env.DB_HOST || "localhost",
+      port: Number(process.env.DB_MIGRATION_PORT || process.env.PGPORT || process.env.DB_PORT) || 5432,
+      database: process.env.DB_MIGRATION_NAME || process.env.PGDATABASE || process.env.DB_NAME || "roomreserve",
+      user: process.env.DB_MIGRATION_USER || process.env.PGUSER || process.env.DB_USER || "roomreserve_user",
+      password: process.env.DB_MIGRATION_PASSWORD || process.env.PGPASSWORD || process.env.DB_PASSWORD,
+      ...(migrationSslConfig ? { ssl: migrationSslConfig } : {}),
+    });
 
 const MIGRATIONS_DIR = path.resolve(__dirname, "migrations");
 
