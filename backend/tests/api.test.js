@@ -1027,7 +1027,7 @@ async function runApiTests() {
       const cancelLaterRes = await pool.query(
         `INSERT INTO public.reservations
            (user_id, room_id, reservation_date, start_time, end_time, purpose, attendee_count, status, approved_by, approved_at)
-         VALUES (52, $1, CURRENT_DATE, (CURRENT_TIME + INTERVAL '100 minutes')::time, (CURRENT_TIME + INTERVAL '150 minutes')::time, 'Cancel after approval', 5, 'APPROVED', 50, CURRENT_TIMESTAMP)
+         VALUES (52, $1, CURRENT_DATE + 1, '10:00:00', '11:00:00', 'Cancel after approval', 5, 'APPROVED', 50, CURRENT_TIMESTAMP)
          RETURNING reservation_id`,
         [qrRoomId]
       );
