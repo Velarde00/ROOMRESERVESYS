@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/context/useAuth.js";
 import Icon from "@/components/Icon.jsx";
 import Modal from "@/components/Modal.jsx";
@@ -161,6 +162,8 @@ function Sidebar() {
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
 	const [showMobileMore, setShowMobileMore] = useState(false);
+	const [mobileMorePosition, setMobileMorePosition] = useState(null);
+	const mobileMoreButtonRef = useRef(null);
 	const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 	const [logoutLoading, setLogoutLoading] = useState(false);
 
@@ -188,6 +191,48 @@ function Sidebar() {
 	const sectionLabel = isSuperAdmin || isAdmin ? "Administration" : "Main Menu";
 	const mobileLinks = links.slice(0, 4);
 	const extraMobileLinks = links.slice(4);
+
+	const toggleMobileMore = () => {
+		if (showMobileMore) {
+			setShowMobileMore(false);
+			return;
+		}
+
+		const rect = mobileMoreButtonRef.current?.getBoundingClientRect();
+		if (rect) {
+			setMobileMorePosition({
+				right: Math.max(8, window.innerWidth - rect.right),
+				bottom: Math.max(8, window.innerHeight - rect.top + 8),
+			});
+		}
+		setShowMobileMore(true);
+	};
+
+	useEffect(() => {
+		if (!showMobileMore) return undefined;
+
+		const repositionMenu = () => {
+			if (window.matchMedia("(min-width: 992px)").matches) {
+				setShowMobileMore(false);
+				return;
+			}
+
+			const rect = mobileMoreButtonRef.current?.getBoundingClientRect();
+			if (!rect) return;
+
+			setMobileMorePosition({
+				right: Math.max(8, window.innerWidth - rect.right),
+				bottom: Math.max(8, window.innerHeight - rect.top + 8),
+			});
+		};
+
+		window.addEventListener("resize", repositionMenu);
+		window.addEventListener("orientationchange", repositionMenu);
+		return () => {
+			window.removeEventListener("resize", repositionMenu);
+			window.removeEventListener("orientationchange", repositionMenu);
+		};
+	}, [showMobileMore]);
 
 	const name = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || "User";
 	const roleLabel = user?.role ? user.role[0].toUpperCase() + user.role.slice(1).toLowerCase() : "User";
@@ -240,6 +285,7 @@ function Sidebar() {
 			<aside className="sidebar">
 				<div className="sb-header">
 					<NavLink to={home} className="sb-brand"><span className="sb-logo">R</span>RoomReserve</NavLink>
+					<Bell className="sidebar-bell" />
 				</div>
 
 				{isAdmin && collegeLabel && (
@@ -280,33 +326,49 @@ function Sidebar() {
 				))}
 				{extraMobileLinks.length > 0 && (
 					<div className="mobile-more">
-						<button type="button" className="mobile-tab" onClick={() => setShowMobileMore((current) => !current)} aria-expanded={showMobileMore}>
+						<button
+							ref={mobileMoreButtonRef}
+							type="button"
+							className="mobile-tab"
+							onClick={toggleMobileMore}
+							aria-controls="mobile-more-menu"
+							aria-expanded={showMobileMore}
+						>
 							<Icon name="logs" /><span>More</span>
 						</button>
-						{showMobileMore && (
-							<div className="mobile-more-menu">
-								{extraMobileLinks.map(([label, to, icon]) => (
-								<NavLink
-									key={to}
-									to={to}
-									end
-									className="mobile-more-link"
-									onClick={() => setShowMobileMore(false)}
-								>
-										<Icon name={icon} /><span>{label}</span>
-									</NavLink>
-								))}
-							</div>
-						)}
 					</div>
 				)}
 			</nav>
+			{showMobileMore && createPortal(
+				<div
+					id="mobile-more-menu"
+					className="mobile-more-menu"
+					style={mobileMorePosition ? {
+						right: `${mobileMorePosition.right}px`,
+						bottom: `${mobileMorePosition.bottom}px`,
+					} : undefined}
+				>
+					{extraMobileLinks.map(([label, to, icon]) => (
+						<NavLink
+							key={to}
+							to={to}
+							end
+							className="mobile-more-link"
+							onClick={() => setShowMobileMore(false)}
+						>
+							<Icon name={icon} /><span>{label}</span>
+						</NavLink>
+					))}
+				</div>,
+				document.body,
+			)}
 
 			<Modal
 				open={showLogoutConfirm}
 				title=""
 				onClose={closeLogoutConfirm}
 				className="sb-logout-modal"
+				adminScope={isAdmin || isSuperAdmin}
 			>
 				<div className="sb-logout">
 					<span className="sb-logout-icon" aria-hidden="true"><Icon name="logout" /></span>

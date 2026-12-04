@@ -102,7 +102,6 @@ export default function AssignAdmin() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">Assign College Administrator</h1>
-          <p className="sa-dash-subtitle">Assign administrators to manage your college's operations.</p>
         </div>
       </header>
 

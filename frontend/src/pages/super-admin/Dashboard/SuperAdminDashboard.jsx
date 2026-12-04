@@ -483,9 +483,6 @@ export default function SuperAdminDashboard() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">University Control Center</p>
           <h1 className="sa-dash-title">Governance overview</h1>
-          <p className="sa-dash-subtitle">
-            Monitor college coverage, shared venues, reservations, and system changes.
-          </p>
           <div className="sa-dash-quick">
             {QUICK_LINKS.map((link) => (
               <Link key={link.to} to={link.to} className="sa-dash-quick-link">

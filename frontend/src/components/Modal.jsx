@@ -1,8 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import "./Modal.css";
 
-export default function Modal({ open, title, headerContent, onClose, children, className = "" }) {
+export default function Modal({
+	open,
+	title,
+	headerContent,
+	onClose,
+	children,
+	className = "",
+	adminScope = false,
+}) {
 	const dialogRef = useRef(null);
+	const portalMarkerRef = useRef(null);
+	const overlayRef = useRef(null);
 
 	// Move focus into the dialog once per opening. This must not depend on
 	// onClose (which is usually an inline function), otherwise every parent
@@ -32,20 +43,45 @@ export default function Modal({ open, title, headerContent, onClose, children, c
 		return () => window.removeEventListener("keydown", onKey);
 	}, [open, onClose]);
 
+	useLayoutEffect(() => {
+		if (!open || !portalMarkerRef.current || !overlayRef.current) return;
+		const inheritedStyle = window.getComputedStyle(portalMarkerRef.current);
+		const overlay = overlayRef.current;
+		const isAdminDialog = adminScope || Boolean(portalMarkerRef.current.closest(".sa-dash"));
+		overlay.classList.toggle("modal-overlay--admin", isAdminDialog);
+
+		for (let index = 0; index < inheritedStyle.length; index += 1) {
+			const property = inheritedStyle.item(index);
+			if (property.startsWith("--")) {
+				overlay.style.setProperty(property, inheritedStyle.getPropertyValue(property));
+			}
+		}
+	}, [open, adminScope]);
+
 	if (!open) return null;
 
 	return (
-		<div className="modal-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
-			<section className={`modal ${className}`.trim()} ref={dialogRef} role="dialog" aria-modal="true">
-				<header className="modal-head">
-					<div className="modal-title-group">
-						<h3>{title}</h3>
-						{headerContent}
-					</div>
-					<button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
-				</header>
-				{children}
-			</section>
-		</div>
+		<>
+			<span ref={portalMarkerRef} hidden aria-hidden="true" />
+			{createPortal(
+				<div
+					ref={overlayRef}
+					className="modal-overlay"
+					onClick={(event) => event.target === event.currentTarget && onClose()}
+				>
+					<section className={`modal ${className}`.trim()} ref={dialogRef} role="dialog" aria-modal="true">
+						<header className="modal-head">
+							<div className="modal-title-group">
+								<h3>{title}</h3>
+								{headerContent}
+							</div>
+							<button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+						</header>
+						<div className="modal-body">{children}</div>
+					</section>
+				</div>,
+				document.body,
+			)}
+		</>
 	);
 }

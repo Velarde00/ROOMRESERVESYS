@@ -1101,7 +1101,7 @@
   padding-top: 4px;
 }
 
-.sa-dash .sv-detail-modal {
+.modal-overlay--admin .sv-detail-modal {
   max-width: 720px;
 }
 
@@ -1222,7 +1222,7 @@
   color: #47574d;
 }
 
-.sa-dash .sv-form-modal {
+.modal-overlay--admin .sv-form-modal {
   max-width: 680px;
 }
 

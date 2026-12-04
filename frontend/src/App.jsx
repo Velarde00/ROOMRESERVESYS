@@ -53,6 +53,13 @@ function Layout() {
   const adminSurface =
     role === "admin" ? " app-main--admin" : role === "super_admin" ? " app-main--super-admin" : "";
 
+  useEffect(() => {
+    document.documentElement.dataset.surface = role || "user";
+    return () => {
+      delete document.documentElement.dataset.surface;
+    };
+  }, [role]);
+
   return (
     <div className="app-shell">
       <SideBar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />

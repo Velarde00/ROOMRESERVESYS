@@ -417,9 +417,6 @@ export default function MasterAuditLogsPage() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">Super Admin</p>
           <h1 className="sa-dash-title">Master Audit Logs</h1>
-          <p className="sa-dash-subtitle">
-            System-wide change history for every audited table, with before and after snapshots.
-          </p>
         </div>
         <div className="sa-dash-header-side">
           <span className="sa-dash-updated">{formatUpdated(lastUpdated)}</span>

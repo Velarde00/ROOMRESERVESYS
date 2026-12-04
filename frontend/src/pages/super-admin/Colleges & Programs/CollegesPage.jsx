@@ -362,9 +362,6 @@ export default function CollegesPage() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">Super Admin</p>
           <h1 className="sa-dash-title">Colleges &amp; Programs</h1>
-          <p className="sa-dash-subtitle">
-            Manage colleges, academic programs, and registration availability.
-          </p>
         </div>
         <div className="sa-dash-header-side">
           <button type="button" className="sa-dash-btn" onClick={openAddCollege}>

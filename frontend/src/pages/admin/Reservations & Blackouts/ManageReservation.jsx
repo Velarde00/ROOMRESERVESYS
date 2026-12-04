@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Icon from "@/components/Icon.jsx";
 import {
   approveReservation,
@@ -96,6 +96,7 @@ function ManageReservation() {
   const [filter, setFilter] = useState("PENDING");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState(null);
+  const detailRef = useRef(null);
   const [deciding, setDeciding] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
@@ -204,6 +205,11 @@ function ManageReservation() {
   }, [selectedId, refreshKey]);
 
   useEffect(() => {
+    if (!selectedId || !window.matchMedia("(max-width: 700px)").matches) return;
+    detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [selectedId]);
+
+  useEffect(() => {
     if (!selectedId) return;
     let active = true;
     const loadSuggestions = async () => {
@@ -260,12 +266,6 @@ function ManageReservation() {
         overlaps(reservation, other),
     );
   };
-
-  const pending = requests.filter((r) => r.statusRaw === "PENDING");
-  const pendingClashes = pending.filter((r) =>
-    conflictsFor(r).some((other) => other.statusRaw === "APPROVED"),
-  ).length;
-  const todays = requests.filter((r) => r.date === todayISO() && r.statusRaw !== "CANCELLED");
 
   const counts = STATUS_TABS.reduce((acc, item) => {
     acc[item.key] =
@@ -387,29 +387,18 @@ function ManageReservation() {
     setSuggestionsError("");
   };
 
+  const returnToQueue = () => {
+    setSelectedId(null);
+    setRejecting(false);
+    setReason("");
+  };
+
   return (
-    <main className="sa-dash">
+    <main className={`sa-dash resv-page${tab === "reservations" && selectedId ? " resv-page--detail" : ""}`}>
       <header className="sa-dash-header">
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">Reservations &amp; Blackouts</h1>
-          <p className="sa-dash-subtitle">
-            Review the booking queue and protect room schedules with blackouts.
-          </p>
-        </div>
-        <div className="resv-header-stats">
-          <span className="resv-stat">
-            <strong>{pending.length}</strong>
-            pending
-          </span>
-          <span className="resv-stat">
-            <strong>{todays.length}</strong>
-            today
-          </span>
-          <span className={`resv-stat${pendingClashes ? " resv-stat--alert" : ""}`}>
-            <strong>{pendingClashes}</strong>
-            clashes
-          </span>
         </div>
       </header>
 
@@ -544,7 +533,17 @@ function ManageReservation() {
               )}
             </section>
 
-            <aside className="resv-detail" aria-label="Reservation details">
+            <aside ref={detailRef} className="resv-detail" aria-label="Reservation details">
+              {selectedId && (
+                <button
+                  type="button"
+                  className="resv-mobile-back"
+                  onClick={returnToQueue}
+                >
+                  <Icon name="chevron" className="resv-back-icon" />
+                  <span>All reservations</span>
+                </button>
+              )}
               {!selected ? (
                 <div className="sa-dash-empty resv-detail-empty">
                   <Icon name="document" className="sa-dash-empty-icon" />
@@ -795,18 +794,17 @@ function ManageReservation() {
             Block rooms for maintenance or events. Blackouts prevent new reservations for the
             selected room and time range.
           </p>
-          <div className="sa-dash-tools">
-            <label className="sa-dash-field" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <span style={{ fontWeight: 600, fontSize: 13 }}>Room</span>
+          <div className="sa-dash-tools resv-blackout-tools">
+            <label className="sa-dash-field resv-room-selector">
+              <span>Room</span>
               <select
-                className="sa-dash-input"
-                style={{ width: "auto", paddingLeft: 10 }}
+                id="blackout-room"
+                className="sa-dash-input resv-room-select"
                 value={blackoutRoomId}
                 onChange={(event) => {
                   setBlackoutRoomId(event.target.value);
                   setBlackouts([]);
                 }}
-                aria-label="Select room"
               >
                 <option value="">Select a room…</option>
                 {rooms.map((room) => (
@@ -827,7 +825,7 @@ function ManageReservation() {
             </div>
           ) : (
             <>
-              <form className="sa-dash-form" onSubmit={addBlackout}>
+              <form className="sa-dash-form resv-blackout-form" onSubmit={addBlackout}>
                 <div className="sa-dash-field-row">
                   <div className="sa-dash-field">
                     <label>Start date</label>

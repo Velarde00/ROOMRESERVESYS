@@ -416,9 +416,6 @@ export default function AdminsPage() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">Super Admin</p>
           <h1 className="sa-dash-title">College Administrators</h1>
-          <p className="sa-dash-subtitle">
-            Appoint administrators, keep every college covered, and manage access across the university.
-          </p>
         </div>
         <div className="sa-dash-header-side">
           <div className="caa-header-actions">

@@ -1264,9 +1264,6 @@ export default function SharedVenuesPage() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">Super Admin</p>
           <h1 className="sa-dash-title">Shared University Venues</h1>
-          <p className="sa-dash-subtitle">
-            Manage university-wide shared venues such as the auditorium, gymnasium, and central library AVR.
-          </p>
         </div>
         <div className="sa-dash-header-side">
           {lastUpdated && (
