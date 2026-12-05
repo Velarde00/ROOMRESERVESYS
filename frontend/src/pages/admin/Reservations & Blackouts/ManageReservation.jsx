@@ -7,11 +7,6 @@ import {
   getHistory,
   rejectReservation,
 } from "@/services/reservationService.js";
-import {
-  createRoomBlackout,
-  deleteRoomBlackout,
-  getRoomBlackouts,
-} from "@/services/roomBlackoutService.js";
 import { apiErrorMessage } from "@/services/api.js";
 import "./managereservations.css";
 import API_URL from "@/config/api.js";
@@ -36,17 +31,6 @@ const STATUS_TABS = [
 const ACTIVE_STATUSES = ["PENDING", "APPROVED", "DONE"];
 
 const todayISO = () => new Date().toLocaleDateString("en-CA");
-
-const emptyBlackout = () => {
-  const day = todayISO();
-  return {
-    start_date: day,
-    end_date: day,
-    start_time: "07:00",
-    end_time: "08:00",
-    reason: "",
-  };
-};
 
 const dayLabel = (iso) => {
   if (iso === todayISO()) return "Today";
@@ -86,9 +70,7 @@ const badgeFor = (status) => {
 };
 
 function ManageReservation() {
-  const [tab, setTab] = useState("reservations");
   const [requests, setRequests] = useState([]);
-  const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -109,26 +91,13 @@ function ManageReservation() {
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionsError, setSuggestionsError] = useState("");
 
-  const [blackoutRoomId, setBlackoutRoomId] = useState("");
-  const [blackouts, setBlackouts] = useState([]);
-  const [blackoutLoading, setBlackoutLoading] = useState(false);
-  const [blackoutError, setBlackoutError] = useState("");
-  const [blackoutDraft, setBlackoutDraft] = useState(emptyBlackout());
 
   const fetchReservationData = useCallback(async () => {
     try {
       setError("");
-      const [data, roomsResponse] = await Promise.all([
-        fetchReservations(),
-        fetch(`${API_URL}/rooms`, { credentials: "include" }),
-      ]);
+      const data = await fetchReservations();
 
       if (!Array.isArray(data)) throw new Error("Unexpected reservation data received.");
-
-      if (roomsResponse.ok) {
-        const roomsData = await roomsResponse.json();
-        setRooms(Array.isArray(roomsData) ? roomsData : (roomsData.rooms ?? []));
-      }
 
       setRequests(
         data.map((r) => {
@@ -226,30 +195,6 @@ function ManageReservation() {
       active = false;
     };
   }, [selectedId, refreshKey]);
-
-  useEffect(() => {
-    if (tab !== "blackouts" || !blackoutRoomId) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      if (!active) return;
-      setBlackoutLoading(true);
-      setBlackoutError("");
-      getRoomBlackouts(blackoutRoomId)
-        .then((data) => {
-          if (active) setBlackouts(data.blackouts || []);
-        })
-        .catch((err) => {
-          if (active) setBlackoutError(apiErrorMessage(err));
-        })
-        .finally(() => {
-          if (active) setBlackoutLoading(false);
-        });
-    }, 0);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [tab, blackoutRoomId]);
 
   const overlaps = (a, b) =>
     a.roomId === b.roomId && a.date === b.date && a.start < b.end && b.start < a.end;
@@ -351,32 +296,6 @@ function ManageReservation() {
     }
   };
 
-  const addBlackout = async (event) => {
-    event.preventDefault();
-    if (!blackoutRoomId) return;
-    try {
-      setBlackoutError("");
-      const data = await createRoomBlackout(blackoutRoomId, blackoutDraft);
-      setBlackouts((current) => [...current, data.blackout]);
-      setBlackoutDraft(emptyBlackout());
-      setToast("Blackout scheduled.");
-    } catch (err) {
-      setBlackoutError(err.data?.error || apiErrorMessage(err));
-    }
-  };
-
-  const removeBlackout = async (blackout) => {
-    if (!window.confirm(`Delete blackout: ${blackout.reason}?`)) return;
-    try {
-      setBlackoutError("");
-      await deleteRoomBlackout(blackout.blackout_id);
-      setBlackouts((current) => current.filter((item) => item.blackout_id !== blackout.blackout_id));
-      setToast("Blackout removed.");
-    } catch (err) {
-      setBlackoutError(apiErrorMessage(err));
-    }
-  };
-
   const select = (id) => {
     setSelectedId(id);
     setRejecting(false);
@@ -394,47 +313,26 @@ function ManageReservation() {
   };
 
   return (
-    <main className={`sa-dash resv-page${tab === "reservations" && selectedId ? " resv-page--detail" : ""}`}>
+    <main className={`sa-dash resv-page${selectedId ? " resv-page--detail" : ""}`}>
       <header className="sa-dash-header">
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
-          <h1 className="sa-dash-title">Reservations &amp; Blackouts</h1>
+          <h1 className="sa-dash-title">Reservations</h1>
         </div>
       </header>
 
       <div className="resv-toolbar">
-        <div className="resv-switch" role="group" aria-label="Section">
-          <button
-            type="button"
-            className="resv-switch-btn"
-            aria-pressed={tab === "reservations"}
-            onClick={() => setTab("reservations")}
-          >
-            Reservations
-          </button>
-          <button
-            type="button"
-            className="resv-switch-btn"
-            aria-pressed={tab === "blackouts"}
-            onClick={() => setTab("blackouts")}
-          >
-            Room Blackouts
-          </button>
+        <div className="sa-dash-search resv-search">
+          <Icon name="users" className="sa-dash-search-icon" />
+          <input
+            type="search"
+            className="sa-dash-input"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search name, ID, room, or purpose"
+            aria-label="Search reservations"
+          />
         </div>
-
-        {tab === "reservations" && (
-          <div className="sa-dash-search resv-search">
-            <Icon name="users" className="sa-dash-search-icon" />
-            <input
-              type="search"
-              className="sa-dash-input"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search name, ID, room, or purpose"
-              aria-label="Search reservations"
-            />
-          </div>
-        )}
       </div>
 
       {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
@@ -445,9 +343,8 @@ function ManageReservation() {
         </p>
       )}
 
-      {tab === "reservations" && (
-        <>
-          <div className="resv-status-tabs" role="group" aria-label="Filter by status">
+      <>
+        <div className="resv-status-tabs" role="group" aria-label="Filter by status">
             {STATUS_TABS.map((item) => (
               <button
                 key={item.key}
@@ -781,106 +678,7 @@ function ManageReservation() {
               )}
             </aside>
           </div>
-        </>
-      )}
-
-      {tab === "blackouts" && (
-        <section className="sa-dash-panel" aria-label="Room blackouts">
-          <div className="sa-dash-panel-head">
-            <h2 className="sa-dash-panel-title">Room blackouts</h2>
-            <span className="sa-dash-count-tag">{blackouts.length} scheduled</span>
-          </div>
-          <p className="sa-dash-muted">
-            Block rooms for maintenance or events. Blackouts prevent new reservations for the
-            selected room and time range.
-          </p>
-          <div className="sa-dash-tools resv-blackout-tools">
-            <label className="sa-dash-field resv-room-selector">
-              <span>Room</span>
-              <select
-                id="blackout-room"
-                className="sa-dash-input resv-room-select"
-                value={blackoutRoomId}
-                onChange={(event) => {
-                  setBlackoutRoomId(event.target.value);
-                  setBlackouts([]);
-                }}
-              >
-                <option value="">Select a room…</option>
-                {rooms.map((room) => (
-                  <option key={room.room_id} value={room.room_id}>
-                    {room.room_name} · {room.location}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {blackoutError && <p className="sa-dash-panel-error" role="alert">{blackoutError}</p>}
-
-          {!blackoutRoomId ? (
-            <div className="sa-dash-empty">
-              <Icon name="calendar" className="sa-dash-empty-icon" />
-              <p className="sa-dash-empty-title">Select a room to manage its blackout schedule.</p>
-            </div>
-          ) : (
-            <>
-              <form className="sa-dash-form resv-blackout-form" onSubmit={addBlackout}>
-                <div className="sa-dash-field-row">
-                  <div className="sa-dash-field">
-                    <label>Start date</label>
-                    <input type="date" value={blackoutDraft.start_date} onChange={(event) => setBlackoutDraft({ ...blackoutDraft, start_date: event.target.value })} required />
-                  </div>
-                  <div className="sa-dash-field">
-                    <label>End date</label>
-                    <input type="date" value={blackoutDraft.end_date} onChange={(event) => setBlackoutDraft({ ...blackoutDraft, end_date: event.target.value })} required />
-                  </div>
-                  <div className="sa-dash-field">
-                    <label>Start time</label>
-                    <input type="time" value={blackoutDraft.start_time} onChange={(event) => setBlackoutDraft({ ...blackoutDraft, start_time: event.target.value })} required />
-                  </div>
-                  <div className="sa-dash-field">
-                    <label>End time</label>
-                    <input type="time" value={blackoutDraft.end_time} onChange={(event) => setBlackoutDraft({ ...blackoutDraft, end_time: event.target.value })} required />
-                  </div>
-                </div>
-                <div className="sa-dash-field">
-                  <label>Reason</label>
-                  <input value={blackoutDraft.reason} onChange={(event) => setBlackoutDraft({ ...blackoutDraft, reason: event.target.value })} required placeholder="e.g. Air-conditioning maintenance" />
-                </div>
-                <div className="sa-dash-form-actions">
-                  <button type="submit" className="sa-dash-btn sa-dash-btn--sm">
-                    Add blackout
-                  </button>
-                </div>
-              </form>
-
-              <h3 className="sa-dash-subhead" style={{ marginTop: 8 }}>Scheduled blackouts</h3>
-              {blackoutLoading ? (
-                <p className="sa-dash-muted">Loading blackouts...</p>
-              ) : blackouts.length ? (
-                <ul className="resv-blackout-list">
-                  {blackouts.map((blackout) => (
-                    <li key={blackout.blackout_id} className="resv-blackout">
-                      <span className="resv-blackout-date">
-                        {blackout.start_date} {blackout.start_time} → {blackout.end_date} {blackout.end_time}
-                      </span>
-                      <span className="sa-dash-muted">{blackout.reason}</span>
-                      <button type="button" className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger" onClick={() => removeBlackout(blackout)}>
-                        Delete
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="sa-dash-empty">
-                  <p className="sa-dash-empty-title">No blackouts scheduled.</p>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      )}
+      </>
     </main>
   );
 }

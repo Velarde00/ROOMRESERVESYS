@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
 import {
   getAllColleges,
@@ -67,6 +67,7 @@ function AccessBadge({ active }) {
 
 export default function AdminsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [admins, setAdmins] = useState([]);
   const [colleges, setColleges] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -77,7 +78,10 @@ export default function AdminsPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [collegeFilter, setCollegeFilter] = useState("");
+  const [collegeFilter, setCollegeFilter] = useState(() => {
+    const collegeParam = searchParams.get("college");
+    return collegeParam && /^\d+$/.test(collegeParam) ? collegeParam : "";
+  });
   const [sortOrder, setSortOrder] = useState("name");
   const [page, setPage] = useState(1);
 

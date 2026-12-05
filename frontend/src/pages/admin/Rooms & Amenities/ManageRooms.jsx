@@ -3,11 +3,6 @@ import { useAuth } from "@/context/useAuth.js";
 import Modal from "@/components/Modal.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import Icon from "@/components/Icon.jsx";
-import {
-  createRoomBlackout,
-  deleteRoomBlackout,
-  getRoomBlackouts,
-} from "@/services/roomBlackoutService.js";
 import { apiErrorMessage } from "@/services/api.js";
 import {
   ROOM_STATUSES,
@@ -16,7 +11,6 @@ import {
   amenityLabel,
   todayKey,
   emptyRoom,
-  emptyBlackout,
   normalizeRoom,
   buildRoomChanges,
   occupancyFor,
@@ -69,12 +63,8 @@ export default function RoomControl() {
   const [detailsRoomId, setDetailsRoomId] = useState(null);
   const [detailsRefresh, setDetailsRefresh] = useState(0);
   const [detailsError, setDetailsError] = useState("");
-  const [blackouts, setBlackouts] = useState([]);
-  const [blackoutsLoading, setBlackoutsLoading] = useState(false);
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [blackoutDraft, setBlackoutDraft] = useState(emptyBlackout());
-  const [blackoutError, setBlackoutError] = useState("");
 
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -137,18 +127,14 @@ export default function RoomControl() {
     let active = true;
 
     const loadDetails = async () => {
-      setBlackoutsLoading(true);
       setHistoryLoading(true);
       setDetailsError("");
-      setBlackoutError("");
       try {
-        const [blackoutData, historyRes] = await Promise.all([
-          getRoomBlackouts(roomId),
-          fetch(`${API_URL}/history?table=rooms&id=${roomId}`, { credentials: "include" }),
-        ]);
+        const historyRes = await fetch(`${API_URL}/history?table=rooms&id=${roomId}`, {
+          credentials: "include",
+        });
 
         if (!active) return;
-        setBlackouts(blackoutData?.blackouts ?? []);
 
         if (historyRes.ok) {
           const historyData = await historyRes.json();
@@ -160,7 +146,6 @@ export default function RoomControl() {
         if (active) setDetailsError(apiErrorMessage(err));
       } finally {
         if (active) {
-          setBlackoutsLoading(false);
           setHistoryLoading(false);
         }
       }
@@ -471,37 +456,8 @@ export default function RoomControl() {
     }
   }
 
-  async function addBlackout(event) {
-    event.preventDefault();
-    if (!detailsRoom) return;
-    setBlackoutError("");
-    try {
-      await createRoomBlackout(detailsRoom.room_id, blackoutDraft);
-      setBlackoutDraft(emptyBlackout());
-      setDetailsRefresh((key) => key + 1);
-      setToast("Blackout scheduled.");
-    } catch (err) {
-      setBlackoutError(err.data?.error || apiErrorMessage(err));
-    }
-  }
-
-  async function removeBlackout(blackout) {
-    if (!detailsRoom) return;
-    setBlackoutError("");
-    try {
-      await deleteRoomBlackout(blackout.blackout_id);
-      setBlackouts((current) =>
-        current.filter((item) => item.blackout_id !== blackout.blackout_id),
-      );
-      setToast("Blackout removed.");
-    } catch (err) {
-      setBlackoutError(apiErrorMessage(err));
-    }
-  }
-
   function openDetails(room) {
     setDetailsRoomId(room.room_id);
-    setBlackoutDraft(emptyBlackout());
     setDetailsError("");
   }
 
@@ -532,10 +488,6 @@ export default function RoomControl() {
         )
         .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
     : [];
-
-  const upcomingBlackouts = blackouts
-    .filter((blackout) => String(blackout.end_date).slice(0, 10) >= todayKey())
-    .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
 
   return (
     <main className="sa-dash rooms-page">
@@ -754,16 +706,9 @@ export default function RoomControl() {
                           onRestore={() => restoreRoom(room)}
                           savingAction={savingAction}
                           schedule={detailSchedule}
-                          blackouts={upcomingBlackouts}
-                          blackoutsLoading={blackoutsLoading}
                           history={history}
                           historyLoading={historyLoading}
                           error={detailsError}
-                          blackoutError={blackoutError}
-                          blackoutDraft={blackoutDraft}
-                          onBlackoutDraftChange={setBlackoutDraft}
-                          onAddBlackout={addBlackout}
-                          onRemoveBlackout={removeBlackout}
                           onClose={() => setDetailsRoomId(null)}
                         />
                       ) : null

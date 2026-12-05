@@ -66,11 +66,6 @@ export const emptyRoom = () => ({
   amenities: [],
 });
 
-export const emptyBlackout = () => {
-  const day = todayKey();
-  return { start_date: day, end_date: day, start_time: "07:00", end_time: "08:00", reason: "" };
-};
-
 export const normalizeRoom = (room) => ({
   room_name: String(room.room_name || "").trim(),
   room_type: String(room.room_type || "").trim(),

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   amenityLabel,
-  fmtDate,
   fmtStamp,
   fmtTime,
   describeChange,
@@ -16,7 +15,6 @@ const DETAIL_PAGE_SIZE = 10;
 const TABS = [
   ["overview", "Overview"],
   ["schedule", "Today's schedule"],
-  ["blackouts", "Blackouts"],
   ["history", "History"],
 ];
 
@@ -28,32 +26,20 @@ export default function RoomDetailPanel({
   onRestore,
   savingAction,
   schedule,
-  blackouts,
-  blackoutsLoading,
   history,
   historyLoading,
   error,
-  blackoutError,
-  blackoutDraft,
-  onBlackoutDraftChange,
-  onAddBlackout,
-  onRemoveBlackout,
   onClose,
 }) {
   const [tab, setTab] = useState("overview");
   const [schedulePage, setSchedulePage] = useState(1);
-  const [blackoutPage, setBlackoutPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
   const amenities = Array.isArray(room.amenities) ? room.amenities : [];
-  const blocked = room.status === "INACTIVE" || room.is_deleted;
   const schedulePageCount = getPageCount(schedule, DETAIL_PAGE_SIZE);
-  const blackoutPageCount = getPageCount(blackouts, DETAIL_PAGE_SIZE);
   const historyPageCount = getPageCount(history, DETAIL_PAGE_SIZE);
   const currentSchedulePage = normalizePage(schedulePage, schedulePageCount);
-  const currentBlackoutPage = normalizePage(blackoutPage, blackoutPageCount);
   const currentHistoryPage = normalizePage(historyPage, historyPageCount);
   const visibleSchedule = getPageItems(schedule, currentSchedulePage, DETAIL_PAGE_SIZE);
-  const visibleBlackouts = getPageItems(blackouts, currentBlackoutPage, DETAIL_PAGE_SIZE);
   const visibleHistory = getPageItems(history, currentHistoryPage, DETAIL_PAGE_SIZE);
 
   return (
@@ -109,7 +95,6 @@ export default function RoomDetailPanel({
           >
             {label}
             {key === "schedule" && <span className="rooms-tab-count">{schedule.length}</span>}
-            {key === "blackouts" && <span className="rooms-tab-count">{blackouts.length}</span>}
             {key === "history" && <span className="rooms-tab-count">{history.length}</span>}
           </button>
         ))}
@@ -204,123 +189,6 @@ export default function RoomDetailPanel({
               onPageChange={setSchedulePage}
               label="Today's schedule"
             />
-          </div>
-        )}
-
-        {tab === "blackouts" && (
-          <div className="rooms-detail-block">
-            <p className="room-section-title">
-              Maintenance blackouts <span className="sa-dash-count-tag">{blackouts.length}</span>
-            </p>
-            {blackoutsLoading ? (
-              <p className="sa-dash-muted">Loading blackouts…</p>
-            ) : blackouts.length ? (
-              <ul className="room-blackouts">
-                {visibleBlackouts.map((blackout) => (
-                  <li key={blackout.blackout_id}>
-                    <span className="room-blackout-when">
-                      {fmtDate(blackout.start_date)} {fmtTime(blackout.start_time)} →{" "}
-                      {fmtDate(blackout.end_date)} {fmtTime(blackout.end_time)}
-                    </span>
-                    <span className="sa-dash-muted">{blackout.reason}</span>
-                    <button
-                      type="button"
-                      className="sa-dash-link"
-                      onClick={() => onRemoveBlackout(blackout)}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="sa-dash-muted">No upcoming blackouts.</p>
-            )}
-            <PaginationControls
-              page={currentBlackoutPage}
-              pageCount={blackoutPageCount}
-              onPageChange={setBlackoutPage}
-              label="Blackouts"
-            />
-
-            <p
-              className={`room-inline-error${blackoutError ? " has-error" : ""}`}
-              role={blackoutError ? "alert" : undefined}
-            >
-              {blackoutError}
-            </p>
-
-            {blocked ? (
-              <p className="sa-dash-muted">
-                Activate this room before scheduling a maintenance blackout.
-              </p>
-            ) : (
-              <form className="room-blackout-form" onSubmit={onAddBlackout}>
-                <div className="room-blackout-row">
-                  <label>
-                    Start date
-                    <input
-                      type="date"
-                      value={blackoutDraft.start_date}
-                      onChange={(event) =>
-                        onBlackoutDraftChange({ ...blackoutDraft, start_date: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    End date
-                    <input
-                      type="date"
-                      value={blackoutDraft.end_date}
-                      onChange={(event) =>
-                        onBlackoutDraftChange({ ...blackoutDraft, end_date: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    Start time
-                    <input
-                      type="time"
-                      value={blackoutDraft.start_time}
-                      onChange={(event) =>
-                        onBlackoutDraftChange({ ...blackoutDraft, start_time: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    End time
-                    <input
-                      type="time"
-                      value={blackoutDraft.end_time}
-                      onChange={(event) =>
-                        onBlackoutDraftChange({ ...blackoutDraft, end_time: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                </div>
-                <div className="room-blackout-row">
-                  <label className="room-blackout-reason">
-                    Reason
-                    <input
-                      type="text"
-                      value={blackoutDraft.reason}
-                      onChange={(event) =>
-                        onBlackoutDraftChange({ ...blackoutDraft, reason: event.target.value })
-                      }
-                      placeholder="e.g. Air-conditioning maintenance"
-                      required
-                    />
-                  </label>
-                  <button type="submit" className="sa-dash-btn sa-dash-btn--sm">
-                    Add blackout
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
         )}
 

@@ -11,7 +11,7 @@ import api from "@/services/api.js";
 const adminLinks = [
 	["Dashboard", "/AdminDash", "grid"],
 	["Rooms & Amenities", "/admin/manage-rooms", "room"],
-	["Reservations & Blackouts", "/admin/manage-reservations", "calendar"],
+	["Reservations", "/admin/manage-reservations", "calendar"],
 	["Student COR Queue", "/admin/student-verifications", "document"],
 	["Faculty Approvals", "/admin/faculty-approvals", "profile"],
 	["User Control", "/admin/users", "users"],
