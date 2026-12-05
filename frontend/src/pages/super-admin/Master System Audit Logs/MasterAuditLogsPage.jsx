@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "@/components/Icon.jsx";
+import useLivePolling from "@/hooks/useLivePolling.js";
 import Modal from "@/components/Modal.jsx";
 import { getMasterAuditLogs } from "@/services/superAdminService.js";
 import { apiErrorMessage } from "@/services/api.js";
@@ -297,17 +298,18 @@ export default function MasterAuditLogsPage() {
   const [draft, setDraft] = useState(EMPTY_DRAFT);
 
   const [selectedLog, setSelectedLog] = useState(null);
-  const [autoRefresh, setAutoRefresh] = useState(false);
   const [copied, setCopied] = useState("");
 
   const totalPages = Math.max(1, Math.ceil(total / applied.limit));
   const pageStart = total ? (applied.page - 1) * applied.limit + 1 : 0;
   const pageEnd = Math.min(applied.page * applied.limit, total);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ background = false } = {}) => {
     const requestId = ++loadRequestId.current;
-    setLoading(true);
-    setError("");
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const params = {
         limit: applied.limit,
@@ -321,6 +323,7 @@ export default function MasterAuditLogsPage() {
       const nextTotalPages = Math.max(1, Math.ceil(nextTotal / applied.limit));
       setLogs(Array.isArray(data?.logs) ? data.logs : []);
       setTotal(nextTotal);
+      setError("");
       setLastUpdated(new Date());
       if (applied.page > nextTotalPages) {
         setApplied((prev) => ({ ...prev, page: nextTotalPages }));
@@ -338,13 +341,10 @@ export default function MasterAuditLogsPage() {
     run();
   }, [loadData]);
 
-  useEffect(() => {
-    if (!autoRefresh) return undefined;
-    const intervalId = setInterval(() => {
-      if (document.visibilityState === "visible") void loadData();
-    }, 30000);
-    return () => clearInterval(intervalId);
-  }, [autoRefresh, loadData]);
+  useLivePolling({
+    poll: () => loadData({ background: true }),
+    paused: selectedLog !== null,
+  });
 
   useEffect(() => {
     if (!copied) return undefined;
@@ -420,31 +420,17 @@ export default function MasterAuditLogsPage() {
         </div>
         <div className="sa-dash-header-side">
           <span className="sa-dash-updated">{formatUpdated(lastUpdated)}</span>
-          <div className="sa-dash-header-actions">
-            <button
-              type="button"
-              className={`sa-dash-btn sa-dash-btn--sm${autoRefresh ? " is-active" : ""}`}
-              aria-pressed={autoRefresh}
-              onClick={() => setAutoRefresh((current) => !current)}
-            >
-              {autoRefresh ? "Auto-refresh on" : "Auto-refresh"}
-            </button>
-            <button type="button" className="sa-dash-btn" onClick={loadData} disabled={loading}>
-              {loading ? "Refreshing…" : "Refresh"}
-            </button>
-          </div>
         </div>
       </header>
 
-      {error && (
+      {error && logs.length === 0 ? (
         <div className="sa-dash-error-shell">
           <EmptyState title="Audit logs unavailable" message={error} />
-          <button type="button" className="sa-dash-btn" onClick={loadData}>Retry</button>
+          <button type="button" className="sa-dash-btn" onClick={() => loadData()}>Retry</button>
         </div>
-      )}
-
-      {!error && (
+      ) : (
         <>
+          {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
           <section className="sa-dash-kpis" aria-label="Audit summary">
             <div className="sa-dash-kpi">
               <span className="sa-dash-kpi-label">Total records</span>

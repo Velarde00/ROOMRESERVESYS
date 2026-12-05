@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "@/components/Icon.jsx";
+import useLivePolling from "@/hooks/useLivePolling.js";
 import Modal from "@/components/Modal.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import {
@@ -634,14 +635,17 @@ export default function SharedVenuesPage() {
   const [restoreSavingId, setRestoreSavingId] = useState(null);
   const [toast, setToast] = useState(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ background = false } = {}) => {
     const requestId = ++loadRequestId.current;
-    setLoading(true);
-    setError("");
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await getSharedVenues(showDeleted ? { include_deleted: "true" } : {});
       if (requestId !== loadRequestId.current) return;
       setVenues(Array.isArray(data) ? data : []);
+      setError("");
       setLastUpdated(new Date());
     } catch (err) {
       if (requestId !== loadRequestId.current) return;
@@ -655,6 +659,18 @@ export default function SharedVenuesPage() {
     const run = async () => { await loadData(); };
     run();
   }, [loadData]);
+
+  useLivePolling({
+    poll: () => loadData({ background: true }),
+    paused:
+      showFormModal ||
+      deleteTarget !== null ||
+      pendingStatus !== null ||
+      pendingSave !== null ||
+      formSaving ||
+      deleteSaving ||
+      statusSaving,
+  });
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -1036,15 +1052,14 @@ export default function SharedVenuesPage() {
         </div>
       </header>
 
-      {error && (
+      {error && venues.length === 0 ? (
         <div className="sa-dash-error-shell">
           <EmptyState title="Shared venues unavailable" message={error} />
-          <button type="button" className="sa-dash-btn" onClick={loadData}>Retry</button>
+          <button type="button" className="sa-dash-btn" onClick={() => loadData()}>Retry</button>
         </div>
-      )}
-
-      {!error && (
+      ) : (
         <>
+          {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
           <section className="sa-dash-kpis" aria-label="Venue summary">
             <div className="sa-dash-kpi">
               <span className="sa-dash-kpi-label">Total venues</span>

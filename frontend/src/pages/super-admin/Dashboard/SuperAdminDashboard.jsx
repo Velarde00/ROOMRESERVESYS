@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
+import useLivePolling from "@/hooks/useLivePolling.js";
 import {
   getAllColleges,
   getCollegeAdmins,
@@ -137,19 +138,16 @@ export default function SuperAdminDashboard() {
   const [reservationReport, setReservationReport] = useState(null);
   const [users, setUsers] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [panelErrors, setPanelErrors] = useState({});
   const [lastUpdated, setLastUpdated] = useState(null);
 
-  const loadData = useCallback(async ({ manual = false } = {}) => {
-    if (manual) {
-      setRefreshing(true);
-    } else {
+  const loadData = useCallback(async ({ background = false } = {}) => {
+    if (!background) {
       setLoading(true);
+      setLoadError("");
+      setPanelErrors({});
     }
-    setLoadError("");
-    setPanelErrors({});
 
     const results = await Promise.allSettled([
       getAllColleges(),
@@ -190,14 +188,17 @@ export default function SuperAdminDashboard() {
       setUsers(Array.isArray(payload.users) ? payload.users : []);
     }
 
-    if (collegesRes.status === "rejected" && adminsRes.status === "rejected") {
+    if (collegesRes.status === "rejected" && adminsRes.status === "rejected" && !background) {
       setLoadError("Unable to load governance data. Please try again.");
+    }
+
+    if (background && (collegesRes.status === "fulfilled" || adminsRes.status === "fulfilled")) {
+      setLoadError("");
     }
 
     setPanelErrors(nextPanelErrors);
     setLastUpdated(new Date());
-    setLoading(false);
-    setRefreshing(false);
+    if (!background) setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -206,6 +207,8 @@ export default function SuperAdminDashboard() {
     };
     loadDataAsync();
   }, [loadData]);
+
+  useLivePolling({ poll: () => loadData({ background: true }) });
 
   const derived = useMemo(() => {
     const activeColleges = colleges.filter((c) => c.is_active === true);
@@ -266,10 +269,6 @@ export default function SuperAdminDashboard() {
     };
   }, [colleges, admins, reservationReport, users]);
 
-  const handleRefresh = () => {
-    loadData({ manual: true });
-  };
-
   if (loadError) {
     return (
       <main className="sa-dash">
@@ -309,14 +308,6 @@ export default function SuperAdminDashboard() {
               {derived.needsAttention ? "Attention required" : "Operational"}
             </span>
           </div>
-          <button
-            type="button"
-            className="sa-dash-btn"
-            onClick={handleRefresh}
-            disabled={loading || refreshing}
-          >
-            {refreshing || loading ? "Refreshing…" : "Refresh"}
-          </button>
         </div>
       </header>
 

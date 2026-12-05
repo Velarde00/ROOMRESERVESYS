@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
+import useLivePolling from "@/hooks/useLivePolling.js";
 import {
   getAllColleges,
   getCollegeAdmins,
@@ -100,15 +101,18 @@ export default function AdminsPage() {
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState("");
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ background = false } = {}) => {
     const requestId = ++loadRequestId.current;
-    setLoading(true);
-    setError("");
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const [adminsData, collegesData] = await Promise.all([getCollegeAdmins(), getAllColleges()]);
       if (requestId !== loadRequestId.current) return;
       setAdmins(Array.isArray(adminsData) ? adminsData : []);
       setColleges(Array.isArray(collegesData) ? collegesData : []);
+      setError("");
       setLastUpdated(new Date());
     } catch (err) {
       if (requestId !== loadRequestId.current) return;
@@ -124,6 +128,11 @@ export default function AdminsPage() {
     };
     void run();
   }, [loadData]);
+
+  useLivePolling({
+    poll: () => loadData({ background: true }),
+    paused: showAssignModal || showReassignModal || accessTarget !== null || saving,
+  });
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -423,9 +432,6 @@ export default function AdminsPage() {
         </div>
         <div className="sa-dash-header-side">
           <div className="caa-header-actions">
-            <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => void loadData()} disabled={loading}>
-              {loading ? "Refreshing…" : "Refresh"}
-            </button>
             <button type="button" className="sa-dash-btn" onClick={() => navigate("/super-admin/create-admin")}>
               Create admin
             </button>
