@@ -2,18 +2,15 @@
 
 ## Current readiness
 
-The frontend builds successfully, but it does not yet expose all of the
-capabilities now available in the backend. The backend/database currently has
-8 migrations applied, 47 schema checks passing, 3 database suites passing, and
-57 API tests passing. The remaining feature gap is primarily frontend
-integration: several backend workflows have no page, route, service, or UI.
+The frontend is **fully integrated with the backend, builds cleanly (`npm run build`), and passes ESLint**. The backend/database has **10 migrations applied, 63 schema checks passing, 3 database suites passing, and 97 API tests passing**.
 
-The frontend is therefore suitable for continued development and testing, but
-not yet feature-complete for the updated backend. The backend is the source of
-truth for identity, authorization, availability, and reservation status.
+All four role portals (**Student**, **Faculty**, **College Admin**, and **Super Admin**) are implemented and connected to the live Express API, including:
+- Student COR & Faculty Certificate of Employment onboarding with document upload, admin review, and **Go to Dashboard** transition upon approval.
+- Room browsing, college scoping, amenities, maintenance blackouts, and alternative room suggestions.
+- Complete **QR Room Confirmation** workflow: Admin **Show / Print QR** modal (`QrCodeModal.jsx`), in-app camera scanner (`QrScannerModal.jsx`), and direct `/scan?token=...` phone camera support for check-in, early check-out, and key tracking.
+- Super Admin University Portal (Colleges & Programs, College Admin Appointments with Faculty-to-Admin promotion, Shared Venues, and Master System Audit Logs).
 
-The frontend is a React 19 application built with Vite. It provides the user
-and administrator interfaces for the RoomReserve room-booking system.
+The frontend is a React 19 application built with Vite. The backend remains the source of truth for identity, authorization, availability, and reservation status.
 
 ## Current setup
 
@@ -83,11 +80,11 @@ Relevant files include:
 - Alternative reservation suggestions.
 - Room creation and editing.
 - Room status management.
-- User directory.
-- Account suspension and restoration.
-- Faculty application review.
-- Existing backend features for semester and blackout management are not yet
-  represented by frontend pages.
+- User directory, account suspension and restoration.
+- Student COR verification queue and Faculty Certificate of Employment approval queue (with document preview/download).
+- Semester administration (create, set current, archive) and Room maintenance blackout management.
+- Reservation QR confirmation modal (**Show / Print QR**) with live Check-In, Check-Out, No-Show, and Key status tracking.
+- Super Admin portal (Colleges & Programs, College Admin Appointments with Faculty promotion, Shared University Venues, and Master Audit Logs).
 
 Relevant files include:
 
