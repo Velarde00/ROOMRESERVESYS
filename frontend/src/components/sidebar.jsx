@@ -7,11 +7,12 @@ import Modal from "@/components/Modal.jsx";
 import "./Sidebar.css";
 import api from "@/services/api.js";
 
-// College Admin portal — six primary sections.
+// College Admin portal — seven primary sections.
 const adminLinks = [
 	["Dashboard", "/AdminDash", "grid"],
 	["Rooms & Amenities", "/admin/manage-rooms", "room"],
 	["Reservations", "/admin/manage-reservations", "calendar"],
+	["Semesters", "/admin/semesters", "calendar"],
 	["Student COR Queue", "/admin/student-verifications", "document"],
 	["Faculty Approvals", "/admin/faculty-approvals", "profile"],
 	["User Control", "/admin/users", "users"],
