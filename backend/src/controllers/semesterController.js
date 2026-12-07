@@ -599,10 +599,17 @@ async function archiveSemester(req, res) {
       [semesterId, req.session?.user?.userId || null]
     );
 
-    // Also attempt updating the column in semesters if present
-    await client.query(
-      `UPDATE public.semesters SET is_archived = TRUE, archived_at = CURRENT_TIMESTAMP WHERE semester_id = $1`
-    ).catch(() => {});
+    // Also attempt updating the column in semesters if present (protected by SAVEPOINT)
+    await client.query("SAVEPOINT sp_sem_archive_col");
+    try {
+      await client.query(
+        `UPDATE public.semesters SET is_archived = TRUE, archived_at = CURRENT_TIMESTAMP WHERE semester_id = $1`,
+        [semesterId]
+      );
+      await client.query("RELEASE SAVEPOINT sp_sem_archive_col");
+    } catch {
+      await client.query("ROLLBACK TO SAVEPOINT sp_sem_archive_col");
+    }
 
     // Record in admin audit log
     await client.query(
