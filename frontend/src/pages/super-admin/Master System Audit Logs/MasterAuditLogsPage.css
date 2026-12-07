@@ -1198,24 +1198,8 @@
 }
 
 /* Detail modal */
-.sa-dash .sa-dash-detail-modal {
+.modal-overlay--admin .sa-dash-detail-modal {
   max-width: 820px;
-}
-
-.sa-dash .modal-overlay {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-}
-
-.sa-dash .modal {
-  margin: auto;
-}
-
-@media (min-width: 992px) {
-  .sa-dash .modal-overlay {
-    left: 234px;
-  }
 }
 
 .sa-dash-detail {

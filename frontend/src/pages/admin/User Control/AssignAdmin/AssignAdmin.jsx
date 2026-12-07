@@ -102,7 +102,6 @@ export default function AssignAdmin() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">Assign College Administrator</h1>
-          <p className="sa-dash-subtitle">Assign administrators to manage your college's operations.</p>
         </div>
       </header>
 
@@ -210,7 +209,7 @@ export default function AssignAdmin() {
           <div className="sa-dash-field">
             <label>Permissions</label>
             <ul className="sa-dash-list">
-              {["View and manage room reservations", "Review and approve faculty applications", "Verify student COR documents", "Set room availability and blackouts"].map((p) => (
+              {["View and manage room reservations", "Review and approve faculty applications", "Verify student COR documents", "Set room availability"].map((p) => (
                 <li key={p} className="sa-dash-list-item">
                   <span className="sa-dash-list-main">{p}</span>
                 </li>

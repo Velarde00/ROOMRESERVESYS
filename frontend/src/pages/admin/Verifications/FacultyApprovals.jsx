@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/useAuth.js";
 import Icon from "@/components/Icon.jsx";
 import { apiErrorMessage } from "@/services/api.js";
@@ -67,6 +67,7 @@ export default function FacultyApprovals() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const loadInFlightRef = useRef(false);
 
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [search, setSearch] = useState("");
@@ -76,6 +77,7 @@ export default function FacultyApprovals() {
   const [page, setPage] = useState(1);
 
   const [selectedId, setSelectedId] = useState(null);
+  const reviewRef = useRef(null);
   const [documents, setDocuments] = useState([]);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [documentsError, setDocumentsError] = useState("");
@@ -86,8 +88,10 @@ export default function FacultyApprovals() {
   const [sending, setSending] = useState(false);
   const [reviewError, setReviewError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ background = false } = {}) => {
+    if (loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
+    if (!background) setLoading(true);
     setError("");
     try {
       const collegeId = user?.college_id || null;
@@ -98,7 +102,8 @@ export default function FacultyApprovals() {
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
-      setLoading(false);
+      loadInFlightRef.current = false;
+      if (!background) setLoading(false);
     }
   }, [user]);
 
@@ -107,6 +112,21 @@ export default function FacultyApprovals() {
       await load();
     };
     void run();
+    const refreshInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void load({ background: true });
+      }
+    }, 30000);
+    const refreshOnVisible = () => {
+      if (document.visibilityState === "visible") {
+        void load({ background: true });
+      }
+    };
+    document.addEventListener("visibilitychange", refreshOnVisible);
+    return () => {
+      window.clearInterval(refreshInterval);
+      document.removeEventListener("visibilitychange", refreshOnVisible);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -136,6 +156,11 @@ export default function FacultyApprovals() {
     return () => {
       active = false;
     };
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!selectedId || !window.matchMedia("(max-width: 700px)").matches) return;
+    reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [selectedId]);
 
   useEffect(() => {
@@ -239,6 +264,12 @@ export default function FacultyApprovals() {
     setReviewError("");
   };
 
+  const returnToQueue = () => {
+    setSelectedId(null);
+    setPreview(null);
+    setReviewError("");
+  };
+
   const review = async (decision) => {
     if (!selected) return;
     if (decision === "REJECTED" && !remarks.trim()) {
@@ -314,19 +345,13 @@ export default function FacultyApprovals() {
   };
 
   return (
-    <main className="sa-dash">
+    <main className={`sa-dash fac-page${selectedId ? " fac-page--review" : ""}`}>
       <header className="sa-dash-header">
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">Faculty Approvals</h1>
-          <p className="sa-dash-subtitle">
-            Verify faculty applications for your college — reviewed oldest-first with supporting documents in view.
-          </p>
         </div>
         <div className="sa-dash-header-side">
-          <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => void load()} disabled={loading}>
-            {loading ? "Refreshing…" : "Refresh applications"}
-          </button>
           {lastUpdated && (
             <span className="sa-dash-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
@@ -595,7 +620,13 @@ export default function FacultyApprovals() {
           )}
         </section>
 
-        <aside className="fac-review" aria-label="Application review panel">
+        <aside ref={reviewRef} className="fac-review" aria-label="Application review panel">
+          {selectedId && (
+            <button type="button" className="fac-mobile-back" onClick={returnToQueue}>
+              <Icon name="chevron" className="fac-back-icon" />
+              <span>Back to applications</span>
+            </button>
+          )}
           {!selected ? (
             <div className="fac-review-empty">
               <Icon name="profile" className="sa-dash-empty-icon" />

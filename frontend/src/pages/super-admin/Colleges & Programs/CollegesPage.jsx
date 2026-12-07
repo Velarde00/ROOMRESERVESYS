@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "@/components/Icon.jsx";
+import useLivePolling from "@/hooks/useLivePolling.js";
 import {
   getAllColleges,
   createCollege,
@@ -67,6 +68,7 @@ export default function CollegesPage() {
   const [programs, setPrograms] = useState([]);
   const [loadingPrograms, setLoadingPrograms] = useState(false);
   const [programsError, setProgramsError] = useState("");
+  const [programsBackgroundError, setProgramsBackgroundError] = useState("");
   const programsRequestId = useRef(0);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -104,15 +106,18 @@ export default function CollegesPage() {
     if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
 
-  const loadColleges = useCallback(async () => {
+  const loadColleges = useCallback(async ({ background = false } = {}) => {
     const requestId = ++collegesRequestId.current;
-    setLoadingColleges(true);
-    setCollegesError("");
+    if (!background) {
+      setLoadingColleges(true);
+      setCollegesError("");
+    }
     try {
       const data = await getAllColleges();
       if (requestId !== collegesRequestId.current) return;
       const list = Array.isArray(data) ? data : [];
       setColleges(list);
+      setCollegesError("");
       setSelectedCollegeId((current) => {
         if (current && list.some((c) => c.college_id === current)) return current;
         return list.length > 0 ? list[0].college_id : null;
@@ -125,22 +130,28 @@ export default function CollegesPage() {
     }
   }, []);
 
-  const loadPrograms = useCallback(async (collegeId) => {
+  const loadPrograms = useCallback(async (collegeId, { background = false } = {}) => {
     const requestId = ++programsRequestId.current;
-    setPrograms([]);
-    setProgramsError("");
+    if (!background) {
+      setPrograms([]);
+      setProgramsError("");
+      setProgramsBackgroundError("");
+    }
     if (!collegeId) {
-      setLoadingPrograms(false);
+      if (!background) setLoadingPrograms(false);
       return;
     }
-    setLoadingPrograms(true);
+    if (!background) setLoadingPrograms(true);
     try {
       const data = await getPublicDepartments(collegeId);
       if (requestId !== programsRequestId.current) return;
       setPrograms(Array.isArray(data) ? data : []);
+      setProgramsError("");
+      setProgramsBackgroundError("");
     } catch (err) {
       if (requestId !== programsRequestId.current) return;
-      setProgramsError(apiErrorMessage(err));
+      if (background) setProgramsBackgroundError(apiErrorMessage(err));
+      else setProgramsError(apiErrorMessage(err));
     } finally {
       if (requestId === programsRequestId.current) setLoadingPrograms(false);
     }
@@ -159,6 +170,20 @@ export default function CollegesPage() {
     };
     run();
   }, [selectedCollegeId, loadPrograms]);
+
+  useLivePolling({
+    poll: async () => {
+      await loadColleges({ background: true });
+      if (selectedCollegeId) await loadPrograms(selectedCollegeId, { background: true });
+    },
+    paused:
+      collegeFormOpen ||
+      programFormOpen ||
+      confirmState !== null ||
+      collegeSaving ||
+      programSaving ||
+      confirmSaving,
+  });
 
   const selectedCollege = useMemo(
     () => colleges.find((c) => c.college_id === selectedCollegeId) || null,
@@ -362,9 +387,6 @@ export default function CollegesPage() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">Super Admin</p>
           <h1 className="sa-dash-title">Colleges &amp; Programs</h1>
-          <p className="sa-dash-subtitle">
-            Manage colleges, academic programs, and registration availability.
-          </p>
         </div>
         <div className="sa-dash-header-side">
           <button type="button" className="sa-dash-btn" onClick={openAddCollege}>
@@ -392,15 +414,15 @@ export default function CollegesPage() {
         </div>
       </section>
 
-      {collegesError && (
+      {collegesError && colleges.length === 0 ? (
         <div className="sa-dash-error-shell">
           <EmptyState variant="error" title="Colleges unavailable" message={collegesError} />
-          <button type="button" className="sa-dash-btn" onClick={loadColleges}>Retry</button>
+          <button type="button" className="sa-dash-btn" onClick={() => loadColleges()}>Retry</button>
         </div>
-      )}
-
-      {!collegesError && (
-        <div className="sa-dash-grid sa-dash-grid--colleges">
+      ) : (
+        <>
+          {collegesError && <p className="sa-dash-panel-error" role="alert">{collegesError}</p>}
+          <div className="sa-dash-grid sa-dash-grid--colleges">
           <aside className="sa-dash-panel sa-dash-panel--list" aria-label="Colleges">
             <div className="sa-dash-panel-head">
               <h2 className="sa-dash-panel-title">Colleges</h2>
@@ -570,6 +592,10 @@ export default function CollegesPage() {
                     </button>
                   </div>
 
+                  {programsBackgroundError && (
+                    <p className="sa-dash-panel-error" role="alert">{programsBackgroundError}</p>
+                  )}
+
                   {loadingPrograms ? (
                     <div className="sa-dash-skeleton-wrap" aria-busy="true">
                       {Array.from({ length: 3 }).map((_, i) => (
@@ -644,7 +670,8 @@ export default function CollegesPage() {
               />
             )}
           </section>
-        </div>
+          </div>
+        </>
       )}
 
       <CollegeFormModal

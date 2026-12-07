@@ -59,15 +59,6 @@ export const restoreSharedVenue = (roomId) => api("/history/restore", {
   body: { table: "rooms", id: roomId },
 });
 
-// Shared venue blackout schedules
-export const getRoomBlackouts = (roomId) => api(`/rooms/${roomId}/blackouts`);
-export const createRoomBlackout = (roomId, blackoutData) => api(`/rooms/${roomId}/blackouts`, {
-  method: "POST",
-  body: blackoutData,
-});
-export const deleteRoomBlackout = (blackoutId) => api(`/rooms/blackouts/${blackoutId}`, {
-  method: "DELETE",
-});
 
 // Entity change history for a single record
 export const getEntityHistory = (table, recordId) => api(`/history?${new URLSearchParams({ table, id: recordId })}`);
@@ -80,3 +71,6 @@ export const getReservationReports = () => api("/reservations/reports/summary");
 
 // User Search for Admin Assignment
 export const searchUsers = (query) => api(`/users?search=${encodeURIComponent(query)}`);
+
+// All users (dashboard totals)
+export const getAllUsers = () => api("/users");

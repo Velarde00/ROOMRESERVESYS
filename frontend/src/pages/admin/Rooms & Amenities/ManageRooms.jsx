@@ -1,282 +1,37 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/useAuth.js";
 import Modal from "@/components/Modal.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import Icon from "@/components/Icon.jsx";
-import {
-  createRoomBlackout,
-  deleteRoomBlackout,
-  getRoomBlackouts,
-} from "@/services/roomBlackoutService.js";
 import { apiErrorMessage } from "@/services/api.js";
+import {
+  ROOM_STATUSES,
+  STATUS_TEXT,
+  BASE_AMENITIES,
+  amenityLabel,
+  todayKey,
+  emptyRoom,
+  normalizeRoom,
+  buildRoomChanges,
+  occupancyFor,
+  roomAvailability,
+} from "./roomUtils.js";
+import RoomForm from "./RoomForm.jsx";
+import RoomRow from "./RoomRow.jsx";
+import RoomDetailPanel from "./RoomDetailPanel.jsx";
+import PaginationControls from "./PaginationControls.jsx";
+import { getPageCount, getPageItems, normalizePage } from "./pagination.js";
 import "./ManageRooms.css";
 import API_URL from "@/config/api.js";
 
-const ROOM_STATUSES = ["ACTIVE", "MAINTENANCE", "INACTIVE"];
-const STATUS_TEXT = { ACTIVE: "Active", MAINTENANCE: "Maintenance", INACTIVE: "Inactive" };
-const STATUS_TONE = { ACTIVE: "active", MAINTENANCE: "warning", INACTIVE: "suspended" };
+const ROOM_PAGE_SIZE = 5;
 
-const BASE_AMENITIES = [
-  "AIRCON",
-  "PROJECTOR",
-  "SOUND_SYSTEM",
-  "PC_WORKSTATIONS",
-  "WHITEBOARD",
-  "MICROPHONE",
-  "INTERNET",
-  "WIFI",
-];
-
-const HISTORY_FIELDS = {
-  room_name: "Name",
-  room_type: "Type",
-  capacity: "Capacity",
-  location: "Location",
-  status: "Status",
-  college_id: "College",
+const AVAILABILITY_MATCH = {
+  AVAILABLE: (status) => status === "AVAILABLE",
+  IN_USE: (status) => status === "IN_USE",
+  MAINTENANCE: (status) => status === "MAINTENANCE",
+  INACTIVE: (status) => status === "INACTIVE",
 };
-
-const todayKey = () => new Date().toLocaleDateString("en-CA");
-
-const fmtTime = (value) => {
-  if (!value) return "—";
-  const [hour, minute] = String(value).split(":");
-  const h = Number(hour);
-  return `${h % 12 || 12}:${minute} ${h < 12 ? "AM" : "PM"}`;
-};
-
-const fmtDate = (value) => {
-  if (!value) return "—";
-  const date = new Date(`${String(value).slice(0, 10)}T00:00`);
-  return Number.isNaN(date.getTime())
-    ? String(value)
-    : date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
-};
-
-const fmtStamp = (value) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "—"
-    : date.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-};
-
-const amenityLabel = (value) => String(value).replace(/_/g, " ");
-
-const emptyRoom = () => ({
-  room_name: "",
-  room_type: "",
-  location: "",
-  capacity: 30,
-  status: "ACTIVE",
-  amenities: [],
-});
-
-const emptyBlackout = () => {
-  const day = todayKey();
-  return { start_date: day, end_date: day, start_time: "07:00", end_time: "08:00", reason: "" };
-};
-
-const normalizeRoom = (room) => ({
-  room_name: String(room.room_name || "").trim(),
-  room_type: String(room.room_type || "").trim(),
-  location: String(room.location || "").trim(),
-  capacity: Number(room.capacity),
-  status: room.status,
-  amenities: Array.isArray(room.amenities) ? room.amenities : [],
-});
-
-const buildRoomChanges = (original, draft) => {
-  const changes = [];
-  const push = (label, from, to) => {
-    if (String(from ?? "") !== String(to ?? "")) {
-      changes.push({ label, from: from || "—", to: to || "—" });
-    }
-  };
-  push("Name", original.room_name, draft.room_name);
-  push("Type", original.room_type, draft.room_type);
-  push("Location", original.location, draft.location);
-  push("Capacity", original.capacity, draft.capacity);
-  push("Status", STATUS_TEXT[original.status] || original.status, STATUS_TEXT[draft.status] || draft.status);
-
-  const originalAmenities = [...(original.amenities || [])].sort();
-  const draftAmenities = [...(draft.amenities || [])].sort();
-  if (originalAmenities.join("|") !== draftAmenities.join("|")) {
-    changes.push({
-      label: "Amenities",
-      from: originalAmenities.length ? originalAmenities.map(amenityLabel).join(", ") : "None",
-      to: draftAmenities.length ? draftAmenities.map(amenityLabel).join(", ") : "None",
-    });
-  }
-  return changes;
-};
-
-function describeChange(log) {
-  if (log.action === "INSERT") return "Room created";
-  if (log.action === "DELETE") return "Room soft-deleted";
-  if (log.action === "RESTORE") return "Room restored";
-
-  const oldData = log.old_data || {};
-  const newData = log.new_data || {};
-  const changes = Object.keys(HISTORY_FIELDS)
-    .filter(
-      (key) =>
-        oldData[key] !== undefined &&
-        newData[key] !== undefined &&
-        String(oldData[key]) !== String(newData[key]),
-    )
-    .map((key) => `${HISTORY_FIELDS[key]}: ${oldData[key]} → ${newData[key]}`);
-
-  if (
-    oldData.amenities !== undefined &&
-    newData.amenities !== undefined &&
-    JSON.stringify(oldData.amenities) !== JSON.stringify(newData.amenities)
-  ) {
-    changes.push("Amenities updated");
-  }
-
-  return changes.length ? changes.join(" · ") : "Room updated";
-}
-
-function occupancyFor(room, reservations) {
-  if (room.status === "INACTIVE") return { tone: "off", label: "Not bookable" };
-  if (room.status === "MAINTENANCE") return { tone: "off", label: "Under maintenance" };
-
-  const now = new Date();
-  const nowTime = now.toTimeString().slice(0, 5);
-  const day = todayKey();
-  const approved = reservations
-    .filter(
-      (r) =>
-        r.room_id === room.room_id &&
-        String(r.reservation_date).slice(0, 10) === day &&
-        String(r.status).toUpperCase() === "APPROVED",
-    )
-    .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
-
-  const current = approved.find(
-    (r) => String(r.start_time) <= nowTime && nowTime < String(r.end_time),
-  );
-  if (current) return { tone: "busy", label: `In use until ${fmtTime(current.end_time)}` };
-
-  const next = approved.find((r) => String(r.start_time) > nowTime);
-  if (next) return { tone: "soon", label: `Next booking at ${fmtTime(next.start_time)}` };
-
-  return {
-    tone: "free",
-    label: approved.length ? "Free for the rest of today" : "No bookings today",
-  };
-}
-
-function RoomForm({ value, onChange, onSubmit, onCancel, submitLabel, saving, typeOptions, locationOptions, amenityOptions }) {
-  const set = (key) => (event) => onChange({ ...value, [key]: event.target.value });
-
-  const toggleAmenity = (amenity) => {
-    onChange({
-      ...value,
-      amenities: value.amenities.includes(amenity)
-        ? value.amenities.filter((item) => item !== amenity)
-        : [...value.amenities, amenity],
-    });
-  };
-
-  return (
-    <form className="sa-dash-form" onSubmit={onSubmit}>
-      <div className="sa-dash-field">
-        <label htmlFor="room-name">Room name</label>
-        <input
-          id="room-name"
-          type="text"
-          required
-          maxLength={100}
-          value={value.room_name}
-          onChange={set("room_name")}
-          placeholder="e.g. Conference C, Room 301"
-        />
-      </div>
-
-      <div className="sa-dash-field-row">
-        <div className="sa-dash-field">
-          <label htmlFor="room-type">Room type</label>
-          <input
-            id="room-type"
-            list="room-type-options"
-            required
-            maxLength={50}
-            value={value.room_type}
-            onChange={set("room_type")}
-            placeholder="Lecture Hall"
-          />
-          <datalist id="room-type-options">
-            {typeOptions.map((type) => <option key={type} value={type} />)}
-          </datalist>
-        </div>
-        <div className="sa-dash-field">
-          <label htmlFor="room-location">Location</label>
-          <input
-            id="room-location"
-            list="room-location-options"
-            required
-            maxLength={100}
-            value={value.location}
-            onChange={set("location")}
-            placeholder="Main Building"
-          />
-          <datalist id="room-location-options">
-            {locationOptions.map((location) => <option key={location} value={location} />)}
-          </datalist>
-        </div>
-      </div>
-
-      <div className="sa-dash-field-row">
-        <div className="sa-dash-field">
-          <label htmlFor="room-capacity">Capacity (seats)</label>
-          <input
-            id="room-capacity"
-            type="number"
-            min="1"
-            required
-            value={value.capacity}
-            onChange={set("capacity")}
-          />
-        </div>
-        <div className="sa-dash-field">
-          <label htmlFor="room-status">Room status</label>
-          <select id="room-status" value={value.status} onChange={set("status")}>
-            {ROOM_STATUSES.map((status) => (
-              <option key={status} value={status}>{STATUS_TEXT[status]}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="sa-dash-field">
-        <label>Amenities</label>
-        <div className="sa-dash-amenities-grid">
-          {amenityOptions.map((amenity) => (
-            <label key={amenity} className="sa-dash-amenity-check">
-              <input
-                type="checkbox"
-                checked={value.amenities.includes(amenity)}
-                onChange={() => toggleAmenity(amenity)}
-              />
-              {amenityLabel(amenity)}
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div className="sa-dash-form-actions">
-        <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={onCancel} disabled={saving}>
-          Cancel
-        </button>
-        <button type="submit" className="sa-dash-btn sa-dash-btn--sm" disabled={saving}>
-          {saving ? "Saving…" : submitLabel}
-        </button>
-      </div>
-    </form>
-  );
-}
 
 export default function RoomControl() {
   const { user } = useAuth();
@@ -290,8 +45,12 @@ export default function RoomControl() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [amenityFilter, setAmenityFilter] = useState("");
+  const [availabilityFilter, setAvailabilityFilter] = useState("all");
+  const [amenityFilters, setAmenityFilters] = useState([]);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [roomPage, setRoomPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterRef = useRef(null);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newRoom, setNewRoom] = useState(emptyRoom());
@@ -304,12 +63,8 @@ export default function RoomControl() {
   const [detailsRoomId, setDetailsRoomId] = useState(null);
   const [detailsRefresh, setDetailsRefresh] = useState(0);
   const [detailsError, setDetailsError] = useState("");
-  const [blackouts, setBlackouts] = useState([]);
-  const [blackoutsLoading, setBlackoutsLoading] = useState(false);
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [blackoutDraft, setBlackoutDraft] = useState(emptyBlackout());
-  const [blackoutError, setBlackoutError] = useState("");
 
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -372,18 +127,14 @@ export default function RoomControl() {
     let active = true;
 
     const loadDetails = async () => {
-      setBlackoutsLoading(true);
       setHistoryLoading(true);
       setDetailsError("");
-      setBlackoutError("");
       try {
-        const [blackoutData, historyRes] = await Promise.all([
-          getRoomBlackouts(roomId),
-          fetch(`${API_URL}/history?table=rooms&id=${roomId}`, { credentials: "include" }),
-        ]);
+        const historyRes = await fetch(`${API_URL}/history?table=rooms&id=${roomId}`, {
+          credentials: "include",
+        });
 
         if (!active) return;
-        setBlackouts(blackoutData?.blackouts ?? []);
 
         if (historyRes.ok) {
           const historyData = await historyRes.json();
@@ -395,7 +146,6 @@ export default function RoomControl() {
         if (active) setDetailsError(apiErrorMessage(err));
       } finally {
         if (active) {
-          setBlackoutsLoading(false);
           setHistoryLoading(false);
         }
       }
@@ -407,7 +157,7 @@ export default function RoomControl() {
     };
   }, [detailsRoomId, detailsRefresh]);
 
-  const amenityCatalog = useMemo(() => {
+  const allAmenityOptions = useMemo(() => {
     const values = new Set(BASE_AMENITIES);
     rooms.forEach((room) => {
       (Array.isArray(room.amenities) ? room.amenities : []).forEach((amenity) => values.add(amenity));
@@ -432,32 +182,127 @@ export default function RoomControl() {
     return acc;
   }, {});
 
+  const roomTone = new Map(
+    rooms.map((room) => [room.room_id, roomAvailability(room)]),
+  );
+
+  const availabilityCounts = liveRooms.reduce(
+    (acc, room) => {
+      const status = roomTone.get(room.room_id);
+      acc[status] = (acc[status] || 0) + 1;
+      return acc;
+    },
+    {},
+  );
+
+  const activeCount = statusCounts.ACTIVE;
+  const availableNow = availabilityCounts.AVAILABLE || 0;
+  const inUseNow = availabilityCounts.IN_USE || 0;
+  const maintenanceNow = availabilityCounts.MAINTENANCE || 0;
+  const inactiveNow = availabilityCounts.INACTIVE || 0;
+  const utilization = activeCount
+    ? Math.round((inUseNow / activeCount) * 100)
+    : 0;
+
   const filtered = rooms
     .filter((room) => statusFilter === "all" || room.status === statusFilter)
-    .filter((room) => !amenityFilter || (room.amenities || []).includes(amenityFilter))
+    .filter((room) =>
+      amenityFilters.length
+        ? amenityFilters.every((amenity) => (room.amenities || []).includes(amenity))
+        : true,
+    )
+    .filter((room) => {
+      if (availabilityFilter === "all") return true;
+      const match = AVAILABILITY_MATCH[availabilityFilter];
+      return match ? match(roomTone.get(room.room_id)) : true;
+    })
     .filter((room) => {
       if (!search.trim()) return true;
       const haystack = `${room.room_name} ${room.location} ${room.room_type} ${room.room_id}`;
       return haystack.toLowerCase().includes(search.trim().toLowerCase());
     });
 
-  const inUseNow = liveRooms.filter(
-    (room) => !room.is_deleted && occupancyFor(room, reservations).tone === "busy",
-  ).length;
-  const totalSeats = liveRooms
-    .filter((room) => room.status === "ACTIVE")
-    .reduce((sum, room) => sum + (Number(room.capacity) || 0), 0);
+  const roomPageCount = getPageCount(filtered, ROOM_PAGE_SIZE);
+  const currentRoomPage = normalizePage(roomPage, roomPageCount);
+  const visibleRooms = getPageItems(filtered, currentRoomPage, ROOM_PAGE_SIZE);
 
   const stats = [
-    { label: "Rooms", value: liveRooms.length, sub: "Managed in your college" },
-    { label: "Active", value: statusCounts.ACTIVE, sub: "Open for booking" },
     {
-      label: "In use now",
-      value: `${inUseNow}/${statusCounts.ACTIVE}`,
-      sub: `${statusCounts.MAINTENANCE} under maintenance`,
+      key: "AVAILABLE",
+      label: "Available",
+      value: availableNow,
+      sub: `of ${liveRooms.length} rooms`,
+      tone: "available",
+      icon: "checkCircle",
     },
-    { label: "Seats", value: totalSeats, sub: "Across active rooms" },
+    {
+      key: "IN_USE",
+      label: "In use",
+      value: inUseNow,
+      sub: activeCount ? `${utilization}% of active` : "no active rooms",
+      tone: "busy",
+      icon: "users",
+    },
+    {
+      key: "MAINTENANCE",
+      label: "Under maintenance",
+      value: maintenanceNow,
+      sub: "out of service",
+      tone: "off",
+      icon: "wrench",
+    },
+    {
+      key: "INACTIVE",
+      label: "Inactive",
+      value: inactiveNow,
+      sub: "hidden from booking",
+      tone: "soon",
+      icon: "room",
+    },
   ];
+
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    statusFilter !== "all" ||
+    availabilityFilter !== "all" ||
+    amenityFilters.length > 0 ||
+    showDeleted;
+
+  function clearFilters() {
+    setRoomPage(1);
+    setSearch("");
+    setStatusFilter("all");
+    setAvailabilityFilter("all");
+    setAmenityFilters([]);
+    setShowDeleted(false);
+  }
+
+  function toggleAmenityFilter(amenity) {
+    setRoomPage(1);
+    setAmenityFilters((prev) =>
+      prev.includes(amenity) ? prev.filter((item) => item !== amenity) : [...prev, amenity],
+    );
+  }
+
+  const activeFilterCount = amenityFilters.length + (showDeleted ? 1 : 0);
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    function handlePointer(event) {
+      if (filterRef.current && !filterRef.current.contains(event.target)) {
+        setFiltersOpen(false);
+      }
+    }
+    function handleKey(event) {
+      if (event.key === "Escape") setFiltersOpen(false);
+    }
+    document.addEventListener("mousedown", handlePointer);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handlePointer);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [filtersOpen]);
 
   async function reloadAfterChange() {
     await loadData();
@@ -611,38 +456,14 @@ export default function RoomControl() {
     }
   }
 
-  async function addBlackout(event) {
-    event.preventDefault();
-    if (!detailsRoom) return;
-    setBlackoutError("");
-    try {
-      await createRoomBlackout(detailsRoom.room_id, blackoutDraft);
-      setBlackoutDraft(emptyBlackout());
-      setDetailsRefresh((key) => key + 1);
-      setToast("Blackout scheduled.");
-    } catch (err) {
-      setBlackoutError(err.data?.error || apiErrorMessage(err));
-    }
-  }
-
-  async function removeBlackout(blackout) {
-    if (!detailsRoom) return;
-    setBlackoutError("");
-    try {
-      await deleteRoomBlackout(blackout.blackout_id);
-      setBlackouts((current) =>
-        current.filter((item) => item.blackout_id !== blackout.blackout_id),
-      );
-      setToast("Blackout removed.");
-    } catch (err) {
-      setBlackoutError(apiErrorMessage(err));
-    }
-  }
-
   function openDetails(room) {
     setDetailsRoomId(room.room_id);
-    setBlackoutDraft(emptyBlackout());
     setDetailsError("");
+  }
+
+  function toggleDetails(room) {
+    if (detailsRoomId === room.room_id) setDetailsRoomId(null);
+    else openDetails(room);
   }
 
   function startEdit(room) {
@@ -668,23 +489,16 @@ export default function RoomControl() {
         .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
     : [];
 
-  const upcomingBlackouts = blackouts
-    .filter((blackout) => String(blackout.end_date).slice(0, 10) >= todayKey())
-    .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
-
   return (
-    <main className="sa-dash">
+    <main className="sa-dash rooms-page">
       <header className="sa-dash-header">
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">Rooms &amp; Amenities</h1>
-          <p className="sa-dash-subtitle">
-            Manage room details, live availability, amenities, and maintenance blackouts.
-          </p>
         </div>
         <div className="sa-dash-header-side">
           <button type="button" className="sa-dash-btn" onClick={() => setCreateOpen(true)}>
-            + Create room
+            Create room
           </button>
         </div>
       </header>
@@ -692,18 +506,33 @@ export default function RoomControl() {
       {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
       {toast && (
         <p className="rooms-toast" role="status">
-          <span aria-hidden="true">✓</span>
           {toast}
         </p>
       )}
 
       <section className="sa-dash-kpis" aria-label="Room metrics">
         {stats.map((stat) => (
-          <article key={stat.label} className="sa-dash-kpi">
+          <button
+            key={stat.key}
+            type="button"
+            className={`sa-dash-kpi sa-dash-kpi--${stat.tone}${
+              availabilityFilter === stat.key ? " is-active" : ""
+            }`}
+            aria-pressed={availabilityFilter === stat.key}
+            onClick={() => {
+              setRoomPage(1);
+              setAvailabilityFilter((current) =>
+                current === stat.key ? "all" : stat.key,
+              );
+            }}
+          >
             <span className="sa-dash-kpi-label">{stat.label}</span>
             <span className="sa-dash-kpi-value">{stat.value}</span>
             <span className="sa-dash-kpi-sub">{stat.sub}</span>
-          </article>
+            <span className="sa-dash-kpi-icon">
+              <Icon name={stat.icon} />
+            </span>
+          </button>
         ))}
       </section>
 
@@ -713,7 +542,10 @@ export default function RoomControl() {
             type="button"
             className="rooms-status-tab"
             aria-pressed={statusFilter === "all"}
-            onClick={() => setStatusFilter("all")}
+            onClick={() => {
+              setRoomPage(1);
+              setStatusFilter("all");
+            }}
           >
             All <i>{rooms.length}</i>
           </button>
@@ -723,7 +555,10 @@ export default function RoomControl() {
               type="button"
               className="rooms-status-tab"
               aria-pressed={statusFilter === status}
-              onClick={() => setStatusFilter(status)}
+              onClick={() => {
+                setRoomPage(1);
+                setStatusFilter(status);
+              }}
             >
               {STATUS_TEXT[status]} <i>{statusCounts[status] ?? 0}</i>
             </button>
@@ -731,47 +566,104 @@ export default function RoomControl() {
         </div>
 
         <div className="rooms-tools">
-          <select
-            className="sa-dash-input rooms-amenity-select"
-            value={amenityFilter}
-            onChange={(event) => setAmenityFilter(event.target.value)}
-            aria-label="Filter by amenity"
-          >
-            <option value="">All amenities</option>
-            {amenityCatalog.map((amenity) => (
-              <option key={amenity} value={amenity}>{amenityLabel(amenity)}</option>
-            ))}
-          </select>
-
           <div className="sa-dash-search rooms-search">
-            <Icon name="users" className="sa-dash-search-icon" />
+            <Icon name="search" className="sa-dash-search-icon" />
             <input
               type="search"
               className="sa-dash-input"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setRoomPage(1);
+                setSearch(event.target.value);
+              }}
               placeholder="Search room, type, or location"
               aria-label="Search rooms"
             />
           </div>
 
-          <button
-            type="button"
-            className="sa-dash-filter-btn"
-            aria-pressed={showDeleted}
-            onClick={() => setShowDeleted((current) => !current)}
-            title="Include soft-deleted rooms"
-          >
-            Show deleted
-          </button>
+          <div className="rooms-filter" ref={filterRef}>
+            <button
+              type="button"
+              className="rooms-filter-btn"
+              aria-expanded={filtersOpen}
+              aria-haspopup="dialog"
+              onClick={() => setFiltersOpen((current) => !current)}
+            >
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="rooms-filter-count">{activeFilterCount}</span>
+              )}
+            </button>
+
+            {filtersOpen && (
+              <div className="rooms-filter-popover" role="dialog" aria-label="Filters">
+                <div className="rooms-filter-section">
+                  <span className="rooms-filter-label">Amenities</span>
+                  <div className="rooms-filter-grid">
+                    {allAmenityOptions.map((amenity) => (
+                      <button
+                        key={amenity}
+                        type="button"
+                        className="rooms-filter-option"
+                        aria-pressed={amenityFilters.includes(amenity)}
+                        onClick={() => toggleAmenityFilter(amenity)}
+                      >
+                        <span className="rooms-filter-box" aria-hidden="true" />
+                        {amenityLabel(amenity)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rooms-filter-divider" />
+
+                <button
+                  type="button"
+                  className="rooms-filter-switch"
+                  role="switch"
+                  aria-checked={showDeleted}
+                  onClick={() => {
+                    setRoomPage(1);
+                    setShowDeleted((current) => !current);
+                  }}
+                >
+                  <span className="rooms-filter-switch-track" aria-hidden="true">
+                    <span className="rooms-filter-switch-thumb" />
+                  </span>
+                  Show deleted
+                </button>
+
+                <div className="rooms-filter-footer">
+                  <button
+                    type="button"
+                    className="rooms-filter-clear"
+                    onClick={clearFilters}
+                    disabled={!hasActiveFilters && !showDeleted}
+                  >
+                    Clear all
+                  </button>
+                  <button
+                    type="button"
+                    className="rooms-filter-done"
+                    onClick={() => setFiltersOpen(false)}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {loading ? (
-        <div className="sa-dash-skeleton-wrap">
-          <div className="sa-dash-skeleton-row" />
-          <div className="sa-dash-skeleton-row" />
-          <div className="sa-dash-skeleton-row" />
+        <div className="rooms-table-wrap">
+          <div className="rooms-skeleton">
+            <div className="rooms-skeleton-row" />
+            <div className="rooms-skeleton-row" />
+            <div className="rooms-skeleton-row" />
+            <div className="rooms-skeleton-row" />
+          </div>
         </div>
       ) : filtered.length === 0 ? (
         <div className="sa-dash-empty">
@@ -780,376 +672,73 @@ export default function RoomControl() {
           <p className="sa-dash-empty-msg">Try another filter or create a new room.</p>
         </div>
       ) : (
-        <div className="room-grid">
-          {filtered.map((room) => {
-            const occupancy = occupancyFor(room, reservations);
-            const amenities = Array.isArray(room.amenities) ? room.amenities : [];
-            return (
-              <article
-                key={room.room_id}
-                className={`room-card${room.is_deleted ? " is-deleted" : ""}`}
-              >
-                <div className="room-card-head">
-                  <div className="room-card-title">
-                    <h3>{room.room_name}</h3>
-                    <span className="room-card-type">{room.room_type || "Uncategorized"}</span>
-                  </div>
-                  <span
-                    className={`sa-dash-badge sa-dash-badge--${
-                      room.is_deleted ? "muted" : STATUS_TONE[room.status] || "muted"
-                    }`}
-                  >
-                    {room.is_deleted ? "Deleted" : STATUS_TEXT[room.status] || room.status}
-                  </span>
-                </div>
-
-                <div className="room-card-meta">
-                  <span>
-                    <Icon name="room" className="room-card-icon" />
-                    {room.location || "No location"}
-                  </span>
-                  <span>
-                    <Icon name="users" className="room-card-icon" />
-                    {room.capacity} seats
-                  </span>
-                </div>
-
-                {room.is_deleted ? (
-                  <p className="room-live room-live--off">
-                    <i aria-hidden="true" />
-                    Hidden from booking
-                  </p>
-                ) : (
-                  <p className={`room-live room-live--${occupancy.tone}`}>
-                    <i aria-hidden="true" />
-                    {occupancy.label}
-                  </p>
-                )}
-
-                <div className="room-card-amenities">
-                  {amenities.slice(0, 4).map((amenity) => (
-                    <span key={amenity} className="room-amenity">{amenityLabel(amenity)}</span>
-                  ))}
-                  {amenities.length > 4 && (
-                    <span className="room-amenity room-amenity--more">+{amenities.length - 4}</span>
-                  )}
-                  {amenities.length === 0 && (
-                    <span className="room-amenity room-amenity--none">No amenities listed</span>
-                  )}
-                </div>
-
-                <div className="room-card-actions">
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    onClick={() => openDetails(room)}
-                  >
-                    Details
-                  </button>
-                  {room.is_deleted ? (
-                    <button
-                      type="button"
-                      className="sa-dash-btn sa-dash-btn--sm"
-                      onClick={() => restoreRoom(room)}
-                      disabled={savingAction}
-                    >
-                      Restore
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="sa-dash-btn sa-dash-btn--sm"
-                        onClick={() => startEdit(room)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="sa-dash-btn sa-dash-btn--sm"
-                        onClick={() =>
-                          askStatus(
-                            room,
-                            room.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
-                          )
-                        }
-                        disabled={savingAction}
-                      >
-                        {room.status === "ACTIVE" ? "Pause" : "Activate"}
-                      </button>
-                      <button
-                        type="button"
-                        className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger"
-                        onClick={() => setPendingDelete(room)}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+        <div className="rooms-table-wrap">
+          <table className="rooms-table">
+            <thead>
+              <tr>
+                <th className="rooms-th-chevron" aria-hidden="true" />
+                <th>Room</th>
+                <th>Status</th>
+                <th>Availability</th>
+                <th>Seats</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleRooms.map((room) => {
+                const occupancy = occupancyFor(room);
+                const expanded = detailsRoomId === room.room_id;
+                return (
+                  <RoomRow
+                    key={room.room_id}
+                    room={room}
+                    occupancy={occupancy}
+                    expanded={expanded}
+                    onToggle={() => toggleDetails(room)}
+                    detail={
+                      expanded ? (
+                        <RoomDetailPanel
+                          room={room}
+                          onEdit={() => startEdit(room)}
+                          onStatus={() =>
+                            askStatus(room, room.status === "ACTIVE" ? "INACTIVE" : "ACTIVE")
+                          }
+                          onDelete={() => setPendingDelete(room)}
+                          onRestore={() => restoreRoom(room)}
+                          savingAction={savingAction}
+                          schedule={detailSchedule}
+                          history={history}
+                          historyLoading={historyLoading}
+                          error={detailsError}
+                          onClose={() => setDetailsRoomId(null)}
+                        />
+                      ) : null
+                    }
+                  />
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
-      <Modal
-        open={Boolean(detailsRoom)}
-        title={detailsRoom ? detailsRoom.room_name : "Room details"}
-        onClose={() => setDetailsRoomId(null)}
-      >
-        {detailsRoom && (
-          <div className="room-detail">
-            <div className="room-detail-head">
-              <div>
-                <p className="room-detail-eyebrow">
-                  Room #{detailsRoom.room_id} · {detailsRoom.room_type || "Uncategorized"}
-                </p>
-                <p className="sa-dash-muted">
-                  {detailsRoom.location || "No location"} · {detailsRoom.capacity} seats
-                </p>
-              </div>
-              <span
-                className={`sa-dash-badge sa-dash-badge--${
-                  detailsRoom.is_deleted ? "muted" : STATUS_TONE[detailsRoom.status] || "muted"
-                }`}
-              >
-                {detailsRoom.is_deleted
-                  ? "Deleted"
-                  : STATUS_TEXT[detailsRoom.status] || detailsRoom.status}
-              </span>
-            </div>
-
-            {detailsError && <p className="sa-dash-panel-error" role="alert">{detailsError}</p>}
-
-            <section>
-              <h3 className="room-section-title">Amenities</h3>
-              <div className="room-card-amenities">
-                {(Array.isArray(detailsRoom.amenities) ? detailsRoom.amenities : []).length ? (
-                  detailsRoom.amenities.map((amenity) => (
-                    <span key={amenity} className="room-amenity">{amenityLabel(amenity)}</span>
-                  ))
-                ) : (
-                  <span className="room-amenity room-amenity--none">No amenities listed</span>
-                )}
-              </div>
-            </section>
-
-            <section>
-              <h3 className="room-section-title">
-                Today&rsquo;s schedule <span className="sa-dash-count-tag">{detailSchedule.length}</span>
-              </h3>
-              {detailSchedule.length ? (
-                <ul className="room-schedule">
-                  {detailSchedule.map((booking) => (
-                    <li key={booking.reservation_id}>
-                      <span className="room-schedule-time">
-                        {fmtTime(booking.start_time)} – {fmtTime(booking.end_time)}
-                      </span>
-                      <span className="room-schedule-main">
-                        {`${booking.first_name ?? ""} ${booking.last_name ?? ""}`.trim() || "Unknown user"}
-                        {booking.purpose ? ` · ${booking.purpose}` : ""}
-                      </span>
-                      <span
-                        className={`sa-dash-badge sa-dash-badge--${
-                          String(booking.status).toUpperCase() === "APPROVED"
-                            ? "active"
-                            : String(booking.status).toUpperCase() === "PENDING"
-                              ? "warning"
-                              : "muted"
-                        }`}
-                      >
-                        {String(booking.status).toLowerCase()}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="sa-dash-muted">No bookings for this room today.</p>
-              )}
-            </section>
-
-            <section>
-              <h3 className="room-section-title">
-                Maintenance blackouts
-                <span className="sa-dash-count-tag">{upcomingBlackouts.length}</span>
-              </h3>
-              {blackoutsLoading ? (
-                <p className="sa-dash-muted">Loading blackouts…</p>
-              ) : upcomingBlackouts.length ? (
-                <ul className="room-blackouts">
-                  {upcomingBlackouts.map((blackout) => (
-                    <li key={blackout.blackout_id}>
-                      <span className="room-blackout-when">
-                        {fmtDate(blackout.start_date)} {fmtTime(blackout.start_time)} →{" "}
-                        {fmtDate(blackout.end_date)} {fmtTime(blackout.end_time)}
-                      </span>
-                      <span className="sa-dash-muted">{blackout.reason}</span>
-                      <button
-                        type="button"
-                        className="sa-dash-link"
-                        onClick={() => removeBlackout(blackout)}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="sa-dash-muted">No upcoming blackouts.</p>
-              )}
-
-              {blackoutError && <p className="room-inline-error" role="alert">{blackoutError}</p>}
-
-              {detailsRoom.status === "INACTIVE" || detailsRoom.is_deleted ? (
-                <p className="sa-dash-muted">
-                  Activate this room before scheduling a maintenance blackout.
-                </p>
-              ) : (
-                <form className="room-blackout-form" onSubmit={addBlackout}>
-                  <div className="room-blackout-row">
-                  <label>
-                    Start date
-                    <input
-                      type="date"
-                      value={blackoutDraft.start_date}
-                      onChange={(event) =>
-                        setBlackoutDraft({ ...blackoutDraft, start_date: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    End date
-                    <input
-                      type="date"
-                      value={blackoutDraft.end_date}
-                      onChange={(event) =>
-                        setBlackoutDraft({ ...blackoutDraft, end_date: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    Start time
-                    <input
-                      type="time"
-                      value={blackoutDraft.start_time}
-                      onChange={(event) =>
-                        setBlackoutDraft({ ...blackoutDraft, start_time: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                  <label>
-                    End time
-                    <input
-                      type="time"
-                      value={blackoutDraft.end_time}
-                      onChange={(event) =>
-                        setBlackoutDraft({ ...blackoutDraft, end_time: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                </div>
-                  <div className="room-blackout-row">
-                    <label className="room-blackout-reason">
-                      Reason
-                      <input
-                        type="text"
-                        value={blackoutDraft.reason}
-                        onChange={(event) =>
-                          setBlackoutDraft({ ...blackoutDraft, reason: event.target.value })
-                        }
-                        placeholder="e.g. Air-conditioning maintenance"
-                        required
-                      />
-                    </label>
-                    <button type="submit" className="sa-dash-btn sa-dash-btn--sm">
-                      Add blackout
-                    </button>
-                  </div>
-                </form>
-              )}
-            </section>
-
-            <section>
-              <h3 className="room-section-title">Change history</h3>
-              {historyLoading ? (
-                <p className="sa-dash-muted">Loading history…</p>
-              ) : history.length ? (
-                <ol className="room-history">
-                  {history.map((entry) => (
-                    <li key={entry.log_id}>
-                      <span className="room-history-dot" aria-hidden="true" />
-                      <strong>{describeChange(entry)}</strong>
-                      <span>
-                        {entry.actor_email || "System"} · {fmtStamp(entry.changed_at)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="sa-dash-muted">No change history recorded yet.</p>
-              )}
-            </section>
-
-            <div className="sa-dash-form-actions">
-              {detailsRoom.is_deleted ? (
-                <button
-                  type="button"
-                  className="sa-dash-btn sa-dash-btn--sm"
-                  onClick={() => restoreRoom(detailsRoom)}
-                  disabled={savingAction}
-                >
-                  Restore room
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    onClick={() => startEdit(detailsRoom)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    onClick={() =>
-                      askStatus(
-                        detailsRoom,
-                        detailsRoom.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
-                      )
-                    }
-                    disabled={savingAction}
-                  >
-                    {detailsRoom.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                  </button>
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger"
-                    onClick={() => {
-                      setPendingDelete(detailsRoom);
-                      setDetailsRoomId(null);
-                    }}
-                  >
-                    Delete room
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className="sa-dash-btn sa-dash-btn--sm"
-                onClick={() => setDetailsRoomId(null)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      {!loading && (
+        <div className="rooms-list-footer">
+          <span>
+            {filtered.length
+              ? `Showing ${(currentRoomPage - 1) * ROOM_PAGE_SIZE + 1}–${Math.min(
+                currentRoomPage * ROOM_PAGE_SIZE,
+                filtered.length,
+              )} of ${filtered.length} rooms`
+              : "No rooms to show"}
+          </span>
+          <PaginationControls
+            page={currentRoomPage}
+            pageCount={roomPageCount}
+            onPageChange={setRoomPage}
+            label="Room list"
+          />
+        </div>
+      )}
 
       <Modal
         open={Boolean(editRoom)}
@@ -1169,7 +758,7 @@ export default function RoomControl() {
             saving={savingRoom}
             typeOptions={typeOptions}
             locationOptions={locationOptions}
-            amenityOptions={amenityCatalog}
+            amenityOptions={allAmenityOptions}
           />
         )}
       </Modal>
@@ -1190,7 +779,7 @@ export default function RoomControl() {
           saving={savingRoom}
           typeOptions={typeOptions}
           locationOptions={locationOptions}
-          amenityOptions={amenityCatalog}
+          amenityOptions={allAmenityOptions}
         />
       </Modal>
 

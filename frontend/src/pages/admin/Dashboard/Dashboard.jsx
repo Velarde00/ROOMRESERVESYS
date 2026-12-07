@@ -10,7 +10,6 @@ const findToday = () => new Date().toLocaleDateString("en-CA");
 const fmt = (h) => `${Math.floor(h) % 12 || 12}:${h % 1 ? "30" : "00"} ${h < 12 ? "AM" : "PM"}`;
 
 const MIX = [
-  { key: "pending", label: "Pending", color: "#f7ad2b" },
   { key: "approved", label: "Approved", color: "#067647" },
   { key: "in use", label: "In use", color: "#175cd3" },
   { key: "completed", label: "Completed", color: "#24563c" },
@@ -121,15 +120,21 @@ function WeekBars({ days, today }) {
 
 export default function AdminDash() {
   const { user } = useAuth();
+  const hasUser = Boolean(user);
+  const collegeId = user?.collegeId ?? user?.college_id ?? null;
+  const isCollegeAdmin = String(user?.role ?? "").toLowerCase() === "admin";
+  const hasCollegeId = collegeId !== null && collegeId !== "";
   const [items, setItems] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [updatedAt, setUpdatedAt] = useState(null);
+  const [agendaPage, setAgendaPage] = useState(0);
 
   const clockLabel = useClock();
 
   useEffect(() => {
+    if (!hasUser) return undefined;
+
     let stopped = false;
 
     const loadDashboard = async (initial = false) => {
@@ -137,9 +142,18 @@ export default function AdminDash() {
         if (initial) setLoading(true);
         setLoadError("");
 
+        if (isCollegeAdmin && !hasCollegeId) {
+          setItems([]);
+          setRooms([]);
+          throw new Error("Your admin account is not assigned to a college.");
+        }
+
+        const roomUrl = isCollegeAdmin
+          ? `${API_URL}/rooms?college_id=${encodeURIComponent(collegeId)}`
+          : `${API_URL}/rooms`;
         const [reservationRes, roomRes] = await Promise.all([
           fetch(`${API_URL}/reservations`, { credentials: "include" }),
-          fetch(`${API_URL}/rooms`, { credentials: "include" }),
+          fetch(roomUrl, { credentials: "include" }),
         ]);
 
         if (!reservationRes.ok || !roomRes.ok) {
@@ -155,8 +169,18 @@ export default function AdminDash() {
 
         if (stopped) return;
 
+        const scopeCollege = (rows) => {
+          if (!isCollegeAdmin) return rows;
+
+          return rows.filter(
+            (row) => row.collegeId !== null
+              && row.collegeId !== undefined
+              && String(row.collegeId) === String(collegeId),
+          );
+        };
+
         setItems(
-          reservations.map((r) => ({
+          scopeCollege(reservations.map((r) => ({
             id: r.reservation_id,
             requester: `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() || "Unknown user",
             code: String(r.room_code ?? r.code ?? r.room_id),
@@ -166,20 +190,21 @@ export default function AdminDash() {
             purpose: r.purpose ?? "",
             people: r.attendee_count ?? 0,
             status: String(r.status ?? "").toLowerCase(),
-          })),
+            collegeId: r.college_id ?? null,
+          }))),
         );
 
         setRooms(
-          roomList.map((r) => ({
+          scopeCollege(roomList.map((r) => ({
             id: r.room_id,
             code: String(r.room_code ?? r.code ?? r.room_id),
             name: r.room_name ?? r.name ?? `Room ${r.room_id}`,
             location: r.location ?? r.building ?? "",
             active: String(r.status ?? "").toUpperCase() === "ACTIVE",
-          })),
+            collegeId: r.college_id ?? null,
+          }))),
         );
 
-        setUpdatedAt(new Date());
       } catch (error) {
         if (!stopped) {
           console.error("Dashboard loading error:", error);
@@ -197,7 +222,7 @@ export default function AdminDash() {
       stopped = true;
       clearInterval(intervalId);
     };
-  }, []);
+  }, [hasUser, isCollegeAdmin, hasCollegeId, collegeId]);
 
   const now = new Date();
   const today = findToday();
@@ -233,6 +258,7 @@ export default function AdminDash() {
     ...slice,
     count: enriched.filter((r) => r.s === slice.key).length,
   }));
+  const mixTotal = mix.reduce((sum, slice) => sum + slice.count, 0);
 
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(now);
@@ -256,40 +282,43 @@ export default function AdminDash() {
       ).length,
     }))
     .sort((a, b) => b.count - a.count)
-    .slice(0, 5);
+    .slice(0, 10);
   const busiestRoomCount = Math.max(1, ...roomUsage.map((room) => room.count));
 
   const agenda = todays
     .filter((r) => ["approved", "in use"].includes(r.s))
-    .sort((a, b) => a.start - b.start)
-    .slice(0, 5);
+    .sort((a, b) => a.start - b.start);
+
+  const AGENDA_PAGE_SIZE = 5;
+  const agendaPages = Math.max(1, Math.ceil(agenda.length / AGENDA_PAGE_SIZE));
+  const agendaPageSafe = Math.min(agendaPage, agendaPages - 1);
+  const agendaPageItems = agenda.slice(
+    agendaPageSafe * AGENDA_PAGE_SIZE,
+    (agendaPageSafe + 1) * AGENDA_PAGE_SIZE,
+  );
 
   const stats = [
     {
       label: "Pending requests",
       value: pending.length,
-      sub: pending.length ? "Needs your review" : "All cleared",
       flag: pending.length ? "warning" : "active",
       icon: "document",
     },
     {
       label: "Bookings today",
       value: todays.length,
-      sub: `${inUseNow.length} in use right now`,
       flag: "info",
       icon: "calendar",
     },
     {
       label: "Rooms open now",
       value: `${openRooms}/${activeRooms.length}`,
-      sub: `${activeRooms.length - openRooms} occupied · ${rooms.length - activeRooms.length} inactive`,
       flag: "muted",
       icon: "room",
     },
     {
       label: "Approval rate",
       value: approvalRate === null ? "—" : `${approvalRate}%`,
-      sub: `${decided.length} decided requests`,
       flag: approvalRate !== null && approvalRate >= 70 ? "active" : "warning",
       icon: "analytics",
     },
@@ -300,43 +329,31 @@ export default function AdminDash() {
       to: "/admin/manage-reservations",
       icon: "calendar",
       title: "Review pending",
-      hint: `${pending.length} awaiting approval`,
       tone: "gold",
     },
     {
       to: "/admin/manage-rooms",
       icon: "room",
       title: "Manage rooms",
-      hint: `${rooms.length} rooms configured`,
       tone: "green",
     },
     {
       to: "/admin/student-verifications",
       icon: "document",
       title: "COR queue",
-      hint: "Verify student records",
       tone: "blue",
     },
     {
       to: "/admin/faculty-approvals",
       icon: "profile",
       title: "Faculty approvals",
-      hint: "Review faculty accounts",
       tone: "violet",
     },
     {
       to: "/admin/users",
       icon: "users",
       title: "User control",
-      hint: "Manage accounts",
       tone: "neutral",
-    },
-    {
-      to: "/admin/audit-logs",
-      icon: "logs",
-      title: "Audit logs",
-      hint: "Track admin activity",
-      tone: "teal",
     },
   ];
 
@@ -351,9 +368,6 @@ export default function AdminDash() {
             <span className="sa-dash-eyebrow-time" aria-label="Current time">{clockLabel}</span>
           </p>
           <h1 className="sa-dash-title">Welcome back, {user?.firstName || "Admin"}</h1>
-          <p className="sa-dash-subtitle">
-            Here is how your rooms and reservations are shaping up today.
-          </p>
         </div>
       </header>
 
@@ -370,7 +384,6 @@ export default function AdminDash() {
             <span className="sa-dash-kpi-icon" aria-hidden="true"><Icon name={stat.icon} /></span>
             <span className="sa-dash-kpi-label">{stat.label}</span>
             <span className="sa-dash-kpi-value">{stat.value}</span>
-            <span className="sa-dash-kpi-sub">{stat.sub}</span>
           </article>
         ))}
       </section>
@@ -419,7 +432,6 @@ export default function AdminDash() {
               </span>
               <span className="sa-dash-action-text">
                 <strong>{action.title}</strong>
-                <small>{action.hint}</small>
               </span>
               <span className="sa-dash-action-arrow" aria-hidden="true">→</span>
             </Link>
@@ -437,10 +449,10 @@ export default function AdminDash() {
           <article className="sa-dash-card sa-dash-card--mix">
             <div className="sa-dash-card-head">
               <h3>Booking mix</h3>
-              <span className="sa-dash-count-tag">{items.length} total</span>
+              <span className="sa-dash-count-tag">{mixTotal} total</span>
             </div>
-            {items.length ? (
-              <BookingDonut mix={mix} total={items.length} />
+            {mixTotal ? (
+              <BookingDonut mix={mix} total={mixTotal} />
             ) : (
               <p className="sa-dash-empty-msg">No reservations yet.</p>
             )}
@@ -490,7 +502,7 @@ export default function AdminDash() {
             </div>
             {agenda.length ? (
               <ul className="sa-dash-agenda">
-                {agenda.map((reservation) => {
+                {agendaPageItems.map((reservation) => {
                   const room = byCode[reservation.code];
                   return (
                     <li key={reservation.id} className="sa-dash-agenda-item">
@@ -521,16 +533,31 @@ export default function AdminDash() {
                 <p className="sa-dash-empty-msg">Approved bookings will appear here as they come in.</p>
               </div>
             )}
+            {(
+              <div className="sa-dash-agenda-pager">
+                <button
+                  type="button"
+                  onClick={() => setAgendaPage((p) => Math.max(0, p - 1))}
+                  disabled={agendaPageSafe === 0}
+                >
+                  Prev
+                </button>
+                <span>
+                  Page {agendaPageSafe + 1} of {agendaPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAgendaPage((p) => Math.min(agendaPages - 1, p + 1))}
+                  disabled={agendaPageSafe >= agendaPages - 1}
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </article>
         </div>
       </section>
 
-      {updatedAt && (
-        <p className="sa-dash-footnote">
-          <span className="sa-dash-live-dot" aria-hidden="true" />
-          Live · updated {updatedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-        </p>
-      )}
     </main>
   );
 }

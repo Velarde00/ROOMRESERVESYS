@@ -77,7 +77,6 @@ export default function Semesters() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">Semesters</h1>
-          <p className="sa-dash-subtitle">Create and manage academic semesters.</p>
         </div>
         <div className="sa-dash-header-actions">
           <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => setDraft(blank)}>

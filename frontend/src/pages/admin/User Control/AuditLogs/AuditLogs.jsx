@@ -43,7 +43,6 @@ export default function AuditLogs() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">Audit Logs</h1>
-          <p className="sa-dash-subtitle">Administrator activity recorded by the server.</p>
         </div>
       </header>
 

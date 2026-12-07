@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import Icon from "@/components/Icon.jsx";
 import api, { apiErrorMessage } from "@/services/api.js";
@@ -36,6 +36,7 @@ export default function UserControl() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const loadInFlightRef = useRef(false);
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
@@ -45,12 +46,15 @@ export default function UserControl() {
   const [page, setPage] = useState(1);
 
   const [selectedId, setSelectedId] = useState(null);
+  const detailRef = useRef(null);
   const [checkedIds, setCheckedIds] = useState(() => new Set());
   const [pendingAction, setPendingAction] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ background = false } = {}) => {
+    if (loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
+    if (!background) setLoading(true);
     setError("");
     try {
       const data = await api("/users");
@@ -60,7 +64,8 @@ export default function UserControl() {
     } catch (err) {
       setError(apiErrorMessage(err));
     } finally {
-      setLoading(false);
+      loadInFlightRef.current = false;
+      if (!background) setLoading(false);
     }
   }, []);
 
@@ -69,6 +74,21 @@ export default function UserControl() {
       await load();
     };
     void run();
+    const refreshInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void load({ background: true });
+      }
+    }, 30000);
+    const refreshOnVisible = () => {
+      if (document.visibilityState === "visible") {
+        void load({ background: true });
+      }
+    };
+    document.addEventListener("visibilitychange", refreshOnVisible);
+    return () => {
+      window.clearInterval(refreshInterval);
+      document.removeEventListener("visibilitychange", refreshOnVisible);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -133,6 +153,12 @@ export default function UserControl() {
     [users, selectedId],
   );
 
+  useEffect(() => {
+    if (selectedId === null || !window.matchMedia("(max-width: 700px)").matches) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    detailRef.current?.scrollIntoView({ behavior, block: "start" });
+  }, [selectedId]);
+
   const checkedUsers = useMemo(
     () => users.filter((user) => checkedIds.has(user.id)),
     [users, checkedIds],
@@ -146,6 +172,14 @@ export default function UserControl() {
   const selectedSuspended = checkedUsers.filter((user) => accountStatusOf(user) === "SUSPENDED");
 
   const resetPage = () => setPage(1);
+
+  const returnToDirectory = () => {
+    setSelectedId(null);
+    if (window.matchMedia("(max-width: 700px)").matches) {
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      window.scrollTo({ top: 0, behavior });
+    }
+  };
 
   const toggleChecked = (id) => {
     setCheckedIds((current) => {
@@ -247,19 +281,13 @@ export default function UserControl() {
     : "";
 
   return (
-    <main className="sa-dash">
+    <main className={`sa-dash uc-page${selectedId !== null ? " uc-page--detail" : ""}`}>
       <header className="sa-dash-header">
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">User Control</h1>
-          <p className="sa-dash-subtitle">
-            COR-verified students and faculty in your college, with account access control in one place.
-          </p>
         </div>
         <div className="sa-dash-header-side">
-          <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => void load()} disabled={loading}>
-            {loading ? "Refreshing…" : "Refresh directory"}
-          </button>
           {lastUpdated && (
             <span className="sa-dash-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
@@ -306,6 +334,15 @@ export default function UserControl() {
           <div className="uc-directory-head">
             <h2 className="uc-directory-title">Directory</h2>
             <span className="sa-dash-count-tag">{filtered.length} shown</span>
+            <label className="uc-mobile-select-all">
+              <input
+                type="checkbox"
+                checked={allVisibleChecked}
+                onChange={toggleAllVisible}
+                aria-label="Select all visible users"
+              />
+              <span>Select all on this page</span>
+            </label>
           </div>
 
           <div className="uc-toolbar">
@@ -553,7 +590,7 @@ export default function UserControl() {
           )}
         </section>
 
-        <aside className="uc-detail" aria-label="User details">
+        <aside className="uc-detail" aria-label="User details" ref={detailRef}>
           {!selectedUser ? (
             <div className="uc-detail-empty">
               <Icon name="profile" className="sa-dash-empty-icon" />
@@ -564,6 +601,13 @@ export default function UserControl() {
             </div>
           ) : (
             <>
+              <button
+                type="button"
+                className="uc-detail-back"
+                onClick={returnToDirectory}
+              >
+                Back to directory
+              </button>
               <header className="uc-detail-head">
                 <div className="uc-detail-title">
                   <p className="uc-detail-eyebrow">

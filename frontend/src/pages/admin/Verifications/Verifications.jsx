@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/useAuth.js";
 import Icon from "@/components/Icon.jsx";
 import { apiErrorMessage } from "@/services/api.js";
@@ -64,6 +64,7 @@ export default function AdminVerifications() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const loadInFlightRef = useRef(false);
 
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [search, setSearch] = useState("");
@@ -73,6 +74,7 @@ export default function AdminVerifications() {
   const [page, setPage] = useState(1);
 
   const [selectedId, setSelectedId] = useState(null);
+  const reviewRef = useRef(null);
   const [documents, setDocuments] = useState([]);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [documentsError, setDocumentsError] = useState("");
@@ -83,8 +85,10 @@ export default function AdminVerifications() {
   const [sending, setSending] = useState(false);
   const [reviewError, setReviewError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ background = false } = {}) => {
+    if (loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
+    if (!background) setLoading(true);
     setError("");
     try {
       const collegeId = user?.college_id || null;
@@ -95,15 +99,31 @@ export default function AdminVerifications() {
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
-      setLoading(false);
+      loadInFlightRef.current = false;
+      if (!background) setLoading(false);
     }
   }, [user]);
 
   useEffect(() => {
-    const run = async () => {
+    const runInitialLoad = async () => {
       await load();
     };
-    void run();
+    void runInitialLoad();
+    const refreshInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void load({ background: true });
+      }
+    }, 30000);
+    const refreshOnVisible = () => {
+      if (document.visibilityState === "visible") {
+        void load({ background: true });
+      }
+    };
+    document.addEventListener("visibilitychange", refreshOnVisible);
+    return () => {
+      window.clearInterval(refreshInterval);
+      document.removeEventListener("visibilitychange", refreshOnVisible);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -133,6 +153,11 @@ export default function AdminVerifications() {
     return () => {
       active = false;
     };
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!selectedId || !window.matchMedia("(max-width: 700px)").matches) return;
+    reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [selectedId]);
 
   useEffect(() => {
@@ -224,6 +249,12 @@ export default function AdminVerifications() {
     setReviewError("");
   };
 
+  const returnToQueue = () => {
+    setSelectedId(null);
+    setPreview(null);
+    setReviewError("");
+  };
+
   const review = async (decision) => {
     if (!selected) return;
     if (decision === "REJECTED" && !remarks.trim()) {
@@ -303,19 +334,13 @@ export default function AdminVerifications() {
   };
 
   return (
-    <main className="sa-dash">
+    <main className={`sa-dash cor-page${selectedId ? " cor-page--review" : ""}`}>
       <header className="sa-dash-header">
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">College Administration</p>
           <h1 className="sa-dash-title">Student COR Queue</h1>
-          <p className="sa-dash-subtitle">
-            Review COR submissions oldest-first, inspect uploads, and record a decision without leaving the queue.
-          </p>
         </div>
         <div className="sa-dash-header-side">
-          <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => void load()} disabled={loading}>
-            {loading ? "Refreshing…" : "Refresh queue"}
-          </button>
           {lastUpdated && (
             <span className="sa-dash-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
@@ -566,7 +591,13 @@ export default function AdminVerifications() {
           )}
         </section>
 
-        <aside className="cor-review" aria-label="Review panel">
+        <aside ref={reviewRef} className="cor-review" aria-label="Review panel">
+          {selectedId && (
+            <button type="button" className="cor-mobile-back" onClick={returnToQueue}>
+              <Icon name="chevron" className="cor-back-icon" />
+              <span>Back to COR queue</span>
+            </button>
+          )}
           {!selected ? (
             <div className="cor-review-empty">
               <Icon name="document" className="sa-dash-empty-icon" />

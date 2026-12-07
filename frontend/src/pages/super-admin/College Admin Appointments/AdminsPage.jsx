@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
+import useLivePolling from "@/hooks/useLivePolling.js";
 import {
   getAllColleges,
   getCollegeAdmins,
@@ -67,6 +68,7 @@ function AccessBadge({ active }) {
 
 export default function AdminsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [admins, setAdmins] = useState([]);
   const [colleges, setColleges] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -77,7 +79,10 @@ export default function AdminsPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [collegeFilter, setCollegeFilter] = useState("");
+  const [collegeFilter, setCollegeFilter] = useState(() => {
+    const collegeParam = searchParams.get("college");
+    return collegeParam && /^\d+$/.test(collegeParam) ? collegeParam : "";
+  });
   const [sortOrder, setSortOrder] = useState("name");
   const [page, setPage] = useState(1);
 
@@ -96,15 +101,18 @@ export default function AdminsPage() {
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState("");
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ background = false } = {}) => {
     const requestId = ++loadRequestId.current;
-    setLoading(true);
-    setError("");
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const [adminsData, collegesData] = await Promise.all([getCollegeAdmins(), getAllColleges()]);
       if (requestId !== loadRequestId.current) return;
       setAdmins(Array.isArray(adminsData) ? adminsData : []);
       setColleges(Array.isArray(collegesData) ? collegesData : []);
+      setError("");
       setLastUpdated(new Date());
     } catch (err) {
       if (requestId !== loadRequestId.current) return;
@@ -120,6 +128,11 @@ export default function AdminsPage() {
     };
     void run();
   }, [loadData]);
+
+  useLivePolling({
+    poll: () => loadData({ background: true }),
+    paused: showAssignModal || showReassignModal || accessTarget !== null || saving,
+  });
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -416,15 +429,9 @@ export default function AdminsPage() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">Super Admin</p>
           <h1 className="sa-dash-title">College Administrators</h1>
-          <p className="sa-dash-subtitle">
-            Appoint administrators, keep every college covered, and manage access across the university.
-          </p>
         </div>
         <div className="sa-dash-header-side">
           <div className="caa-header-actions">
-            <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => void loadData()} disabled={loading}>
-              {loading ? "Refreshing…" : "Refresh"}
-            </button>
             <button type="button" className="sa-dash-btn" onClick={() => navigate("/super-admin/create-admin")}>
               Create admin
             </button>

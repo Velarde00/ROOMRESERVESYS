@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "@/components/Icon.jsx";
+import useLivePolling from "@/hooks/useLivePolling.js";
 import Modal from "@/components/Modal.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import {
@@ -9,9 +10,6 @@ import {
   updateSharedVenueStatus,
   deleteSharedVenue,
   restoreSharedVenue,
-  getRoomBlackouts,
-  createRoomBlackout,
-  deleteRoomBlackout,
   getEntityHistory,
 } from "@/services/superAdminService.js";
 import { apiErrorMessage } from "@/services/api.js";
@@ -104,23 +102,6 @@ function formatDateTime(value) {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-function todayString() {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-}
-
-function emptyBlackout() {
-  const today = todayString();
-  return {
-    start_date: today,
-    end_date: today,
-    start_time: "08:00",
-    end_time: "17:00",
-    reason: "",
-  };
 }
 
 function historyTitle(action) {
@@ -447,42 +428,26 @@ function VenueGrid({ venues, onOpen, onEdit, onDelete, onRestore, restoreSavingI
   );
 }
 
-function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statusSaving, restoreSaving, onToast }) {
+function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statusSaving, restoreSaving }) {
   const [tab, setTab] = useState("overview");
-  const [blackouts, setBlackouts] = useState([]);
-  const [blackoutsLoading, setBlackoutsLoading] = useState(true);
-  const [blackoutsError, setBlackoutsError] = useState("");
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState("");
-  const [blackoutForm, setBlackoutForm] = useState(emptyBlackout);
-  const [blackoutErrors, setBlackoutErrors] = useState({});
-  const [blackoutSaving, setBlackoutSaving] = useState(false);
-  const [deletingBlackoutId, setDeletingBlackoutId] = useState(null);
 
   useEffect(() => {
     let active = true;
     const run = async () => {
-      setBlackoutsLoading(true);
       setHistoryLoading(true);
-      setBlackoutsError("");
       setHistoryError("");
       try {
-        const [blackoutData, historyData] = await Promise.all([
-          getRoomBlackouts(venue.room_id),
-          getEntityHistory("rooms", venue.room_id),
-        ]);
+        const historyData = await getEntityHistory("rooms", venue.room_id);
         if (!active) return;
-        setBlackouts(Array.isArray(blackoutData?.blackouts) ? blackoutData.blackouts : []);
         setHistory(Array.isArray(historyData?.history) ? historyData.history : []);
       } catch (err) {
         if (!active) return;
-        const message = apiErrorMessage(err);
-        setBlackoutsError(message);
-        setHistoryError(message);
+        setHistoryError(apiErrorMessage(err));
       } finally {
         if (active) {
-          setBlackoutsLoading(false);
           setHistoryLoading(false);
         }
       }
@@ -492,72 +457,6 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
       active = false;
     };
   }, [venue.room_id]);
-
-  const validateBlackout = () => {
-    const errors = {};
-    if (!blackoutForm.start_date) errors.start_date = "Start date is required.";
-    if (!blackoutForm.end_date) errors.end_date = "End date is required.";
-    if (blackoutForm.start_date && blackoutForm.end_date && blackoutForm.end_date < blackoutForm.start_date) {
-      errors.end_date = "End date must be on or after start date.";
-    }
-    if (!blackoutForm.start_time) errors.start_time = "Start time is required.";
-    if (!blackoutForm.end_time) errors.end_time = "End time is required.";
-    if (
-      blackoutForm.start_date
-      && blackoutForm.end_date
-      && blackoutForm.start_date === blackoutForm.end_date
-      && blackoutForm.start_time
-      && blackoutForm.end_time
-      && blackoutForm.start_time >= blackoutForm.end_time
-    ) {
-      errors.end_time = "End time must be later than start time.";
-    }
-    if (!blackoutForm.reason.trim()) errors.reason = "Reason is required.";
-    return errors;
-  };
-
-  const handleAddBlackout = async (event) => {
-    event.preventDefault();
-    const nextErrors = validateBlackout();
-    setBlackoutErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-    setBlackoutSaving(true);
-    try {
-      const data = await createRoomBlackout(venue.room_id, {
-        ...blackoutForm,
-        reason: blackoutForm.reason.trim(),
-      });
-      const created = { ...data.blackout, created_by_name: "You" };
-      setBlackouts((prev) => [...prev, created].sort((a, b) => (
-        `${a.start_date} ${a.start_time}`.localeCompare(`${b.start_date} ${b.start_time}`)
-      )));
-      setBlackoutForm((prev) => ({
-        ...emptyBlackout(),
-        start_date: prev.start_date,
-        end_date: prev.end_date,
-      }));
-      onToast({ tone: "success", message: "Blackout scheduled." });
-    } catch (err) {
-      setBlackoutErrors({ submit: apiErrorMessage(err) });
-    } finally {
-      setBlackoutSaving(false);
-    }
-  };
-
-  const handleDeleteBlackout = async (blackout) => {
-    if (deletingBlackoutId) return;
-    setDeletingBlackoutId(blackout.blackout_id);
-    setBlackoutErrors({});
-    try {
-      await deleteRoomBlackout(blackout.blackout_id);
-      setBlackouts((prev) => prev.filter((item) => item.blackout_id !== blackout.blackout_id));
-      onToast({ tone: "success", message: "Blackout removed." });
-    } catch (err) {
-      setBlackoutErrors({ submit: apiErrorMessage(err) });
-    } finally {
-      setDeletingBlackoutId(null);
-    }
-  };
 
   return (
     <div className="sv-detail">
@@ -576,16 +475,6 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
           onClick={() => setTab("overview")}
         >
           Overview
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "blackouts"}
-          className={tab === "blackouts" ? "is-active" : undefined}
-          onClick={() => setTab("blackouts")}
-        >
-          Blackouts
-          {blackouts.length > 0 && <span className="sv-tab-count">{blackouts.length}</span>}
         </button>
         <button
           type="button"
@@ -656,137 +545,6 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
               </button>
             )}
           </div>
-        </div>
-      )}
-
-      {tab === "blackouts" && (
-        <div className="sv-tab-panel">
-          {blackoutsLoading ? (
-            <p className="sa-dash-muted">Loading blackout schedules…</p>
-          ) : blackoutsError ? (
-            <p className="sa-dash-form-alert" role="alert">{blackoutsError}</p>
-          ) : blackouts.length === 0 ? (
-            <p className="sa-dash-muted">No blackout schedules for this venue.</p>
-          ) : (
-            <div className="sv-blackout-list">
-              {blackouts.map((blackout) => (
-                <div key={blackout.blackout_id} className="sv-blackout-item">
-                  <div className="sv-blackout-main">
-                    <div className="sv-blackout-dates">
-                      <strong>{formatDate(blackout.start_date)}</strong>
-                      <span aria-hidden="true">→</span>
-                      <strong>{formatDate(blackout.end_date)}</strong>
-                    </div>
-                    <div className="sv-blackout-meta">
-                      <span>{blackout.start_time}–{blackout.end_time}</span>
-                      {blackout.created_by_name && <span>by {blackout.created_by_name}</span>}
-                    </div>
-                    <p className="sv-blackout-reason">{blackout.reason}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger"
-                    disabled={deletingBlackoutId === blackout.blackout_id}
-                    onClick={() => handleDeleteBlackout(blackout)}
-                  >
-                    {deletingBlackoutId === blackout.blackout_id ? "Removing…" : "Remove"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {venue.is_deleted ? (
-            <p className="sa-dash-muted">Restore this venue before scheduling blackouts.</p>
-          ) : venue.status === "INACTIVE" ? (
-            <p className="sa-dash-muted">Set this venue to Active or Maintenance before scheduling blackouts.</p>
-          ) : (
-            <form className="sv-blackout-form" onSubmit={handleAddBlackout} noValidate>
-              <div className="sv-blackout-form-head">
-                <h4>Schedule a blackout</h4>
-                <span className="sa-dash-muted">Block this venue for maintenance or events.</span>
-              </div>
-
-              {blackoutErrors.submit && (
-                <div className="sa-dash-form-alert" role="alert">{blackoutErrors.submit}</div>
-              )}
-
-              <div className="sa-dash-field-row">
-                <div className="sa-dash-field">
-                  <label htmlFor="bo-start-date">Start date <span aria-hidden="true">*</span></label>
-                  <input
-                    id="bo-start-date"
-                    type="date"
-                    value={blackoutForm.start_date}
-                    onChange={(event) => setBlackoutForm((prev) => ({ ...prev, start_date: event.target.value }))}
-                    aria-invalid={Boolean(blackoutErrors.start_date)}
-                    disabled={blackoutSaving}
-                  />
-                  {blackoutErrors.start_date && <p className="sa-dash-field-error">{blackoutErrors.start_date}</p>}
-                </div>
-                <div className="sa-dash-field">
-                  <label htmlFor="bo-end-date">End date <span aria-hidden="true">*</span></label>
-                  <input
-                    id="bo-end-date"
-                    type="date"
-                    value={blackoutForm.end_date}
-                    onChange={(event) => setBlackoutForm((prev) => ({ ...prev, end_date: event.target.value }))}
-                    aria-invalid={Boolean(blackoutErrors.end_date)}
-                    disabled={blackoutSaving}
-                  />
-                  {blackoutErrors.end_date && <p className="sa-dash-field-error">{blackoutErrors.end_date}</p>}
-                </div>
-              </div>
-
-              <div className="sa-dash-field-row">
-                <div className="sa-dash-field">
-                  <label htmlFor="bo-start-time">Start time <span aria-hidden="true">*</span></label>
-                  <input
-                    id="bo-start-time"
-                    type="time"
-                    value={blackoutForm.start_time}
-                    onChange={(event) => setBlackoutForm((prev) => ({ ...prev, start_time: event.target.value }))}
-                    aria-invalid={Boolean(blackoutErrors.start_time)}
-                    disabled={blackoutSaving}
-                  />
-                  {blackoutErrors.start_time && <p className="sa-dash-field-error">{blackoutErrors.start_time}</p>}
-                </div>
-                <div className="sa-dash-field">
-                  <label htmlFor="bo-end-time">End time <span aria-hidden="true">*</span></label>
-                  <input
-                    id="bo-end-time"
-                    type="time"
-                    value={blackoutForm.end_time}
-                    onChange={(event) => setBlackoutForm((prev) => ({ ...prev, end_time: event.target.value }))}
-                    aria-invalid={Boolean(blackoutErrors.end_time)}
-                    disabled={blackoutSaving}
-                  />
-                  {blackoutErrors.end_time && <p className="sa-dash-field-error">{blackoutErrors.end_time}</p>}
-                </div>
-              </div>
-
-              <div className="sa-dash-field">
-                <label htmlFor="bo-reason">Reason <span aria-hidden="true">*</span></label>
-                <input
-                  id="bo-reason"
-                  type="text"
-                  maxLength={100}
-                  placeholder="e.g. Annual maintenance"
-                  value={blackoutForm.reason}
-                  onChange={(event) => setBlackoutForm((prev) => ({ ...prev, reason: event.target.value }))}
-                  aria-invalid={Boolean(blackoutErrors.reason)}
-                  disabled={blackoutSaving}
-                />
-                {blackoutErrors.reason && <p className="sa-dash-field-error">{blackoutErrors.reason}</p>}
-              </div>
-
-              <div className="sv-form-actions">
-                <button type="submit" className="sa-dash-btn sa-dash-btn--sm" disabled={blackoutSaving}>
-                  {blackoutSaving ? "Scheduling…" : "Schedule blackout"}
-                </button>
-              </div>
-            </form>
-          )}
         </div>
       )}
 
@@ -877,14 +635,17 @@ export default function SharedVenuesPage() {
   const [restoreSavingId, setRestoreSavingId] = useState(null);
   const [toast, setToast] = useState(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ background = false } = {}) => {
     const requestId = ++loadRequestId.current;
-    setLoading(true);
-    setError("");
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await getSharedVenues(showDeleted ? { include_deleted: "true" } : {});
       if (requestId !== loadRequestId.current) return;
       setVenues(Array.isArray(data) ? data : []);
+      setError("");
       setLastUpdated(new Date());
     } catch (err) {
       if (requestId !== loadRequestId.current) return;
@@ -898,6 +659,18 @@ export default function SharedVenuesPage() {
     const run = async () => { await loadData(); };
     run();
   }, [loadData]);
+
+  useLivePolling({
+    poll: () => loadData({ background: true }),
+    paused:
+      showFormModal ||
+      deleteTarget !== null ||
+      pendingStatus !== null ||
+      pendingSave !== null ||
+      formSaving ||
+      deleteSaving ||
+      statusSaving,
+  });
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -1264,9 +1037,6 @@ export default function SharedVenuesPage() {
         <div className="sa-dash-header-main">
           <p className="sa-dash-eyebrow">Super Admin</p>
           <h1 className="sa-dash-title">Shared University Venues</h1>
-          <p className="sa-dash-subtitle">
-            Manage university-wide shared venues such as the auditorium, gymnasium, and central library AVR.
-          </p>
         </div>
         <div className="sa-dash-header-side">
           {lastUpdated && (
@@ -1282,15 +1052,14 @@ export default function SharedVenuesPage() {
         </div>
       </header>
 
-      {error && (
+      {error && venues.length === 0 ? (
         <div className="sa-dash-error-shell">
           <EmptyState title="Shared venues unavailable" message={error} />
-          <button type="button" className="sa-dash-btn" onClick={loadData}>Retry</button>
+          <button type="button" className="sa-dash-btn" onClick={() => loadData()}>Retry</button>
         </div>
-      )}
-
-      {!error && (
+      ) : (
         <>
+          {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
           <section className="sa-dash-kpis" aria-label="Venue summary">
             <div className="sa-dash-kpi">
               <span className="sa-dash-kpi-label">Total venues</span>
@@ -1519,7 +1288,6 @@ export default function SharedVenuesPage() {
             onStatusChange={(targetVenue, status) => setPendingStatus({ venue: targetVenue, status })}
             statusSaving={statusSaving}
             restoreSaving={restoreSavingId === detailVenue.room_id}
-            onToast={setToast}
           />
         )}
       </Modal>
