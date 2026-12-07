@@ -247,13 +247,24 @@ export default function AdminsPage() {
     [appointedAdmins],
   );
 
+  const superAdminUserIds = useMemo(
+    () => new Set(superAdmins.map((admin) => admin.user_id)),
+    [superAdmins],
+  );
+
   const candidatePool = useMemo(
     () =>
       candidates.filter((candidate) => {
         const role = String(candidate.role_name || candidate.role || "").toUpperCase();
-        return role === "ADMIN" && !assignedUserIds.has(candidate.user_id);
+        const status = String(candidate.account_status || "ACTIVE").toUpperCase();
+        return (
+          ["ADMIN", "FACULTY"].includes(role) &&
+          status === "ACTIVE" &&
+          !assignedUserIds.has(candidate.user_id) &&
+          !superAdminUserIds.has(candidate.user_id)
+        );
       }),
-    [candidates, assignedUserIds],
+    [candidates, assignedUserIds, superAdminUserIds],
   );
 
   const candidateResults = useMemo(() => {
@@ -885,26 +896,28 @@ export default function AdminsPage() {
             {modalError && <div className="sa-dash-form-alert" role="alert">{modalError}</div>}
 
             <div className="sa-dash-field">
-              <label htmlFor="caa-user-search">Administrator account</label>
+              <label htmlFor="caa-user-search">Faculty or administrator account</label>
               <input
                 id="caa-user-search"
                 type="text"
-                placeholder="Search unassigned ADMIN accounts by name or email…"
+                placeholder="Search active Faculty or unassigned Admin accounts by name or email…"
                 value={userSearchQuery}
                 onChange={(event) => setUserSearchQuery(event.target.value)}
                 disabled={saving}
                 autoComplete="off"
               />
               {candidatesLoading ? (
-                <span className="sa-dash-field-hint">Loading administrator accounts…</span>
+                <span className="sa-dash-field-hint">Loading eligible accounts…</span>
               ) : candidatePool.length === 0 ? (
                 <span className="sa-dash-field-hint">
-                  Every ADMIN account is already appointed to a college.
+                  No eligible Faculty or unassigned Admin accounts are available.
                 </span>
               ) : userSearchQuery.trim().length < 2 ? (
-                <span className="sa-dash-field-hint">Type at least 2 characters to search.</span>
+                <span className="sa-dash-field-hint">
+                  Type at least 2 characters to search. Appointing a Faculty member automatically promotes them to College Admin.
+                </span>
               ) : candidateResults.length === 0 ? (
-                <span className="sa-dash-field-hint">No unassigned ADMIN account matches that search.</span>
+                <span className="sa-dash-field-hint">No eligible Faculty or unassigned Admin account matches that search.</span>
               ) : null}
 
               {selectedCandidate && (
@@ -945,6 +958,7 @@ export default function AdminsPage() {
                         <span className="sa-dash-search-result-email">
                           {candidate.email}
                           {candidate.school_id ? ` · ${candidate.school_id}` : ""}
+                          {` · ${String(candidate.role_name || candidate.role || "").toUpperCase() === "FACULTY" ? "Faculty (will be promoted)" : "Admin"}`}
                         </span>
                       </button>
                     </li>
