@@ -79,7 +79,7 @@
 - Briefly show **Master System Audit Logs** (`/super-admin/audit-logs`).
 
 #### Act 3: Student/Faculty Onboarding & COR/COE Verification (2–3 min)
-- Open the Incognito window → **Register** a new Student (or Faculty) under **College of Computer Studies (CCS)**.
+- Open the Incognito window → **Register** a new Student (or Faculty) under **College of Computing Studies (CCS)**.
 - Show the real **Gmail verification email** arriving → click the link → log in.
 - Show that the user is automatically gated to `/onboarding/upload-cor` (cannot book rooms yet) → upload `sample_cor.png`.
 - Switch to the **College Admin** window (`demo.admin@roomreserve.edu`) → open **Student Verifications** (or **Faculty Approvals**):

@@ -35,6 +35,11 @@ async function seed() {
     const semesterId = semRes.rows[0].semester_id;
 
     // 3. Default College (CCS) & Department (BSIT)
+    await client.query(
+      `UPDATE public.colleges
+       SET college_name = 'College of Computing Studies'
+       WHERE college_code = 'CCS' AND college_name = 'College of Computer Studies'`
+    );
     let colRes = await client.query(
       "SELECT college_id, college_code FROM public.colleges WHERE college_code = 'CCS' LIMIT 1"
     );
@@ -67,8 +72,8 @@ async function seed() {
       {
         email: "demo.superadmin@roomreserve.edu",
         password: "SuperAdmin#2026",
-        firstName: "Demo",
-        lastName: "SuperAdmin",
+        firstName: "University",
+        lastName: "Super Admin",
         schoolId: "SA-DEMO-001",
         roleName: "ADMIN",
         isSuperAdmin: true,
