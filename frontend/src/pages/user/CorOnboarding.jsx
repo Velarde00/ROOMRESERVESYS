@@ -250,6 +250,22 @@ export default function CorOnboarding() {
     }
   };
 
+  const goToDashboard = () => {
+    const targetRole = String(
+      overview?.user?.role || overview?.user?.role_name || sessionUser?.role || sessionUser?.role_name || "",
+    ).toLowerCase();
+    updateSession({
+      ...sessionUser,
+      ...(overview?.user || {}),
+      role: overview?.user?.role || sessionUser?.role || targetRole,
+      institutionalStatus: "APPROVED",
+      verificationStatus: "APPROVED",
+      isVerified: true,
+      requiresVerification: false,
+    });
+    navigate(targetRole === "faculty" ? "/faculty-dashboard" : "/userRoom", { replace: true });
+  };
+
   const backToLogin = async () => {
     try {
       await logout();
@@ -348,7 +364,11 @@ export default function CorOnboarding() {
               ))}
             </ul>
           )}
-          {!approved && (
+          {approved ? (
+            <button type="button" className="cor-onboarding-submit" onClick={goToDashboard}>
+              Go to Dashboard
+            </button>
+          ) : (
             <button type="button" className="cor-onboarding-submit" onClick={() => void backToLogin()}>
               Back to Login
             </button>
