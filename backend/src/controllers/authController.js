@@ -734,12 +734,6 @@ async function login(req, res) {
         ivRecord = await ensureUserInstitutionalVerification(pool, user.user_id, roleName);
       }
       isApproved = ivRecord?.status === "APPROVED";
-
-      if (roleName === "FACULTY" && !isApproved) {
-        return res.status(403).json({
-          message: "Your faculty account is awaiting approval.",
-        });
-      }
     }
 
     const resolvedCollegeId = roleName === "SUPER_ADMIN"

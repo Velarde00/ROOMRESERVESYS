@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import Icon from "@/components/Icon.jsx";
+import QrCodeModal from "@/components/QrCodeModal.jsx";
 import {
   approveReservation,
   fetchReservationSuggestions,
@@ -14,6 +15,9 @@ import API_URL from "@/config/api.js";
 const STATUS_LABELS = {
   PENDING: "Pending",
   APPROVED: "Approved",
+  CHECKED_IN: "Checked In",
+  CHECKED_OUT: "Checked Out",
+  NO_SHOW: "No Show",
   REJECTED: "Declined",
   CANCELLED: "Cancelled",
   DONE: "Completed",
@@ -23,12 +27,15 @@ const STATUS_TABS = [
   { key: "all", label: "All" },
   { key: "PENDING", label: "Pending" },
   { key: "APPROVED", label: "Approved" },
+  { key: "CHECKED_IN", label: "Checked In" },
+  { key: "CHECKED_OUT", label: "Checked Out" },
+  { key: "NO_SHOW", label: "No Show" },
   { key: "REJECTED", label: "Declined" },
   { key: "CANCELLED", label: "Cancelled" },
   { key: "DONE", label: "Completed" },
 ];
 
-const ACTIVE_STATUSES = ["PENDING", "APPROVED", "DONE"];
+const ACTIVE_STATUSES = ["PENDING", "APPROVED", "CHECKED_IN", "CHECKED_OUT", "DONE"];
 
 const todayISO = () => new Date().toLocaleDateString("en-CA");
 
@@ -63,7 +70,7 @@ const stamp = (value) => {
 
 const badgeFor = (status) => {
   const value = String(status || "").toUpperCase();
-  if (value === "APPROVED" || value === "DONE") return "active";
+  if (["APPROVED", "CHECKED_IN", "CHECKED_OUT", "DONE"].includes(value)) return "active";
   if (value === "PENDING") return "warning";
   if (value === "CANCELLED") return "muted";
   return "suspended";
@@ -90,6 +97,7 @@ function ManageReservation() {
 
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionsError, setSuggestionsError] = useState("");
+  const [qrModalReservation, setQrModalReservation] = useState(null);
 
 
   const fetchReservationData = useCallback(async () => {
@@ -127,6 +135,12 @@ function ManageReservation() {
             approvedAt: r.approved_at ?? null,
             rejectedAt: r.rejected_at ?? null,
             cancelledAt: r.cancelled_at ?? null,
+            actualCheckinTime: r.actual_checkin_time ?? null,
+            actualCheckoutTime: r.actual_checkout_time ?? null,
+            keyStatus: r.key_status ?? null,
+            roomStatus: r.room_status ?? null,
+            isLateReturn: Boolean(r.is_late_return),
+            lateMinutes: r.late_minutes ?? 0,
           };
         }),
       );
@@ -530,6 +544,29 @@ function ManageReservation() {
                         <dd>{stamp(selected.cancelledAt)}</dd>
                       </div>
                     )}
+                    {stamp(selected.actualCheckinTime) && (
+                      <div>
+                        <dt>Checked in</dt>
+                        <dd>{stamp(selected.actualCheckinTime)}</dd>
+                      </div>
+                    )}
+                    {stamp(selected.actualCheckoutTime) && (
+                      <div>
+                        <dt>Checked out</dt>
+                        <dd>
+                          {stamp(selected.actualCheckoutTime)}
+                          {selected.isLateReturn && selected.lateMinutes > 0
+                            ? ` (${selected.lateMinutes}m late)`
+                            : ""}
+                        </dd>
+                      </div>
+                    )}
+                    {selected.keyStatus && ["APPROVED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"].includes(selected.statusRaw) && (
+                      <div>
+                        <dt>Key status</dt>
+                        <dd>{String(selected.keyStatus).replace(/_/g, " ")}</dd>
+                      </div>
+                    )}
                   </dl>
 
                   <div className="resv-block">
@@ -608,6 +645,18 @@ function ManageReservation() {
 
                   {suggestionsError && <p className="resv-alert">{suggestionsError}</p>}
 
+                  {["APPROVED", "CHECKED_IN"].includes(selected.statusRaw) && (
+                    <div className="resv-actions">
+                      <button
+                        type="button"
+                        className="sa-dash-btn sa-dash-btn--sm"
+                        onClick={() => setQrModalReservation(selected)}
+                      >
+                        Show / Print QR
+                      </button>
+                    </div>
+                  )}
+
                   {selected.statusRaw === "PENDING" && (
                     <div className="resv-actions">
                       {!rejecting ? (
@@ -678,6 +727,12 @@ function ManageReservation() {
               )}
             </aside>
           </div>
+
+          <QrCodeModal
+            open={Boolean(qrModalReservation)}
+            reservation={qrModalReservation}
+            onClose={() => setQrModalReservation(null)}
+          />
       </>
     </main>
   );
