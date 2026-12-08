@@ -202,7 +202,7 @@ async function register(req, res) {
       await client.query(
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
         [existing.user_id, newTokenHash],
       );
 
@@ -316,7 +316,7 @@ async function register(req, res) {
       await client.query(
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
         [userId, tokenHash],
       );
     }
@@ -439,7 +439,7 @@ async function sendVerificationEmail({ email, firstName, token }) {
         `Hello ${firstName},\n\n` +
         "Welcome to RoomReserve. Please verify your email address using the link below:\n" +
         `${verificationUrl}\n\n` +
-        "This link expires in 60 minutes.\n\n" +
+        "This link expires in 5 minutes.\n\n" +
         "If you did not create a RoomReserve account, you can ignore this email.",
       html: `
         <div style="margin:0;padding:32px 16px;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
@@ -471,7 +471,7 @@ async function sendVerificationEmail({ email, firstName, token }) {
               </div>
 
               <div style="padding:14px 16px;background:#fff8e7;border-left:4px solid #f5a524;border-radius:6px;color:#475569;font-size:13px;line-height:1.5;">
-                This verification link expires in <strong>60 minutes</strong>.
+                This verification link expires in <strong>5 minutes</strong>.
               </div>
 
               <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">
@@ -592,7 +592,7 @@ async function resendVerification(req, res) {
       await client.query(
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
         [user.user_id, tokenHash],
       );
 

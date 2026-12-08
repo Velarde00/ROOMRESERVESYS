@@ -64,7 +64,7 @@ RoomReserve uses a 4-tier role hierarchy. **Public registration is strictly limi
 
 ### A. Onboarding & Semester Verification Flow
 1. **Register** (`/register`): Student or Faculty selects their College and Program and creates an account.
-2. **Email Verification** (`/verify-email`): Backend emails a 60-minute SHA-256 hashed verification link via Gmail SMTP.
+2. **Email Verification** (`/verify-email`): Backend emails a 5-minute SHA-256 hashed verification link via Gmail.
 3. **Document Upload** (`/onboarding/upload-cor`): After logging in while `PENDING`, the user uploads their **COR** (Student) or **Certificate of Employment** (Faculty) as a `JPG`, `PNG`, `WEBP`, or `PDF` (max 5 MB). The backend verifies ownership and inspects the file's **magic bytes** to block disguised files.
 4. **College Admin Review** (`/admin/student-verifications` or `/admin/faculty-approvals`): The upload is automatically routed to the user's College Admin, who previews/downloads the file and clicks **Approve** or **Reject** (with remarks).
    - If **Rejected**, the user can re-upload a new document (automatically returning status to `PENDING`).

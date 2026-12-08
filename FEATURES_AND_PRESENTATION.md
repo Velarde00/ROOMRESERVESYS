@@ -4,7 +4,7 @@
 
 ### 1. Authentication, Security & Account Management
 - **Student & Faculty Registration** with College & Academic Program selection (admin signup blocked).
-- **Email Verification** via Gmail SMTP with 60-minute single-use hashed token + resend option.
+- **Email Verification** via Gmail with 5-minute single-use hashed token + resend option.
 - **Forgot Password & Reset Password** via Gmail SMTP with automatic invalidation of all active sessions.
 - **Profile & Security Settings** (`/settings`) — edit profile details and change password (invalidates other sessions).
 - **Role-Based Route Guards** — automatically routes users to their portal (`Student`, `Faculty`, `College Admin`, `Super Admin`) and gates booking pages until institutional verification is approved.
