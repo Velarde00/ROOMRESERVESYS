@@ -61,8 +61,41 @@ async function sendViaBrevo({ from, to, subject, text, html }) {
   };
 }
 
+async function sendViaWebhook({ to, subject, text, html }) {
+  const recipients = (Array.isArray(to) ? to : [to]).map((email) => String(email).trim());
+
+  const response = await fetch(process.env.EMAIL_WEBHOOK_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    redirect: "follow",
+    body: JSON.stringify({
+      secret: process.env.EMAIL_WEBHOOK_SECRET || "",
+      to: recipients.join(","),
+      subject,
+      text,
+      html,
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+
+  const rawText = await response.text().catch(() => "");
+  if (!response.ok) {
+    throw new Error(`Email webhook error (${response.status}): ${rawText.slice(0, 200)}`);
+  }
+
+  return {
+    accepted: recipients,
+    rejected: [],
+    messageId: "webhook-email",
+    response: `250 Email webhook accepted (${response.status})`,
+  };
+}
+
 const transporter = {
   async sendMail(mailOptions) {
+    if (process.env.EMAIL_WEBHOOK_URL) {
+      return sendViaWebhook(mailOptions);
+    }
     if (process.env.BREVO_API_KEY) {
       return sendViaBrevo(mailOptions);
     }
