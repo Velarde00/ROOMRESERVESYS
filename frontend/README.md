@@ -30,8 +30,9 @@ npm run lint
 npm run preview
 ```
 
-The API base URL is configured through `VITE_API_URL`. If it is not set, the
-frontend uses `/api`.
+API requests use `/api`. During development, Vite proxies them to
+`VITE_API_URL` when set (or `http://localhost:5000` otherwise). Vercel rewrites
+`/api` requests to the deployed backend.
 
 ## Already included
 
