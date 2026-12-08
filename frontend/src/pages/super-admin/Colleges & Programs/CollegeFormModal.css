@@ -1,0 +1,318 @@
+/* College form modal — a scoped skin over the shared admin Modal.
+   Every rule is namespaced to .college-form-modal so other dialogs are untouched. */
+
+.modal-overlay--admin .modal.college-form-modal {
+  width: 100%;
+  max-width: 480px;
+  padding: 0;
+  border: 1px solid var(--sa-dash-border, #e6e2d8);
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+/* Header ------------------------------------------------------ */
+
+.modal-overlay--admin .modal.college-form-modal .modal-head {
+  align-items: flex-start;
+  margin: 0;
+  padding: 24px 28px 18px;
+  border-bottom: 1px solid var(--sa-dash-border, #e6e2d8);
+  background: var(--sa-dash-surface, #fffdf9);
+}
+
+.modal-overlay--admin .modal.college-form-modal .modal-title-group h3 {
+  color: var(--sa-dash-ink, #113825);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.modal-overlay--admin .modal.college-form-modal .modal-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sa-dash-muted, #6b7280);
+  font-size: 0;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.modal-overlay--admin .modal.college-form-modal .modal-close::before {
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  content: "";
+  -webkit-mask: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 16px no-repeat;
+  mask: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+
+.modal-overlay--admin .modal.college-form-modal .modal-close:hover {
+  border-color: var(--sa-dash-border, #e6e2d8);
+  background: var(--sa-dash-surface-alt, #fcfbf8);
+  color: var(--sa-dash-ink, #113825);
+}
+
+/* Body -------------------------------------------------------- */
+
+.modal-overlay--admin .modal.college-form-modal .modal-body {
+  padding: 20px 28px 0;
+  background: var(--sa-dash-surface, #fffdf9);
+}
+
+.college-form-modal .cfm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.college-form-modal .cfm-intro {
+  margin: 0;
+  color: var(--sa-dash-muted, #6b7280);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Alert ------------------------------------------------------- */
+
+.college-form-modal .cfm-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #f1c6c0;
+  border-radius: 12px;
+  background: #fdf3f1;
+  color: #8f241a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.college-form-modal .cfm-alert svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+/* Fields ------------------------------------------------------ */
+
+.college-form-modal .cfm-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.college-form-modal .cfm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.college-form-modal .cfm-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.college-form-modal .cfm-label {
+  color: var(--sa-dash-ink, #113825);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.college-form-modal .cfm-req {
+  margin-left: 2px;
+  color: var(--sa-dash-danger, #b42318);
+}
+
+.college-form-modal .cfm-count {
+  color: var(--sa-dash-muted, #6b7280);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.college-form-modal .cfm-input,
+.college-form-modal .cfm-textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1px solid var(--sa-dash-border, #e6e2d8);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--sa-dash-ink, #113825);
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.college-form-modal .cfm-textarea {
+  min-height: 104px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.college-form-modal .cfm-input::placeholder,
+.college-form-modal .cfm-textarea::placeholder {
+  color: var(--sa-dash-muted, #6b7280);
+  opacity: 1;
+}
+
+.college-form-modal .cfm-input--code {
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+.college-form-modal .cfm-input:hover:not(:disabled),
+.college-form-modal .cfm-textarea:hover:not(:disabled) {
+  border-color: #d5cfc0;
+}
+
+.college-form-modal .cfm-input:focus,
+.college-form-modal .cfm-textarea:focus {
+  outline: none;
+  border-color: var(--sa-dash-green, #24563c);
+  box-shadow: 0 0 0 4px rgba(36, 86, 60, 0.11);
+}
+
+.modal-overlay--admin .college-form-modal .cfm-input:focus-visible,
+.modal-overlay--admin .college-form-modal .cfm-textarea:focus-visible {
+  outline: none;
+}
+
+.college-form-modal .cfm-input[aria-invalid="true"],
+.college-form-modal .cfm-textarea[aria-invalid="true"] {
+  border-color: var(--sa-dash-danger, #b42318);
+}
+
+.college-form-modal .cfm-input[aria-invalid="true"]:focus,
+.college-form-modal .cfm-textarea[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 4px rgba(180, 35, 24, 0.1);
+}
+
+.college-form-modal .cfm-input:disabled,
+.college-form-modal .cfm-textarea:disabled {
+  background: #f6f4ee;
+  color: var(--sa-dash-muted, #6b7280);
+  cursor: not-allowed;
+}
+
+.college-form-modal .cfm-hint {
+  color: var(--sa-dash-muted, #6b7280);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.college-form-modal .cfm-error {
+  color: var(--sa-dash-danger, #b42318);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Footer ------------------------------------------------------ */
+
+.college-form-modal .cfm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 2px -28px 0;
+  padding: 18px 28px 22px;
+  border-top: 1px solid var(--sa-dash-border, #e6e2d8);
+  background: var(--sa-dash-surface-alt, #fcfbf8);
+}
+
+.college-form-modal .cfm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+}
+
+.college-form-modal .cfm-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.college-form-modal .cfm-btn--ghost {
+  border: 1px solid var(--sa-dash-border, #e6e2d8);
+  background: #ffffff;
+  color: var(--sa-dash-ink, #113825);
+}
+
+.college-form-modal .cfm-btn--ghost:hover:not(:disabled) {
+  border-color: #d5cfc0;
+  background: #f4f2ec;
+}
+
+.college-form-modal .cfm-btn--primary {
+  border: 1px solid var(--sa-dash-green, #24563c);
+  background: var(--sa-dash-green, #24563c);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(17, 56, 37, 0.18);
+}
+
+.college-form-modal .cfm-btn--primary:hover:not(:disabled) {
+  border-color: var(--sa-dash-green-dark, #0d2d20);
+  background: var(--sa-dash-green-dark, #0d2d20);
+}
+
+.college-form-modal .cfm-btn:focus-visible {
+  outline: 2px solid #397c53;
+  outline-offset: 2px;
+}
+
+.college-form-modal .cfm-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: cfm-spin 700ms linear infinite;
+}
+
+@keyframes cfm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Small screens ---------------------------------------------- */
+
+@media (max-width: 991px) {
+  .modal-overlay--admin .modal.college-form-modal .modal-head {
+    padding: 22px 20px 16px;
+  }
+
+  .modal-overlay--admin .modal.college-form-modal .modal-body {
+    padding: 18px 20px 0;
+  }
+
+  .college-form-modal .cfm-actions {
+    margin: 2px -20px 0;
+    padding: 16px 20px calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .college-form-modal .cfm-actions .cfm-btn {
+    flex: 1 1 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .college-form-modal .cfm-spinner {
+    animation-duration: 2s;
+  }
+}

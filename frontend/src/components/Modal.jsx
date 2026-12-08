@@ -22,7 +22,17 @@ export default function Modal({
 	useEffect(() => {
 		if (!open) return undefined;
 		const focusTimer = setTimeout(() => {
-			dialogRef.current?.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus();
+			const dialog = dialogRef.current;
+			if (!dialog) return;
+			// Form dialogs should land in the first field, not on the close
+			// button; only fall back to the generic focusable order otherwise.
+			const firstField = dialog.querySelector(
+				'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)',
+			);
+			const target = firstField ?? dialog.querySelector(
+				'button, [href], [tabindex]:not([tabindex="-1"])',
+			);
+			target?.focus();
 		}, 0);
 		return () => clearTimeout(focusTimer);
 	}, [open]);

@@ -21,7 +21,7 @@ const getRooms = async (req, res) => {
     }
 
     if (shared_only === "true") {
-      conditions.push("rd.college_id IS NULL");
+      conditions.push("(COALESCE(rd.is_shared, FALSE) = TRUE OR rd.college_id IS NULL)");
     } else if (college_id !== undefined) {
       if (college_id === "null" || college_id === "") {
         conditions.push("rd.college_id IS NULL");
@@ -56,6 +56,7 @@ const getRooms = async (req, res) => {
         rd.college_id,
         c.college_name,
         c.college_code,
+        COALESCE(rd.is_shared, rd.college_id IS NULL) AS is_shared,
         COALESCE(rd.amenities, '[]'::jsonb) AS amenities,
         COALESCE(rd.is_deleted, FALSE) AS is_deleted
       FROM public.rooms r
@@ -104,6 +105,7 @@ const createRoom = async (req, res) => {
     status = "ACTIVE",
     college_id,
     amenities = [],
+    is_shared,
   } = req.body || {};
 
   // Validate room name.
@@ -214,13 +216,20 @@ const createRoom = async (req, res) => {
 
     const createdRoom = result.rows[0];
 
-    // Persist college affiliation and amenities in room_details
+    // Persist college affiliation, shared flag, and amenities in room_details
+    const isSharedVenue =
+      assignedCollegeId === null
+        ? true
+        : userRole === "SUPER_ADMIN"
+          ? Boolean(is_shared)
+          : false;
+
     await client.query(
-      `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted, occupancy_status)
-       VALUES ($1, $2, $3, FALSE, 'AVAILABLE')
+      `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted, occupancy_status, is_shared)
+       VALUES ($1, $2, $3, FALSE, 'AVAILABLE', $4)
        ON CONFLICT (room_id) DO UPDATE
-       SET college_id = $2, amenities = $3, is_deleted = FALSE`,
-      [createdRoom.room_id, assignedCollegeId, JSON.stringify(sanitizedAmenities)]
+       SET college_id = $2, amenities = $3, is_deleted = FALSE, is_shared = $4`,
+      [createdRoom.room_id, assignedCollegeId, JSON.stringify(sanitizedAmenities), isSharedVenue]
     );
 
     // Initialize key tracking for newly created room
@@ -400,7 +409,7 @@ const updateRoom = async (req, res) => {
     return res.status(400).json({ error: "Invalid room ID" });
   }
 
-  const { room_name, room_type, location, capacity, status, amenities, college_id } = req.body || {};
+  const { room_name, room_type, location, capacity, status, amenities, college_id, is_shared } = req.body || {};
   const allowedStatuses = ["ACTIVE", "MAINTENANCE", "INACTIVE"];
 
   if (
@@ -419,7 +428,7 @@ const updateRoom = async (req, res) => {
 
     // Fetch existing room and room_details
     const existingRes = await client.query(
-      `SELECT r.*, rd.college_id, rd.amenities
+      `SELECT r.*, rd.college_id, rd.amenities, COALESCE(rd.is_shared, rd.college_id IS NULL) AS is_shared
        FROM public.rooms r
        LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
        WHERE r.room_id = $1
@@ -465,12 +474,17 @@ const updateRoom = async (req, res) => {
         : [];
     }
 
+    let newIsShared = newCollegeId === null ? true : Boolean(oldData.is_shared);
+    if (userRole === "SUPER_ADMIN" && is_shared !== undefined) {
+      newIsShared = newCollegeId === null ? true : Boolean(is_shared);
+    }
+
     await client.query(
-      `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted)
-       VALUES ($1, $2, $3, FALSE)
+      `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted, is_shared)
+       VALUES ($1, $2, $3, FALSE, $4)
        ON CONFLICT (room_id) DO UPDATE
-       SET college_id = $2, amenities = $3`,
-      [roomId, newCollegeId, JSON.stringify(newAmenities || [])]
+       SET college_id = $2, amenities = $3, is_shared = $4`,
+      [roomId, newCollegeId, JSON.stringify(newAmenities || []), newIsShared]
     );
 
     await client.query(

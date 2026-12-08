@@ -439,11 +439,11 @@ async function runApiTests() {
       );
       const pastSemId = pastSemRes.rows[0].semester_id;
 
-      const activatePastRes = await fetch(`${baseUrl}/api/semesters/${pastSemId}/set-current`, {
+      const activatePastByAdmin = await fetch(`${baseUrl}/api/semesters/${pastSemId}/set-current`, {
         method: "POST",
         headers: { Cookie: adminCookie },
       });
-      assert("POST /api/semesters/:id/set-current for past semester returns 400", activatePastRes.status === 400);
+      assert("POST /api/semesters/:id/set-current by College Admin returns 403 (Super Admin only)", activatePastByAdmin.status === 403);
 
       // Reservation State Machine Transition Tests
       const tomorrowDate = new Date();
@@ -605,7 +605,131 @@ async function runApiTests() {
         saCollegesRes.status === 200 && Array.isArray(saCollegesData)
       );
 
-      // D. Super Admin creates college
+      // D. Reservation analytics is Super Admin-only and aggregates all statuses.
+      const unauthAnalyticsRes = await fetch(`${baseUrl}/api/super-admin/analytics/reservations`);
+      assert(
+        "GET /api/super-admin/analytics/reservations without a session returns 401",
+        unauthAnalyticsRes.status === 401
+      );
+
+      const regularAdminAnalyticsRes = await fetch(`${baseUrl}/api/super-admin/analytics/reservations`, {
+        headers: { Cookie: adminCookie },
+      });
+      assert(
+        "GET /api/super-admin/analytics/reservations with a college admin returns 403",
+        regularAdminAnalyticsRes.status === 403
+      );
+
+      const analyticsRes = await fetch(
+        `${baseUrl}/api/super-admin/analytics/reservations?window=24h&status=ALL&venue_scope=shared`,
+        { headers: { Cookie: superAdminCookie } }
+      );
+      const analyticsData = await analyticsRes.json();
+      const reservationCount = await pool.query(
+        "SELECT COUNT(*)::int AS count FROM public.reservations"
+      );
+      const userReservationCount = await pool.query(
+        "SELECT COUNT(DISTINCT user_id)::int AS count FROM public.reservations"
+      );
+      const collegeReservationTotal = (analyticsData.colleges || []).reduce(
+        (sum, college) => sum + Number(college.total_reservations || 0),
+        0
+      );
+      assert(
+        "GET /api/super-admin/analytics/reservations returns 24 trend buckets and all-time aggregates",
+        analyticsRes.status === 200 &&
+          analyticsData.trend?.buckets?.length === 24 &&
+          collegeReservationTotal === reservationCount.rows[0].count &&
+          analyticsData.users?.total === userReservationCount.rows[0].count
+      );
+
+      const weekAnalyticsRes = await fetch(
+        `${baseUrl}/api/super-admin/analytics/reservations?window=7d`,
+        { headers: { Cookie: superAdminCookie } }
+      );
+      const weekAnalyticsData = await weekAnalyticsRes.json();
+      const monthAnalyticsRes = await fetch(
+        `${baseUrl}/api/super-admin/analytics/reservations?window=30d`,
+        { headers: { Cookie: superAdminCookie } }
+      );
+      const monthAnalyticsData = await monthAnalyticsRes.json();
+      assert(
+        "Reservation analytics provides daily buckets for 7-day and 30-day windows",
+        weekAnalyticsRes.status === 200 &&
+          weekAnalyticsData.trend?.buckets?.length === 7 &&
+          monthAnalyticsRes.status === 200 &&
+          monthAnalyticsData.trend?.buckets?.length === 30
+      );
+
+      assert(
+        "Shared venue scope returns only shared venues",
+        analyticsData.venues?.rows?.every((venue) => venue.is_shared === true)
+      );
+
+      const invalidAnalyticsStatusRes = await fetch(
+        `${baseUrl}/api/super-admin/analytics/reservations?status=INVALID`,
+        { headers: { Cookie: superAdminCookie } }
+      );
+      assert(
+        "Reservation analytics rejects unsupported status filters",
+        invalidAnalyticsStatusRes.status === 400
+      );
+
+      const invalidAnalyticsWindowRes = await fetch(
+        `${baseUrl}/api/super-admin/analytics/reservations?window=90d`,
+        { headers: { Cookie: superAdminCookie } }
+      );
+      assert(
+        "Reservation analytics rejects unsupported time windows",
+        invalidAnalyticsWindowRes.status === 400
+      );
+
+      const rejectedAnalyticsRes = await fetch(
+        `${baseUrl}/api/super-admin/analytics/reservations?status=REJECTED`,
+        { headers: { Cookie: superAdminCookie } }
+      );
+      const rejectedAnalyticsData = await rejectedAnalyticsRes.json();
+      const rejectedCounts = await pool.query(`
+        SELECT r.user_id, COUNT(*)::int AS total_reservations
+        FROM public.reservations r
+        LEFT JOIN public.reservation_lifecycle rl ON rl.reservation_id = r.reservation_id
+        WHERE CASE
+          WHEN r.status IN ('CANCELLED', 'REJECTED') THEN r.status
+          ELSE COALESCE(rl.reservation_status, r.status)
+        END = 'REJECTED'
+        GROUP BY r.user_id
+        ORDER BY total_reservations DESC, r.user_id ASC
+        LIMIT 20
+      `);
+      assert(
+        "Reservation status filter counts rejected reservations per user",
+        rejectedAnalyticsRes.status === 200 &&
+          rejectedAnalyticsData.users.total === rejectedCounts.rowCount &&
+          JSON.stringify(rejectedAnalyticsData.users.rows.map((user) => [user.user_id, user.total_reservations])) ===
+            JSON.stringify(rejectedCounts.rows.map((user) => [user.user_id, user.total_reservations]))
+      );
+
+      const userWithProgram = analyticsData.users.rows.find(
+        (user) => user.college_id !== null && user.program_id !== null
+      );
+      if (userWithProgram) {
+        const filteredUsersRes = await fetch(
+          `${baseUrl}/api/super-admin/analytics/reservations?college_id=${userWithProgram.college_id}&program_id=${userWithProgram.program_id}`,
+          { headers: { Cookie: superAdminCookie } }
+        );
+        const filteredUsersData = await filteredUsersRes.json();
+        assert(
+          "College and program filters scope the user reservation ranking",
+          filteredUsersRes.status === 200 &&
+            filteredUsersData.users.rows.every(
+              (user) =>
+                user.college_id === userWithProgram.college_id &&
+                user.program_id === userWithProgram.program_id
+            )
+        );
+      }
+
+      // E. Super Admin creates college
       const newCollegeCode = "TCOL" + Math.floor(Math.random() * 10000);
       const createColRes = await fetch(`${baseUrl}/api/super-admin/colleges`, {
         method: "POST",

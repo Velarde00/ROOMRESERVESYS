@@ -259,6 +259,16 @@ body {
 		padding: calc(56px + env(safe-area-inset-top)) 0 calc(64px + env(safe-area-inset-bottom));
 	}
 
+	.app-main.app-main--super-admin {
+		min-height: calc(100vh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+		min-height: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+	}
+
+	.app-main.app-main--super-admin > :is(.sa-dash, .admin-tools) {
+		min-width: 0;
+		min-height: 0;
+	}
+
 	.sidebar {
 		display: none;
 	}
@@ -267,7 +277,9 @@ body {
 		display: flex;
 		position: fixed;
 		inset: 0 0 auto;
-		z-index: 30;
+		/* App chrome always outranks page content, which can carry its own
+		   z-index (page headers, chart tooltips, toasts). */
+		z-index: 60;
 		height: calc(56px + env(safe-area-inset-top));
 		padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 		align-items: center;
@@ -302,7 +314,7 @@ body {
 		grid-auto-flow: column;
 		position: fixed;
 		inset: auto 0 0;
-		z-index: 30;
+		z-index: 60;
 		height: calc(64px + env(safe-area-inset-bottom));
 		padding-bottom: env(safe-area-inset-bottom);
 		box-sizing: border-box;
@@ -357,7 +369,7 @@ body {
 		position: fixed;
 		right: 12px;
 		bottom: calc(64px + env(safe-area-inset-bottom) + 8px);
-		z-index: 45;
+		z-index: 70;
 		width: min(240px, calc(100vw - 24px));
 		max-height: min(60vh, calc(100dvh - 112px));
 		box-sizing: border-box;
@@ -564,10 +576,39 @@ body {
 	}
 }
 
+@media (max-width: 700px) {
+	.app-main.app-main--super-admin .sa-dash-header-main {
+		flex: 0 1 auto;
+	}
+}
+
+.modal-overlay--admin .sb-logout-modal {
+	max-width: 400px;
+	border-radius: 16px;
+}
+
+.modal-overlay--admin .sb-logout-modal .modal-head,
 .sb-logout-modal .modal-head {
 	justify-content: flex-end;
-	padding-bottom: 0;
+	padding: 12px 12px 0;
 	border-bottom: 0;
+	background: transparent;
+}
+
+.modal-overlay--admin .sb-logout-modal .modal-close {
+	width: 32px;
+	height: 32px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: #6b7280;
+	font-size: 15px;
+}
+
+.modal-overlay--admin .sb-logout-modal .modal-close:hover {
+	border: 0;
+	background: #f1eee6;
+	color: #113825;
 }
 
 .sb-logout-modal .modal-head h3 {
@@ -578,69 +619,80 @@ body {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 12px;
-	padding-top: 4px;
+	gap: 10px;
+	padding: 0 6px 6px;
 	text-align: center;
 }
 
 .sb-logout-icon {
 	display: grid;
 	place-items: center;
-	width: 52px;
-	height: 52px;
+	width: 56px;
+	height: 56px;
 	border-radius: 50%;
-	background: #fef3f2;
+	background: #fef2f2;
+	border: 1px solid #fee2e2;
 	color: #b42318;
 }
 
 .sb-logout-icon svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+	width: 24px;
+	height: 24px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 .sb-logout h2 {
-	margin: 0;
-	color: var(--ink);
-	font-size: 18px;
-	font-weight: 650;
+	margin: 4px 0 0;
+	color: var(--ink, #113825);
+	font-size: 19px;
+	font-weight: 700;
+	letter-spacing: -0.015em;
 }
 
 .sb-logout p {
 	margin: 0;
-	max-width: 340px;
-	color: var(--muted);
-	font-size: 13px;
-	line-height: 1.5;
+	max-width: 310px;
+	color: var(--muted, #5b6862);
+	font-size: 13.5px;
+	line-height: 1.55;
 }
 
+.modal-overlay--admin .sb-logout-modal .sb-logout-actions,
 .sb-logout-actions {
+	position: static;
 	display: flex;
-	gap: 8px;
+	gap: 10px;
 	width: 100%;
-	margin-top: 6px;
+	margin-top: 14px;
+	padding-top: 0;
+	border-top: 0;
+	background: transparent;
+	box-shadow: none;
 }
 
+.modal-overlay--admin .sb-logout-modal .sb-logout-actions button,
 .sb-logout-actions button {
 	flex: 1 1 0;
-	min-height: 38px;
-	border-radius: 8px;
-	font-size: 13px;
+	min-height: 42px;
+	border-radius: 10px;
+	font-size: 13.5px;
 	font-weight: 600;
 	cursor: pointer;
+	transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .sb-logout-cancel {
-	border: 1px solid var(--line);
+	border: 1px solid var(--line, #e3ded2);
 	background: #fff;
-	color: #47574d;
+	color: #3f5347;
 }
 
 .sb-logout-cancel:hover:not(:disabled) {
+	border-color: #c9c2b1;
 	background: #f7f5ef;
 }
 

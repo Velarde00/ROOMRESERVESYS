@@ -11,6 +11,7 @@ const {
   suspendCollegeAdmin,
   getAuditHistory,
 } = require("../controllers/collegeController");
+const { getReservationAnalytics } = require("../controllers/superAdminAnalyticsController");
 const { requireSuperAdmin } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -33,5 +34,6 @@ router.patch("/admins/:id/suspend", suspendCollegeAdmin);
 
 // System-wide Change Data Capture History
 router.get("/audit/history", getAuditHistory);
+router.get("/analytics/reservations", getReservationAnalytics);
 
 module.exports = router;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon.jsx";
 import useLivePolling from "@/hooks/useLivePolling.js";
 import Modal from "@/components/Modal.jsx";
@@ -23,7 +23,7 @@ const ACTION_OPTIONS = [
   { value: "RESTORE", label: "Restore", tone: "active" },
 ];
 
-const EMPTY_DRAFT = { table: "", changedBy: "", limit: 20 };
+const EMPTY_DRAFT = { table: "", changedBy: "", limit: 10 };
 
 function actionTone(action) {
   return ACTION_OPTIONS.find((option) => option.value === action)?.tone || "muted";
@@ -294,7 +294,7 @@ export default function MasterAuditLogsPage() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const loadRequestId = useRef(0);
 
-  const [applied, setApplied] = useState({ table: "", changedBy: "", limit: 20, page: 1 });
+  const [applied, setApplied] = useState({ table: "", changedBy: "", limit: 10, page: 1 });
   const [draft, setDraft] = useState(EMPTY_DRAFT);
 
   const [selectedLog, setSelectedLog] = useState(null);
@@ -342,7 +342,9 @@ export default function MasterAuditLogsPage() {
   }, [loadData]);
 
   useLivePolling({
-    poll: () => loadData({ background: true }),
+    poll: async () => {
+      await loadData({ background: true });
+    },
     paused: selectedLog !== null,
   });
 
@@ -351,26 +353,6 @@ export default function MasterAuditLogsPage() {
     const timeoutId = setTimeout(() => setCopied(""), 1500);
     return () => clearTimeout(timeoutId);
   }, [copied]);
-
-  const stats = useMemo(() => {
-    const actionCounts = ACTION_OPTIONS.reduce((acc, option) => ({ ...acc, [option.value]: 0 }), {});
-    const tables = new Set();
-    const actors = new Set();
-    logs.forEach((log) => {
-      if (actionCounts[log.action] !== undefined) actionCounts[log.action] += 1;
-      if (log.table_name) tables.add(log.table_name);
-      actors.add(log.changed_by || "system");
-    });
-    return { actionCounts, tables: tables.size, actors: actors.size };
-  }, [logs]);
-
-  const actionMix = ACTION_OPTIONS.map((option) => ({
-    ...option,
-    count: stats.actionCounts[option.value] || 0,
-  }));
-  const knownCount = actionMix.reduce((sum, item) => sum + item.count, 0);
-  const otherCount = Math.max(0, logs.length - knownCount);
-  const mixTotal = logs.length;
 
   const hasDraftChanges =
     draft.table !== applied.table ||
@@ -381,7 +363,7 @@ export default function MasterAuditLogsPage() {
     const next = {
       table: draft.table,
       changedBy: draft.changedBy.trim(),
-      limit: Number(draft.limit) || 20,
+      limit: Number(draft.limit) || 10,
     };
     setDraft(next);
     setApplied((prev) => ({ ...prev, ...next, page: 1 }));
@@ -431,80 +413,6 @@ export default function MasterAuditLogsPage() {
       ) : (
         <>
           {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
-          <section className="sa-dash-kpis" aria-label="Audit summary">
-            <div className="sa-dash-kpi">
-              <span className="sa-dash-kpi-label">Total records</span>
-              <span className="sa-dash-kpi-value">{loading ? "—" : total.toLocaleString()}</span>
-              <span className="sa-dash-kpi-sub">Across all audited tables</span>
-            </div>
-            <div className="sa-dash-kpi">
-              <span className="sa-dash-kpi-label">On this page</span>
-              <span className="sa-dash-kpi-value">{loading ? "—" : logs.length}</span>
-              <span className="sa-dash-kpi-sub">Page {applied.page} of {totalPages}</span>
-            </div>
-            <div className="sa-dash-kpi">
-              <span className="sa-dash-kpi-label">Tables in view</span>
-              <span className="sa-dash-kpi-value">{loading ? "—" : stats.tables}</span>
-              <span className="sa-dash-kpi-sub">Distinct tables on this page</span>
-            </div>
-            <div className="sa-dash-kpi">
-              <span className="sa-dash-kpi-label">Actors in view</span>
-              <span className="sa-dash-kpi-value">{loading ? "—" : stats.actors}</span>
-              <span className="sa-dash-kpi-sub">Including system changes</span>
-            </div>
-          </section>
-
-          <section className="sa-dash-panel sa-dash-mix" aria-label="Change mix">
-            <div className="sa-dash-panel-head">
-              <div className="sa-dash-panel-title-wrap">
-                <h2 className="sa-dash-panel-title">Change mix</h2>
-                <span className="sa-dash-count-tag">This page</span>
-              </div>
-              <span className="sa-dash-muted">{mixTotal} change{mixTotal === 1 ? "" : "s"}</span>
-            </div>
-            <div className="sa-dash-mix-bar" role="img" aria-label="Change action distribution">
-              {mixTotal === 0 ? (
-                <span className="sa-dash-mix-seg sa-dash-mix-seg--empty" style={{ width: "100%" }} />
-              ) : (
-                <>
-                  {actionMix.map((item) => (
-                    item.count > 0 && (
-                      <span
-                        key={item.value}
-                        className={`sa-dash-mix-seg sa-dash-mix-seg--${item.tone}`}
-                        style={{ width: `${(item.count / mixTotal) * 100}%` }}
-                        title={`${item.label}: ${item.count}`}
-                      />
-                    )
-                  ))}
-                  {otherCount > 0 && (
-                    <span
-                      className="sa-dash-mix-seg sa-dash-mix-seg--muted"
-                      style={{ width: `${(otherCount / mixTotal) * 100}%` }}
-                      title={`Other actions: ${otherCount}`}
-                    />
-                  )}
-                </>
-              )}
-            </div>
-            <div className="sa-dash-mix-legend">
-              {actionMix.map((item) => (
-                <span key={item.value} className="sa-dash-mix-leg">
-                  <span className={`sa-dash-mix-dot sa-dash-mix-dot--${item.tone}`} aria-hidden="true" />
-                  {item.label}
-                  <strong>{loading ? "—" : item.count}</strong>
-                </span>
-              ))}
-              {otherCount > 0 && (
-                <span className="sa-dash-mix-leg">
-                  <span className="sa-dash-mix-dot sa-dash-mix-dot--muted" aria-hidden="true" />
-                  Other
-                  <strong>{otherCount}</strong>
-                </span>
-              )}
-            </div>
-          </section>
-
           <section className="sa-dash-panel" aria-label="Audit logs">
             <div className="sa-dash-panel-head">
               <div className="sa-dash-panel-title-wrap">

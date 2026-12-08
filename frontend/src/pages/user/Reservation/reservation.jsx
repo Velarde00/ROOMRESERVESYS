@@ -530,7 +530,8 @@ function Card({
 // ---------- Page ----------
 export default function Reservation() {
   const [params] = useSearchParams();
-  const { role } = useAuth();
+  const { role, user } = useAuth();
+  const userCollegeId = user?.college_id ?? user?.collegeId ?? null;
   const isFaculty = String(role ?? "").trim().toLowerCase() === "faculty";
   const browseRoomsPath = isFaculty ? "/faculty-dashboard" : "/userRoom";
   const myReservationsPath = isFaculty ? "/faculty-my-reservations" : "/my-reservations";
@@ -568,9 +569,17 @@ export default function Reservation() {
         }
 
         const data = await response.json();
+        const allowedRooms = userCollegeId != null
+          ? data.filter(
+              (room) =>
+                room.college_id == null ||
+                Boolean(room.is_shared) ||
+                Number(room.college_id) === Number(userCollegeId),
+            )
+          : data;
 
         const mappedRooms = Object.fromEntries(
-          data.map((room) => [
+          allowedRooms.map((room) => [
             String(room.room_id),
             {
               id: room.room_id,
@@ -611,7 +620,7 @@ export default function Reservation() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userCollegeId]);
 
   useEffect(() => {
     let cancelled = false;

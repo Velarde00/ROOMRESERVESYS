@@ -294,7 +294,7 @@ export default function RoomForm({
       </div>
 
       <div className="sa-dash-form-actions">
-        <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={onCancel} disabled={saving}>
+        <button type="button" className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--ghost" onClick={onCancel} disabled={saving}>
           Cancel
         </button>
         <button type="submit" className="sa-dash-btn sa-dash-btn--sm" disabled={saving}>

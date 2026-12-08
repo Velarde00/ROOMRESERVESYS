@@ -177,7 +177,8 @@ const createReservation = async (req, res) => {
     }
 
     const roomResult = await pool.query(
-      `SELECT r.room_id, r.room_type, r.status, r.capacity, rd.college_id, rd.is_deleted
+      `SELECT r.room_id, r.room_type, r.status, r.capacity, rd.college_id, rd.is_deleted,
+              COALESCE(rd.is_shared, rd.college_id IS NULL) AS is_shared
        FROM public.rooms r
        LEFT JOIN public.room_details rd ON rd.room_id = r.room_id
        WHERE r.room_id = $1`,
@@ -196,9 +197,12 @@ const createReservation = async (req, res) => {
       });
     }
 
-    // College scoping: Specialized college rooms may only be reserved by students/faculty of that college
+    // College scoping: Specialized non-shared college rooms may only be reserved by students of that college.
+    // Shared venues (including college-hosted shared venues like CLA general classrooms) are open to all colleges.
     const roomCollegeId = roomResult.rows[0].college_id;
+    const isSharedVenue = Boolean(roomResult.rows[0].is_shared);
     if (
+      !isSharedVenue &&
       user.role === "STUDENT" &&
       user.collegeId &&
       roomCollegeId !== null &&
@@ -411,9 +415,11 @@ const getReservations = async (req, res) => {
 `;
     const params = [];
 
-    // Scoping: College Admin sees reservations for their college and shared campus venues.
-    // Super Admin sees all reservations (or can filter by college_id query param).
-    // Students and faculty see only their own reservations.
+    // Scoping:
+    // - College Admin sees reservations for rooms assigned to their college (including college-hosted shared venues),
+    //   NOT General university-wide venues (college_id IS NULL, which are managed by Super Admin).
+    // - Super Admin sees all reservations, or General venues only (?general_only=true), or by ?college_id.
+    // - Students and faculty see only their own reservations.
     if (user.role === "ADMIN") {
       let adminCollegeId = user.collegeId;
       if (adminCollegeId === undefined) {
@@ -422,11 +428,15 @@ const getReservations = async (req, res) => {
         user.collegeId = adminCollegeId;
       }
       if (adminCollegeId) {
-        query += " WHERE (rd.college_id = $1 OR rd.college_id IS NULL)";
+        query += " WHERE rd.college_id = $1";
         params.push(adminCollegeId);
+      } else {
+        return res.json([]);
       }
     } else if (user.role === "SUPER_ADMIN") {
-      if (req.query.college_id) {
+      if (req.query.general_only === "true") {
+        query += " WHERE rd.college_id IS NULL";
+      } else if (req.query.college_id) {
         const parsed = Number(req.query.college_id);
         if (Number.isInteger(parsed) && parsed > 0) {
           query += " WHERE rd.college_id = $1";
@@ -640,18 +650,23 @@ const approveReservation = async (req, res) => {
       });
     }
 
-    // Scoping: College Admin can only approve reservations for their assigned college or shared campus venues
-    if (req.session.user.role === "ADMIN") {
+    // Scoping:
+    // - General university-wide venues (college_id IS NULL) are approved by Super Admin only.
+    // - College rooms & college-hosted shared venues (college_id IS NOT NULL) are approved by that college's Admin (or Super Admin).
+    if (req.session.user.role === "ADMIN" && req.session.user.collegeId) {
       const roomCollegeId = roomResult.rows[0].college_id;
-      if (
-        roomCollegeId !== null &&
-        roomCollegeId !== undefined &&
-        roomCollegeId !== req.session.user.collegeId
-      ) {
+      if (roomCollegeId === null || roomCollegeId === undefined) {
         await client.query("ROLLBACK");
         transactionStarted = false;
         return res.status(403).json({
-          error: "You are only authorized to approve reservations for your assigned college or shared campus venues",
+          error: "General university-wide venues can only be approved by the University Super Admin",
+        });
+      }
+      if (roomCollegeId !== req.session.user.collegeId) {
+        await client.query("ROLLBACK");
+        transactionStarted = false;
+        return res.status(403).json({
+          error: "You are only authorized to approve reservations for your assigned college",
         });
       }
     }
@@ -840,6 +855,29 @@ if (
     }
 
     const reservation = reservationResult.rows[0];
+
+    // Scoping check for College Admin rejecting reservations
+    if (req.session.user.role === "ADMIN" && req.session.user.collegeId) {
+      const roomScopeRes = await client.query(
+        `SELECT college_id FROM public.room_details WHERE room_id = $1`,
+        [reservation.room_id]
+      );
+      const roomCollegeId = roomScopeRes.rows[0]?.college_id ?? null;
+      if (roomCollegeId === null) {
+        await client.query("ROLLBACK");
+        transactionStarted = false;
+        return res.status(403).json({
+          error: "General university-wide venues can only be managed by the University Super Admin",
+        });
+      }
+      if (roomCollegeId !== req.session.user.collegeId) {
+        await client.query("ROLLBACK");
+        transactionStarted = false;
+        return res.status(403).json({
+          error: "You are only authorized to decline reservations for your assigned college",
+        });
+      }
+    }
 
     if (reservation.status !== "PENDING") {
       await client.query("ROLLBACK");

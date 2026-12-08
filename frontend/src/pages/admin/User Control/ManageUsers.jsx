@@ -1,22 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "@/context/useAuth.js";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import Icon from "@/components/Icon.jsx";
+import Modal from "@/components/Modal.jsx";
 import api, { apiErrorMessage } from "@/services/api.js";
-import "./ManageUsers.css";
+import "@/pages/admin/AdminTablePage.css";
 
-const PAGE_SIZE = 12;
-const UNASSIGNED = "__NONE__";
-
+const PAGE_SIZE = 10;
 const roleOf = (user) => String(user.role_name || user.role || "").toUpperCase();
 const accountStatusOf = (user) => String(user.account_status || "").toUpperCase();
 const verificationStatusOf = (user) => String(user.institutional_status || "").toUpperCase();
-const departmentKey = (user) => user.department_name || UNASSIGNED;
-const departmentLabel = (key) => (key === UNASSIGNED ? "Unassigned" : key);
+const departmentKey = (user) => user.department_name || "";
+const departmentLabel = (key) => key || "—";
 const isDirectoryUser = (user) => ["STUDENT", "FACULTY"].includes(roleOf(user));
 
-// Only COR-verified students and faculty belong in User Control. GET /api/users
-// already exposes each account's latest institutional_status, so no extra
-// endpoint is needed to scope the directory.
 const isVerifiedDirectoryUser = (user) =>
   isDirectoryUser(user) && verificationStatusOf(user) === "APPROVED";
 
@@ -31,6 +28,8 @@ const sortUsers = (users, order) => {
 };
 
 export default function UserControl() {
+  const { user } = useAuth();
+  const adminCollegeId = user?.college_id ?? user?.collegeId ?? null;
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -46,7 +45,6 @@ export default function UserControl() {
   const [page, setPage] = useState(1);
 
   const [selectedId, setSelectedId] = useState(null);
-  const detailRef = useRef(null);
   const [checkedIds, setCheckedIds] = useState(() => new Set());
   const [pendingAction, setPendingAction] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -57,9 +55,19 @@ export default function UserControl() {
     if (!background) setLoading(true);
     setError("");
     try {
-      const data = await api("/users");
+      const endpoint = adminCollegeId != null
+        ? `/users?college_id=${encodeURIComponent(adminCollegeId)}`
+        : "/users";
+      const data = await api(endpoint);
       const list = Array.isArray(data?.users) ? data.users : [];
-      setUsers(list.filter(isVerifiedDirectoryUser));
+      setUsers(
+        list.filter((entry) => {
+          if (!isVerifiedDirectoryUser(entry)) return false;
+          if (adminCollegeId == null) return true;
+          const entryCollegeId = entry.college_id ?? entry.collegeId ?? null;
+          return entryCollegeId != null && Number(entryCollegeId) === Number(adminCollegeId);
+        }),
+      );
       setLastUpdated(new Date());
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -67,7 +75,7 @@ export default function UserControl() {
       loadInFlightRef.current = false;
       if (!background) setLoading(false);
     }
-  }, []);
+  }, [adminCollegeId]);
 
   useEffect(() => {
     const run = async () => {
@@ -100,25 +108,17 @@ export default function UserControl() {
   const roleCounts = useMemo(
     () => ({
       ALL: users.length,
-      STUDENT: users.filter((user) => roleOf(user) === "STUDENT").length,
-      FACULTY: users.filter((user) => roleOf(user) === "FACULTY").length,
-    }),
-    [users],
-  );
-
-  const accessCounts = useMemo(
-    () => ({
-      ACTIVE: users.filter((user) => accountStatusOf(user) === "ACTIVE").length,
-      SUSPENDED: users.filter((user) => accountStatusOf(user) === "SUSPENDED").length,
+      STUDENT: users.filter((entry) => roleOf(entry) === "STUDENT").length,
+      FACULTY: users.filter((entry) => roleOf(entry) === "FACULTY").length,
     }),
     [users],
   );
 
   const departments = useMemo(() => {
     const seen = new Map();
-    users.forEach((user) => {
-      const key = departmentKey(user);
-      seen.set(key, departmentLabel(key));
+    users.forEach((entry) => {
+      const key = departmentKey(entry);
+      if (key) seen.set(key, departmentLabel(key));
     });
     return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [users]);
@@ -126,18 +126,18 @@ export default function UserControl() {
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     const list = users
-      .filter((user) => roleFilter === "ALL" || roleOf(user) === roleFilter)
-      .filter((user) => statusFilter === "ALL" || accountStatusOf(user) === statusFilter)
-      .filter((user) => !departmentFilter || departmentKey(user) === departmentFilter)
-      .filter((user) => {
+      .filter((entry) => roleFilter === "ALL" || roleOf(entry) === roleFilter)
+      .filter((entry) => statusFilter === "ALL" || accountStatusOf(entry) === statusFilter)
+      .filter((entry) => !departmentFilter || departmentKey(entry) === departmentFilter)
+      .filter((entry) => {
         if (!query) return true;
         return [
-          user.id,
-          user.name,
-          user.email,
-          user.school_id || user.schoolId,
-          user.department_name,
-          user.program_code,
+          entry.id,
+          entry.name,
+          entry.email,
+          entry.school_id || entry.schoolId,
+          entry.department_name,
+          entry.program_code,
         ]
           .filter(Boolean)
           .join(" ")
@@ -149,36 +149,26 @@ export default function UserControl() {
   }, [users, roleFilter, statusFilter, departmentFilter, search, sortOrder]);
 
   const selectedUser = useMemo(
-    () => users.find((user) => user.id === selectedId) ?? null,
+    () => users.find((entry) => entry.id === selectedId) ?? null,
     [users, selectedId],
   );
 
-  useEffect(() => {
-    if (selectedId === null || !window.matchMedia("(max-width: 700px)").matches) return;
-    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    detailRef.current?.scrollIntoView({ behavior, block: "start" });
-  }, [selectedId]);
-
   const checkedUsers = useMemo(
-    () => users.filter((user) => checkedIds.has(user.id)),
+    () => users.filter((entry) => checkedIds.has(entry.id)),
     [users, checkedIds],
   );
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const allVisibleChecked = visible.length > 0 && visible.every((user) => checkedIds.has(user.id));
-  const selectedActive = checkedUsers.filter((user) => accountStatusOf(user) === "ACTIVE");
-  const selectedSuspended = checkedUsers.filter((user) => accountStatusOf(user) === "SUSPENDED");
+  const allVisibleChecked = visible.length > 0 && visible.every((entry) => checkedIds.has(entry.id));
+  const selectedActive = checkedUsers.filter((entry) => accountStatusOf(entry) === "ACTIVE");
+  const selectedSuspended = checkedUsers.filter((entry) => accountStatusOf(entry) === "SUSPENDED");
 
   const resetPage = () => setPage(1);
 
-  const returnToDirectory = () => {
-    setSelectedId(null);
-    if (window.matchMedia("(max-width: 700px)").matches) {
-      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-      window.scrollTo({ top: 0, behavior });
-    }
+  const closeModal = () => {
+    if (!busy) setSelectedId(null);
   };
 
   const toggleChecked = (id) => {
@@ -193,17 +183,17 @@ export default function UserControl() {
   const toggleAllVisible = () => {
     setCheckedIds((current) => {
       const next = new Set(current);
-      if (allVisibleChecked) visible.forEach((user) => next.delete(user.id));
-      else visible.forEach((user) => next.add(user.id));
+      if (allVisibleChecked) visible.forEach((entry) => next.delete(entry.id));
+      else visible.forEach((entry) => next.add(entry.id));
       return next;
     });
   };
 
-  const askSingle = (user, status) => {
+  const askSingle = (entry, status) => {
     setPendingAction({
       status,
-      ids: [user.id],
-      label: user.name,
+      ids: [entry.id],
+      label: entry.name,
       scope: "single",
     });
   };
@@ -213,7 +203,7 @@ export default function UserControl() {
     if (!targets.length) return;
     setPendingAction({
       status,
-      ids: targets.map((user) => user.id),
+      ids: targets.map((entry) => entry.id),
       scope: "bulk",
     });
   };
@@ -238,8 +228,8 @@ export default function UserControl() {
 
     if (updatedIds.length) {
       setUsers((list) =>
-        list.map((user) =>
-          updatedIds.includes(user.id) ? { ...user, account_status: status } : user,
+        list.map((entry) =>
+          updatedIds.includes(entry.id) ? { ...entry, account_status: status } : entry,
         ),
       );
       setCheckedIds((current) => {
@@ -281,72 +271,32 @@ export default function UserControl() {
     : "";
 
   return (
-    <main className={`sa-dash uc-page${selectedId !== null ? " uc-page--detail" : ""}`}>
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">College Administration</p>
-          <h1 className="sa-dash-title">User Control</h1>
+    <main className="atp-page">
+      <header className="atp-header">
+        <div className="atp-header-main">
+          <h1 className="atp-title">User Control</h1>
+          <p className="atp-subtitle">
+            Manage verified students and faculty in your college and control account sign-in access.
+          </p>
         </div>
-        <div className="sa-dash-header-side">
+        <div className="atp-header-meta">
           {lastUpdated && (
-            <span className="sa-dash-updated">
+            <span className="atp-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </span>
           )}
         </div>
       </header>
 
-      {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
+      {error && <p className="atp-banner atp-banner--error" role="alert">{error}</p>}
       {toast && (
-        <p className={`uc-toast uc-toast--${toast.tone}`} role="status">{toast.message}</p>
+        <p className={`atp-banner atp-banner--${toast.tone}`} role="status">{toast.message}</p>
       )}
 
-      <section className="uc-metrics" aria-label="Directory metrics">
-        <div className="uc-metric">
-          <span className="uc-metric-label">Verified directory</span>
-          <span className="uc-metric-value">{users.length}</span>
-          <span className="uc-metric-sub">COR-approved accounts</span>
-        </div>
-        <div className="uc-metric">
-          <span className="uc-metric-label">Active access</span>
-          <span className="uc-metric-value">{accessCounts.ACTIVE}</span>
-          <span className="uc-metric-sub">Can sign in</span>
-        </div>
-        <div className="uc-metric">
-          <span className="uc-metric-label">Suspended</span>
-          <span className="uc-metric-value">{accessCounts.SUSPENDED}</span>
-          <span className="uc-metric-sub">Access revoked</span>
-        </div>
-        <div className="uc-metric">
-          <span className="uc-metric-label">Students</span>
-          <span className="uc-metric-value">{roleCounts.STUDENT}</span>
-          <span className="uc-metric-sub">Verified students</span>
-        </div>
-        <div className="uc-metric">
-          <span className="uc-metric-label">Faculty</span>
-          <span className="uc-metric-value">{roleCounts.FACULTY}</span>
-          <span className="uc-metric-sub">Verified faculty</span>
-        </div>
-      </section>
-
-      <div className="uc-layout">
-        <section className="uc-directory" aria-label="User directory">
-          <div className="uc-directory-head">
-            <h2 className="uc-directory-title">Directory</h2>
-            <span className="sa-dash-count-tag">{filtered.length} shown</span>
-            <label className="uc-mobile-select-all">
-              <input
-                type="checkbox"
-                checked={allVisibleChecked}
-                onChange={toggleAllVisible}
-                aria-label="Select all visible users"
-              />
-              <span>Select all on this page</span>
-            </label>
-          </div>
-
-          <div className="uc-toolbar">
-            <div className="uc-tabs" role="group" aria-label="Filter by role">
+      <section className="atp-surface" aria-label="User directory">
+        <div className="atp-controls">
+          <div className="atp-tabs-row">
+            <div className="atp-tabs" role="group" aria-label="Filter by role">
               {[
                 { key: "ALL", label: "Everyone" },
                 { key: "STUDENT", label: "Students" },
@@ -355,7 +305,7 @@ export default function UserControl() {
                 <button
                   key={tab.key}
                   type="button"
-                  className="uc-tab"
+                  className="atp-tab"
                   aria-pressed={roleFilter === tab.key}
                   onClick={() => {
                     setRoleFilter(tab.key);
@@ -363,333 +313,331 @@ export default function UserControl() {
                   }}
                 >
                   {tab.label}
-                  <i>{roleCounts[tab.key]}</i>
+                  <i className="atp-tab-count">{roleCounts[tab.key]}</i>
                 </button>
               ))}
             </div>
-
-            <div className="uc-tools">
-              <select
-                className="sa-dash-input uc-select"
-                value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value);
-                  resetPage();
-                }}
-                aria-label="Filter by account access"
-              >
-                <option value="ALL">All access</option>
-                <option value="ACTIVE">Active</option>
-                <option value="SUSPENDED">Suspended</option>
-              </select>
-
-              <select
-                className="sa-dash-input uc-select"
-                value={departmentFilter}
-                onChange={(event) => {
-                  setDepartmentFilter(event.target.value);
-                  resetPage();
-                }}
-                aria-label="Filter by department"
-              >
-                <option value="">All departments</option>
-                {departments.map(([key, label]) => (
-                  <option key={key} value={key}>{label}</option>
-                ))}
-              </select>
-
-              <select
-                className="sa-dash-input uc-select"
-                value={sortOrder}
-                onChange={(event) => setSortOrder(event.target.value)}
-                aria-label="Sort directory"
-              >
-                <option value="name-asc">Name A–Z</option>
-                <option value="name-desc">Name Z–A</option>
-                <option value="id-desc">Newest IDs</option>
-                <option value="id-asc">Oldest IDs</option>
-              </select>
-
-              <div className="sa-dash-search uc-search">
-                <Icon name="users" className="sa-dash-search-icon" />
-                <input
-                  type="search"
-                  className="sa-dash-input"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    resetPage();
-                  }}
-                  placeholder="Name, email, school ID"
-                  aria-label="Search directory"
-                />
-              </div>
-            </div>
+            <span className="atp-count-pill">{filtered.length} shown</span>
           </div>
 
-          {checkedIds.size > 0 && (
-            <div className="uc-bulk" role="region" aria-label="Bulk access actions">
-              <span className="uc-bulk-count">
-                <strong>{checkedIds.size}</strong> selected
-              </span>
-              <button
-                type="button"
-                className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger"
-                onClick={() => askBulk("SUSPENDED")}
-                disabled={busy || !selectedActive.length}
-              >
-                Suspend access
-              </button>
-              <button
-                type="button"
-                className="sa-dash-btn sa-dash-btn--sm"
-                onClick={() => askBulk("ACTIVE")}
-                disabled={busy || !selectedSuspended.length}
-              >
-                Restore access
-              </button>
-              <button
-                type="button"
-                className="sa-dash-link"
-                onClick={() => setCheckedIds(new Set())}
-                disabled={busy}
-              >
-                Clear
-              </button>
+          <div className="atp-filter-row">
+            <div className="atp-search">
+              <Icon name="search" className="atp-search-icon" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  resetPage();
+                }}
+                placeholder="Search name, email, or school ID"
+                aria-label="Search directory"
+              />
             </div>
-          )}
 
-          {loading ? (
-            <div className="sa-dash-skeleton-wrap">
-              <div className="sa-dash-skeleton-row" />
-              <div className="sa-dash-skeleton-row" />
-              <div className="sa-dash-skeleton-row" />
-            </div>
-          ) : visible.length === 0 ? (
-            <div className="sa-dash-empty">
-              <Icon name="users" className="sa-dash-empty-icon" />
-              <p className="sa-dash-empty-title">No verified users match this view</p>
-              <p className="sa-dash-empty-msg">
-                Accounts appear here after their COR submission is approved. Adjust the filters to see others.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="uc-table-wrap">
-                <table className="uc-table">
-                  <thead>
-                    <tr>
-                      <th className="uc-col-check">
-                        <input
-                          type="checkbox"
-                          checked={allVisibleChecked}
-                          onChange={toggleAllVisible}
-                          aria-label="Select all visible users"
-                        />
-                      </th>
-                      <th>User</th>
-                      <th>Role</th>
-                      <th>Department</th>
-                      <th>Access</th>
-                      <th className="uc-col-action" aria-label="Actions" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((user) => {
-                      const suspended = accountStatusOf(user) === "SUSPENDED";
-                      const isSelected = user.id === selectedId;
-                      return (
-                        <tr
-                          key={user.id}
-                          className={isSelected ? "is-selected" : undefined}
-                          onClick={() => setSelectedId(user.id)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              setSelectedId(user.id);
-                            }
-                          }}
-                          tabIndex={0}
-                          aria-selected={isSelected}
-                        >
-                          <td className="uc-col-check" onClick={(event) => event.stopPropagation()}>
-                            <input
-                              type="checkbox"
-                              checked={checkedIds.has(user.id)}
-                              onChange={() => toggleChecked(user.id)}
-                              aria-label={`Select ${user.name}`}
-                            />
-                          </td>
-                          <td>
-                            <div className="uc-user">
-                              <strong>{user.name}</strong>
-                              <span>
-                                {user.school_id || user.schoolId || "No school ID"}
-                                {user.email ? ` · ${user.email}` : ""}
-                              </span>
-                            </div>
-                          </td>
-                          <td>{displayRole(user)}</td>
-                          <td>
-                            <div className="uc-user">
-                              <strong>{user.department_name || "Unassigned"}</strong>
-                              <span>{user.program_code || "—"}</span>
-                            </div>
-                          </td>
-                          <td>
-                            <span className={`sa-dash-badge sa-dash-badge--${suspended ? "suspended" : "active"}`}>
-                              {suspended ? "Suspended" : "Active"}
+            <select
+              className="atp-select"
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value);
+                resetPage();
+              }}
+              aria-label="Filter by account access"
+            >
+              <option value="ALL">All access</option>
+              <option value="ACTIVE">Active</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+
+            <select
+              className="atp-select"
+              value={departmentFilter}
+              onChange={(event) => {
+                setDepartmentFilter(event.target.value);
+                resetPage();
+              }}
+              aria-label="Filter by department"
+            >
+              <option value="">All departments</option>
+              {departments.map(([key, label]) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+
+            <select
+              className="atp-select"
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+              aria-label="Sort directory"
+            >
+              <option value="name-asc">Name A–Z</option>
+              <option value="name-desc">Name Z–A</option>
+              <option value="id-desc">Newest IDs</option>
+              <option value="id-asc">Oldest IDs</option>
+            </select>
+          </div>
+        </div>
+
+        {checkedIds.size > 0 && (
+          <div className="atp-bulk-bar" role="region" aria-label="Bulk access actions">
+            <span className="atp-bulk-count">
+              <strong>{checkedIds.size}</strong> selected
+            </span>
+            <button
+              type="button"
+              className="atp-btn atp-btn--sm atp-btn--danger"
+              onClick={() => askBulk("SUSPENDED")}
+              disabled={busy || !selectedActive.length}
+            >
+              Suspend access
+            </button>
+            <button
+              type="button"
+              className="atp-btn atp-btn--sm"
+              onClick={() => askBulk("ACTIVE")}
+              disabled={busy || !selectedSuspended.length}
+            >
+              Restore access
+            </button>
+            <button
+              type="button"
+              className="atp-link-btn"
+              onClick={() => setCheckedIds(new Set())}
+              disabled={busy}
+            >
+              Clear
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="atp-skeleton" aria-busy="true">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="atp-skeleton-row" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="atp-empty">
+            <Icon name="users" className="atp-empty-icon" />
+            <p className="atp-empty-title">No verified users match this view</p>
+            <p className="atp-empty-msg">
+              Accounts appear here after their COR submission is approved. Adjust the filters to see others.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="atp-table-wrap">
+              <table className="atp-table">
+                <thead>
+                  <tr>
+                    <th className="atp-col-check">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleChecked}
+                        onChange={toggleAllVisible}
+                        aria-label="Select all visible users"
+                      />
+                    </th>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Department</th>
+                    <th>Access</th>
+                    <th className="atp-col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((entry) => {
+                    const suspended = accountStatusOf(entry) === "SUSPENDED";
+                    return (
+                      <tr
+                        key={entry.id}
+                        onClick={() => setSelectedId(entry.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            setSelectedId(entry.id);
+                          }
+                        }}
+                        tabIndex={0}
+                      >
+                        <td className="atp-col-check" onClick={(event) => event.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={checkedIds.has(entry.id)}
+                            onChange={() => toggleChecked(entry.id)}
+                            aria-label={`Select ${entry.name}`}
+                          />
+                        </td>
+                        <td>
+                          <div className="atp-cell-stack">
+                            <span className="atp-cell-primary">{entry.name}</span>
+                            <span className="atp-cell-secondary">
+                              {entry.school_id || entry.schoolId || "No school ID"}
+                              {entry.email ? ` · ${entry.email}` : ""}
                             </span>
-                          </td>
-                          <td className="uc-col-action">
-                            <button
-                              type="button"
-                              className="sa-dash-link"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setSelectedId(user.id);
-                              }}
-                              aria-label={`Open ${user.name}`}
-                            >
-                              Open
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="uc-pager">
-                <span>
-                  Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} of{" "}
-                  {filtered.length}
-                </span>
-                <div className="uc-pager-actions">
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    disabled={currentPage <= 1}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    Previous
-                  </button>
-                  <span className="uc-pager-page">Page {currentPage} of {pages}</span>
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    disabled={currentPage >= pages}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-
-        <aside className="uc-detail" aria-label="User details" ref={detailRef}>
-          {!selectedUser ? (
-            <div className="uc-detail-empty">
-              <Icon name="profile" className="sa-dash-empty-icon" />
-              <p className="sa-dash-empty-title">Select a user</p>
-              <p className="sa-dash-empty-msg">
-                Open a row to inspect verification status and manage account access.
-              </p>
+                          </div>
+                        </td>
+                        <td>{displayRole(entry)}</td>
+                        <td>
+                          <div className="atp-cell-stack">
+                            <span className="atp-cell-primary">{entry.department_name || "—"}</span>
+                            <span className="atp-cell-secondary">{entry.program_code || "—"}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`atp-badge atp-badge--${suspended ? "suspended" : "active"}`}>
+                            {suspended ? "Suspended" : "Active"}
+                          </span>
+                        </td>
+                        <td className="atp-col-action">
+                          <button
+                            type="button"
+                            className="atp-row-btn"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setSelectedId(entry.id);
+                            }}
+                            aria-label={`Manage ${entry.name}`}
+                          >
+                            Manage
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="uc-detail-back"
-                onClick={returnToDirectory}
-              >
-                Back to directory
-              </button>
-              <header className="uc-detail-head">
-                <div className="uc-detail-title">
-                  <p className="uc-detail-eyebrow">
-                    {displayRole(selectedUser)} · ID {selectedUser.id}
-                  </p>
-                  <h2>{selectedUser.name}</h2>
-                  <p className="uc-detail-sub">
-                    <a className="sa-dash-link" href={`mailto:${selectedUser.email}`}>{selectedUser.email}</a>
-                  </p>
-                </div>
+
+            <div className="atp-pager">
+              <span>
+                Showing <strong>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)}</strong> of{" "}
+                <strong>{filtered.length}</strong>
+              </span>
+              <div className="atp-pager-controls">
+                <button
+                  type="button"
+                  className="atp-btn atp-btn--sm atp-btn--ghost"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  Previous
+                </button>
+                <span className="atp-pager-indicator">Page {currentPage} of {pages}</span>
+                <button
+                  type="button"
+                  className="atp-btn atp-btn--sm atp-btn--ghost"
+                  disabled={currentPage >= pages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      <Modal
+        open={Boolean(selectedUser)}
+        title={selectedUser ? selectedUser.name : "User Details"}
+        headerContent={
+          selectedUser ? (
+            <span
+              className={`atp-badge atp-badge--${
+                accountStatusOf(selectedUser) === "SUSPENDED" ? "suspended" : "active"
+              }`}
+            >
+              {accountStatusOf(selectedUser) === "SUSPENDED" ? "Suspended" : "Active"}
+            </span>
+          ) : null
+        }
+        onClose={closeModal}
+        className="atp-modal"
+        adminScope
+      >
+        {selectedUser && (
+          <div className="atp-modal-content">
+            <p className="atp-modal-sub">
+              {displayRole(selectedUser)} · ID {selectedUser.id}
+              {selectedUser.email ? (
+                <>
+                  {" · "}
+                  <a href={`mailto:${selectedUser.email}`}>{selectedUser.email}</a>
+                </>
+              ) : null}
+            </p>
+
+            <dl className="atp-facts">
+              <div>
+                <dt>School ID</dt>
+                <dd>{selectedUser.school_id || selectedUser.schoolId || "—"}</dd>
+              </div>
+              <div>
+                <dt>Role</dt>
+                <dd>{displayRole(selectedUser)}</dd>
+              </div>
+              <div>
+                <dt>Department</dt>
+                <dd>{selectedUser.department_name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Program</dt>
+                <dd>{selectedUser.program_code || "—"}</dd>
+              </div>
+              <div>
+                <dt>College</dt>
+                <dd>{selectedUser.college_name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Verification</dt>
+                <dd>
+                  <span className="atp-badge atp-badge--active">Verified</span>
+                </dd>
+              </div>
+            </dl>
+
+            <section className="atp-access-box">
+              <div className="atp-section-head">
+                <h4 className="atp-section-title">Account access</h4>
                 <span
-                  className={`sa-dash-badge sa-dash-badge--${
+                  className={`atp-badge atp-badge--${
                     accountStatusOf(selectedUser) === "SUSPENDED" ? "suspended" : "active"
                   }`}
                 >
-                  {accountStatusOf(selectedUser) === "SUSPENDED" ? "Suspended" : "Active"}
+                  {accountStatusOf(selectedUser) === "SUSPENDED" ? "Blocked" : "Allowed"}
                 </span>
-              </header>
+              </div>
+              <p>
+                {accountStatusOf(selectedUser) === "SUSPENDED"
+                  ? "Sign-in is blocked and any active sessions were invalidated. Restoring access lets this user sign in again."
+                  : "This user can sign in and reserve rooms. Suspending invalidates active sessions immediately."}
+              </p>
+            </section>
 
-              <dl className="uc-facts">
-                <div>
-                  <dt>School ID</dt>
-                  <dd>{selectedUser.school_id || selectedUser.schoolId || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Role</dt>
-                  <dd>{displayRole(selectedUser)}</dd>
-                </div>
-                <div>
-                  <dt>Department</dt>
-                  <dd>{selectedUser.department_name || "Unassigned"}</dd>
-                </div>
-                <div>
-                  <dt>Program</dt>
-                  <dd>{selectedUser.program_code || "—"}</dd>
-                </div>
-                <div>
-                  <dt>College</dt>
-                  <dd>{selectedUser.college_name || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Verification</dt>
-                  <dd>
-                    <span className="sa-dash-badge sa-dash-badge--active">Verified</span>
-                  </dd>
-                </div>
-              </dl>
-
-              <section className="uc-access">
-                <div className="uc-section-head">
-                  <h3>Account access</h3>
-                  <span className={`sa-dash-badge sa-dash-badge--${accountStatusOf(selectedUser) === "SUSPENDED" ? "suspended" : "active"}`}>
-                    {accountStatusOf(selectedUser) === "SUSPENDED" ? "Blocked" : "Allowed"}
-                  </span>
-                </div>
-                <p className="uc-access-copy">
-                  {accountStatusOf(selectedUser) === "SUSPENDED"
-                    ? "Sign-in is blocked and any active sessions were invalidated. Restoring access lets this user sign in again."
-                    : "The user can sign in and use the system. Suspending invalidates active sessions immediately."}
-                </p>
-                <button
-                  type="button"
-                  className={`sa-dash-btn sa-dash-btn--sm ${
-                    accountStatusOf(selectedUser) === "SUSPENDED" ? "" : "sa-dash-btn--danger"
-                  }`}
-                  disabled={busy}
-                  onClick={() =>
-                    askSingle(selectedUser, accountStatusOf(selectedUser) === "SUSPENDED" ? "ACTIVE" : "SUSPENDED")
-                  }
-                >
-                  {accountStatusOf(selectedUser) === "SUSPENDED" ? "Restore access" : "Suspend access"}
-                </button>
-              </section>
-
-              <footer className="uc-detail-foot">
-                <span className="sa-dash-muted">Record ID {selectedUser.id}</span>
-                <span className="sa-dash-muted">COR verified</span>
-              </footer>
-            </>
-          )}
-        </aside>
-      </div>
+            <footer className="atp-modal-footer">
+              <button type="button" className="atp-btn atp-btn--ghost" onClick={closeModal}>
+                Close
+              </button>
+              <button
+                type="button"
+                className={`atp-btn ${
+                  accountStatusOf(selectedUser) === "SUSPENDED" ? "" : "atp-btn--danger"
+                }`}
+                disabled={busy}
+                onClick={() =>
+                  askSingle(
+                    selectedUser,
+                    accountStatusOf(selectedUser) === "SUSPENDED" ? "ACTIVE" : "SUSPENDED",
+                  )
+                }
+              >
+                {accountStatusOf(selectedUser) === "SUSPENDED" ? "Restore access" : "Suspend access"}
+              </button>
+            </footer>
+          </div>
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(pendingAction)}

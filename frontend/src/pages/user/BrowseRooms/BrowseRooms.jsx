@@ -209,7 +209,8 @@ export default function UserRoom() {
 
   const ROOMS = roomsData;
   const set = (patch) => setF((p) => ({ ...p, ...patch }));
-	const firstName = user?.firstName || "";
+  const firstName = user?.firstName || "";
+  const userCollegeId = user?.college_id ?? user?.collegeId ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -233,8 +234,17 @@ export default function UserRoom() {
           throw new Error("The rooms API returned an unexpected response.");
         }
 
+        const allowedRooms = userCollegeId != null
+          ? data.filter(
+              (room) =>
+                room.college_id == null ||
+                Boolean(room.is_shared) ||
+                Number(room.college_id) === Number(userCollegeId),
+            )
+          : data;
+
         if (!cancelled) {
-          const mappedRooms = data.map((room) => ({
+          const mappedRooms = allowedRooms.map((room) => ({
             id: room.room_id,
             code: `ROOM-${room.room_id}`,
             name: room.room_name,
@@ -250,7 +260,7 @@ export default function UserRoom() {
 
           try {
             const cacheObj = Object.fromEntries(
-              data.map((r) => [
+              allowedRooms.map((r) => [
                 String(r.room_id),
                 {
                   id: r.room_id,
@@ -286,7 +296,7 @@ export default function UserRoom() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userCollegeId]);
 
   useEffect(() => {
     let cancelled = false;
