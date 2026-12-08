@@ -10,6 +10,7 @@ import {
 } from "react-router-dom";
 import { useAuth } from "@/context/useAuth.js";
 
+import LandingPage from "@/pages/LandingPage";
 import Login from "@/pages/authentication/Login";
 import Register from "@/pages/authentication/Register";
 import ForgotPassword from "@/pages/authentication/ForgotPassword";
@@ -130,7 +131,7 @@ function App() {
       <div className="app">
         <RouteToast />
         <Routes>
-          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
