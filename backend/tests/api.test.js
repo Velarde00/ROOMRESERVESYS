@@ -439,11 +439,11 @@ async function runApiTests() {
       );
       const pastSemId = pastSemRes.rows[0].semester_id;
 
-      const activatePastRes = await fetch(`${baseUrl}/api/semesters/${pastSemId}/set-current`, {
+      const activatePastByAdmin = await fetch(`${baseUrl}/api/semesters/${pastSemId}/set-current`, {
         method: "POST",
         headers: { Cookie: adminCookie },
       });
-      assert("POST /api/semesters/:id/set-current for past semester returns 400", activatePastRes.status === 400);
+      assert("POST /api/semesters/:id/set-current by College Admin returns 403 (Super Admin only)", activatePastByAdmin.status === 403);
 
       // Reservation State Machine Transition Tests
       const tomorrowDate = new Date();

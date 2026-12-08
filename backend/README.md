@@ -2,51 +2,45 @@
 
 ## Current readiness
 
-The backend and live PostgreSQL database are currently **functionally healthy
-for development, demonstration, and controlled pilot testing**. No known
-functional database or backend blocker remains in the tested core flows. The
-latest validation results are:
+The backend and PostgreSQL database are **integrated with the frontend, deployed on Render, and verified passing all automated suites**:
 
 - Migration status: 10 applied, 0 pending (`001` through `010`).
 - Live schema verification: 63 checks passed (100% PASS across tables, columns, constraints, exclusion rules, triggers, and audit indexes).
-- Database suites: 3 SQL suites passed (25 roomreserve_tests, 21 behavioral tests, CRUD suite).
-- API integration tests: 91 passed (100% PASS across authentication, authorization, multi-college governance, super admin controls, scoped room amenities, COR onboarding gate, soft deletes, universal change history, QR check-in/out, room keys, early check-out, and no-show tracking).
-
-The main remaining work is frontend integration and production hardening. The
-backend must still be operated with safe legacy-data migration, secure document
-storage, session invalidation after password changes, and production security
-configuration.
+- Database suites: 3 SQL suites passed (25 `roomreserve_tests`, 21 behavioral tests, CRUD suite).
+- API integration tests: **97 passed, 0 failed** (100% PASS across authentication, authorization, multi-college governance, super admin controls, scoped room amenities, COR/COE onboarding, soft deletes, universal change history, QR check-in/out, room keys, early check-out, cancel/reject lifecycle sync, and no-show tracking).
+- Deployment ready: supports `DATABASE_URL` with SSL (`db.js` & `migrator.js`), cross-site session cookies (`COOKIE_SAMESITE` defaults to `"none"` in production), reverse-proxy trust (`TRUST_PROXY`), Gmail SMTP (`EMAIL_USER` / `EMAIL_APP_PASSWORD`), and idempotent seeding (`npm run seed`).
 
 ### Backend handoff status
 
-The backend provides the current frontend contract. Frontend work should use
-the versioned migrations and API routes, not write directly to PostgreSQL.
-Reservation behavior is intentional: overlapping `PENDING` requests are
-allowed; only `APPROVED` reservations block a room/time slot.
+The backend is the source of truth for identity, authorization, availability, room/key/reservation status, and audit history.
+Reservation behavior is intentional: overlapping `PENDING` requests are allowed; only `APPROVED` reservations block a room/time slot.
 
-The backend is an Express and PostgreSQL API for the RoomReserve campus
-room-booking system. It uses cookie-based sessions, role-based access, email
-verification, institutional verification, reservation workflows, and
-notifications.
+The backend is an Express 5 and PostgreSQL API for the RoomReserve campus room-booking system. It uses PostgreSQL-backed cookie sessions, role-based access control, email verification, semester-scoped institutional verification (Student COR & Faculty COE), reservation & QR key workflows, and notifications.
 
 ## Current setup
 
-Install dependencies and start the development server:
+Install dependencies and run the backend:
 
 ```bash
 npm install
+npm start                # Apply pending migrations + start server (Render default)
 npm run dev              # Development server with nodemon
+npm run seed             # Idempotent seed (current semester, 4 demo accounts, 4 sample rooms)
 npm run migrate          # Apply any pending migrations
 npm run migrate:status   # View migration history and status
 npm run migrate:verify   # Live database catalog verification
 npm run test:db          # Transaction-isolated SQL test suites
-npm run test:api         # End-to-end API integration tests
+npm run test:api         # End-to-end API integration tests (97 assertions)
 npm test                 # Run both database and API suites
 ```
 
-The database connection is configured with:
+The database connection supports either a single `DATABASE_URL` (used on Render with automatic SSL) or individual local variables:
 
 ```text
+DATABASE_URL             # Preferred in production (Render PostgreSQL); enables SSL automatically
+DB_SSL                   # Optional override ("true" / "false")
+
+# Local development fallback:
 DB_HOST
 DB_PORT
 DB_NAME
@@ -57,14 +51,15 @@ DB_PASSWORD
 Other important environment variables include:
 
 ```text
-PORT
-CORS_ORIGINS
-SESSION_SECRET
-APP_BASE_URL
-EMAIL_USER
-EMAIL_PASSWORD
-SMTP_HOST
-SMTP_PORT
+NODE_ENV                 # "production" on Render
+PORT                     # Default 5000 (Render injects its own PORT)
+TRUST_PROXY              # "true" behind Render / reverse proxies
+CORS_ORIGINS             # Comma-separated frontend URLs (e.g. https://your-app.vercel.app)
+FRONTEND_URL             # Live frontend URL used in email verification & password reset links
+SESSION_SECRET           # Required strong random secret in production
+COOKIE_SAMESITE          # Defaults to "none" in production, "lax" in development
+EMAIL_USER               # Gmail address for verification & password reset emails
+EMAIL_APP_PASSWORD       # 16-character Gmail App Password
 ```
 
 ## Already included

@@ -79,7 +79,7 @@ const badgeFor = (status) => {
   return "suspended";
 };
 
-function ManageReservation() {
+function ManageReservation({ generalOnly = false } = {}) {
   const { user } = useAuth();
   const adminCollegeId = user?.college_id ?? user?.collegeId ?? null;
   const [requests, setRequests] = useState([]);
@@ -105,11 +105,11 @@ function ManageReservation() {
   const fetchReservationData = useCallback(async () => {
     try {
       setError("");
-      const data = await fetchReservations();
+      const data = await fetchReservations(generalOnly ? { generalOnly: true } : null);
 
       if (!Array.isArray(data)) throw new Error("Unexpected reservation data received.");
 
-      const scopedData = adminCollegeId != null
+      const scopedData = !generalOnly && adminCollegeId != null
         ? data.filter((r) => {
             const resCollegeId = r.room_college_id ?? r.college_id ?? r.user_college_id ?? null;
             return resCollegeId != null && Number(resCollegeId) === Number(adminCollegeId);
@@ -159,7 +159,7 @@ function ManageReservation() {
     } finally {
       setLoading(false);
     }
-  }, [adminCollegeId]);
+  }, [adminCollegeId, generalOnly]);
 
   useEffect(() => {
     const fetchDataAsync = async () => {
@@ -310,9 +310,11 @@ function ManageReservation() {
     <main className="atp-page">
       <header className="atp-header">
         <div className="atp-header-main">
-          <h1 className="atp-title">Reservations</h1>
+          <h1 className="atp-title">{generalOnly ? "General Venue Reservations" : "Reservations"}</h1>
           <p className="atp-subtitle">
-            Review booking requests for your college rooms, resolve schedule conflicts, and issue QR passes.
+            {generalOnly
+              ? "Review booking requests for university-wide general venues, resolve schedule conflicts, and issue QR passes."
+              : "Review booking requests for your college rooms, resolve schedule conflicts, and issue QR passes."}
           </p>
         </div>
         <div className="atp-header-meta">

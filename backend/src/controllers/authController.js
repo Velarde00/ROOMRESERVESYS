@@ -202,7 +202,7 @@ async function register(req, res) {
       await client.query(
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
         [existing.user_id, newTokenHash],
       );
 
@@ -316,7 +316,7 @@ async function register(req, res) {
       await client.query(
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
         [userId, tokenHash],
       );
     }
@@ -408,14 +408,20 @@ async function register(req, res) {
 }
 
 async function sendVerificationEmail({ email, firstName, token }) {
+  const appBaseUrl = (
+    process.env.APP_BASE_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    "http://localhost:5000"
+  ).replace(/\/+$/, "");
   const verificationUrl =
-    `${process.env.APP_BASE_URL || "http://localhost:5000"}/api/auth/verify-email` +
+    `${appBaseUrl}/api/auth/verify-email` +
     `?token=${encodeURIComponent(token)}`;
 
-  const isDevOrMissingConfig =
-    !process.env.EMAIL_USER ||
-    process.env.EMAIL_USER.includes("example.com") ||
-    process.env.NODE_ENV !== "production";
+  const hasEmailProvider =
+    Boolean(process.env.EMAIL_WEBHOOK_URL) ||
+    Boolean(process.env.BREVO_API_KEY) ||
+    (Boolean(process.env.EMAIL_USER) && !process.env.EMAIL_USER.includes("example.com"));
+  const isDevOrMissingConfig = !hasEmailProvider || process.env.NODE_ENV !== "production";
 
   if (isDevOrMissingConfig) {
     console.log("------------------------------------------------------------------");
@@ -433,7 +439,7 @@ async function sendVerificationEmail({ email, firstName, token }) {
         `Hello ${firstName},\n\n` +
         "Welcome to RoomReserve. Please verify your email address using the link below:\n" +
         `${verificationUrl}\n\n` +
-        "This link expires in 60 minutes.\n\n" +
+        "This link expires in 5 minutes.\n\n" +
         "If you did not create a RoomReserve account, you can ignore this email.",
       html: `
         <div style="margin:0;padding:32px 16px;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
@@ -465,7 +471,7 @@ async function sendVerificationEmail({ email, firstName, token }) {
               </div>
 
               <div style="padding:14px 16px;background:#fff8e7;border-left:4px solid #f5a524;border-radius:6px;color:#475569;font-size:13px;line-height:1.5;">
-                This verification link expires in <strong>60 minutes</strong>.
+                This verification link expires in <strong>5 minutes</strong>.
               </div>
 
               <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">
@@ -499,8 +505,8 @@ async function sendVerificationEmail({ email, firstName, token }) {
       mailInfo.response,
     );
   } catch (error) {
-    if (!process.env.EMAIL_USER || process.env.EMAIL_USER.includes("example.com") || process.env.NODE_ENV !== "production") {
-      console.warn("[DEV MODE] SMTP connection skipped or unavailable. Verification link logged above.");
+    if (!hasEmailProvider || process.env.NODE_ENV !== "production") {
+      console.warn("[DEV MODE] Email delivery skipped or unavailable. Verification link logged above.");
       return;
     }
     throw error;
@@ -586,7 +592,7 @@ async function resendVerification(req, res) {
       await client.query(
         `INSERT INTO public.email_verifications
            (user_id, verification_code, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '60 minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
         [user.user_id, tokenHash],
       );
 
@@ -814,9 +820,18 @@ async function verifyEmail(req, res) {
   }
 }
 
+function getFrontendBaseUrl() {
+  const firstCorsOrigin = (process.env.CORS_ORIGINS || "").split(",")[0]?.trim();
+  return (
+    process.env.FRONTEND_URL ||
+    process.env.FRONTEND_BASE_URL ||
+    firstCorsOrigin ||
+    "http://localhost:5173"
+  ).replace(/\/+$/, "");
+}
+
 function redirectToVerificationResult(res, result) {
-  const frontendBaseUrl =
-    process.env.FRONTEND_BASE_URL || "http://localhost:5173";
+  const frontendBaseUrl = getFrontendBaseUrl();
   const verificationUrl = new URL("/login", frontendBaseUrl);
 
   verificationUrl.searchParams.set("verification", result);
@@ -874,14 +889,14 @@ function logout(req, res) {
 }
 
 async function sendPasswordResetEmail({ email, firstName, token }) {
-  const frontendBaseUrl =
-    process.env.FRONTEND_BASE_URL || "http://localhost:5173";
+  const frontendBaseUrl = getFrontendBaseUrl();
   const resetUrl = `${frontendBaseUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
-  const isDevOrMissingConfig =
-    !process.env.EMAIL_USER ||
-    process.env.EMAIL_USER.includes("example.com") ||
-    process.env.NODE_ENV !== "production";
+  const hasEmailProvider =
+    Boolean(process.env.EMAIL_WEBHOOK_URL) ||
+    Boolean(process.env.BREVO_API_KEY) ||
+    (Boolean(process.env.EMAIL_USER) && !process.env.EMAIL_USER.includes("example.com"));
+  const isDevOrMissingConfig = !hasEmailProvider || process.env.NODE_ENV !== "production";
 
   if (isDevOrMissingConfig) {
     console.log("------------------------------------------------------------------");
@@ -948,8 +963,8 @@ async function sendPasswordResetEmail({ email, firstName, token }) {
 
     return mailInfo;
   } catch (error) {
-    if (!process.env.EMAIL_USER || process.env.EMAIL_USER.includes("example.com") || process.env.NODE_ENV !== "production") {
-      console.warn("[DEV MODE] SMTP connection skipped or unavailable. Password reset link logged above.");
+    if (!hasEmailProvider || process.env.NODE_ENV !== "production") {
+      console.warn("[DEV MODE] Email delivery skipped or unavailable. Password reset link logged above.");
       return { accepted: [email], devMode: true };
     }
     throw error;

@@ -177,7 +177,6 @@ function App() {
 
               {/* Preserved college-admin pages (available, not primary nav) */}
               <Route path="/admin-analytics" element={<Navigate to="/AdminDash" replace />} />
-              <Route path="/admin/semesters" element={<Semesters />} />
               <Route path="/user-control" element={<Navigate to="/admin/users" replace />} />
               <Route path="/admin/assign-admin" element={<AssignAdmin />} />
               <Route path="/admin/audit-logs" element={<AuditLogs />} />
@@ -196,6 +195,8 @@ function App() {
               <Route path="/super-admin/colleges" element={<CollegesPage />} />
               <Route path="/super-admin/admins" element={<AdminsPage />} />
               <Route path="/super-admin/shared-venues" element={<SharedVenuesPage />} />
+              <Route path="/super-admin/reservations" element={<ManageReservation generalOnly />} />
+              <Route path="/super-admin/semesters" element={<Semesters />} />
               <Route path="/super-admin/audit-logs" element={<MasterAuditLogsPage />} />
             </Route>
             </Route>

@@ -17,12 +17,14 @@ const adminLinks = [
 	["User Control", "/admin/users", "users"],
 ];
 
-// Super Admin portal — five primary sections.
+// Super Admin portal — seven primary sections.
 const superAdminLinks = [
 	["Dashboard", "/super-admin", "grid"],
 	["Colleges", "/super-admin/colleges", "room"],
 	["Appointments", "/super-admin/admins", "users"],
 	["Shared Venues", "/super-admin/shared-venues", "grid"],
+	["Venue Reservations", "/super-admin/reservations", "calendar"],
+	["Semesters", "/super-admin/semesters", "calendar"],
 	["Audit Logs", "/super-admin/audit-logs", "logs"],
 ];
 

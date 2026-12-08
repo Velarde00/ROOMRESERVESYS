@@ -7,15 +7,15 @@ const {
   setCurrentSemester,
   archiveSemester,
 } = require("../controllers/semesterController");
-const { requireAdmin } = require("../middleware/authMiddleware");
+const { requireSuperAdmin } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
 router.get("/", getSemesters);
 router.get("/:id", getSemesterById);
-router.post("/", requireAdmin, createSemester);
-router.patch("/:id", requireAdmin, updateSemester);
-router.post("/:id/set-current", requireAdmin, setCurrentSemester);
-router.post("/:id/archive", requireAdmin, archiveSemester);
+router.post("/", requireSuperAdmin, createSemester);
+router.patch("/:id", requireSuperAdmin, updateSemester);
+router.post("/:id/set-current", requireSuperAdmin, setCurrentSemester);
+router.post("/:id/archive", requireSuperAdmin, archiveSemester);
 
 module.exports = router;

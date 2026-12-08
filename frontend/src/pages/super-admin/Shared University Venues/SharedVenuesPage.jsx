@@ -4,6 +4,7 @@ import useLivePolling from "@/hooks/useLivePolling.js";
 import Modal from "@/components/Modal.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import {
+  getAllColleges,
   getSharedVenues,
   createSharedVenue,
   updateSharedVenue,
@@ -59,6 +60,7 @@ const EMPTY_FORM = {
   room_type: "GENERAL",
   capacity: 30,
   location: "",
+  college_id: "",
   status: "ACTIVE",
   amenities: [],
 };
@@ -146,6 +148,11 @@ function buildVenueChanges(original, draft) {
   push("Type", typeLabel(original.room_type), typeLabel(draft.room_type));
   push("Capacity", original.capacity, draft.capacity);
   push("Location", original.location, draft.location);
+  push(
+    "Managing Unit",
+    original.college_id ? `College #${original.college_id}` : "General (Super Admin)",
+    draft.college_id ? `College #${draft.college_id}` : "General (Super Admin)",
+  );
   push("Status", statusLabel(original.status), statusLabel(draft.status));
 
   const originalAmenities = [...(original.amenities || [])].sort();
@@ -264,7 +271,9 @@ function VenueRow({ venue, index, maxCapacity, onOpen, onRestore, restoreSavingI
     >
       <div className="sv-row-identity">
         <h3 className="sv-row-name">{venue.room_name}</h3>
-        <p className="sv-row-location">{venue.location}</p>
+        <p className="sv-row-location">
+          {venue.location} · {venue.college_code ? `${venue.college_code} Admin` : "General · Super Admin"}
+        </p>
       </div>
       <div className="sv-row-type">{typeLabel(venue.room_type)}</div>
       <div className="sv-row-capacity">
@@ -320,7 +329,9 @@ function VenueCard({ venue, index, maxCapacity, onOpen, onEdit, onDelete, onRest
         <StatusMark status={venue.status} deleted={venue.is_deleted} />
       </div>
       <h3 className="sv-card-name">{venue.room_name}</h3>
-      <p className="sv-card-location">{venue.location}</p>
+      <p className="sv-card-location">
+        {venue.location} · {venue.college_code ? `${venue.college_code} Admin` : "General · Super Admin"}
+      </p>
       <CapacityMeasure value={venue.capacity} max={maxCapacity} />
       <div className="sv-card-amenities">
         <AmenityLine amenities={venue.amenities} limit={4} />
@@ -450,6 +461,10 @@ function VenueDetail({ venue, maxCapacity, onEdit, onDelete, onRestore, onStatus
             <div className="sv-spec-row"><dt>Type</dt><dd>{typeLabel(venue.room_type)}</dd></div>
             <div className="sv-spec-row"><dt>Capacity</dt><dd>{venue.capacity}</dd></div>
             <div className="sv-spec-row"><dt>Location</dt><dd>{venue.location}</dd></div>
+            <div className="sv-spec-row">
+              <dt>Managed by</dt>
+              <dd>{venue.college_name ? `${venue.college_name} (${venue.college_code}) Admin` : "General · University Super Admin"}</dd>
+            </div>
             <div className="sv-spec-row"><dt>Status</dt><dd>{venue.is_deleted ? "Deleted" : statusLabel(venue.status)}</dd></div>
             <div className="sv-spec-row"><dt>Added</dt><dd>{formatDate(venue.created_at)}</dd></div>
             <div className="sv-spec-row"><dt>Scope</dt><dd>University-wide</dd></div>
@@ -571,6 +586,7 @@ export default function SharedVenuesPage() {
   const [viewMode, setViewMode] = useState("list");
   const [showDeleted, setShowDeleted] = useState(false);
 
+  const [colleges, setColleges] = useState([]);
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingVenue, setEditingVenue] = useState(null);
   const [formValues, setFormValues] = useState(EMPTY_FORM);
@@ -613,6 +629,22 @@ export default function SharedVenuesPage() {
     const run = async () => { await loadData(); };
     run();
   }, [loadData]);
+
+  useEffect(() => {
+    let active = true;
+    const loadColleges = async () => {
+      try {
+        const data = await getAllColleges();
+        if (!active) return;
+        const list = Array.isArray(data) ? data : data?.colleges || [];
+        setColleges(list.filter((c) => c.is_active !== false));
+      } catch {
+        // Non-blocking: General option remains available
+      }
+    };
+    void loadColleges();
+    return () => { active = false; };
+  }, []);
 
   useLivePolling({
     poll: () => loadData({ background: true }),
@@ -764,6 +796,7 @@ export default function SharedVenuesPage() {
       room_type: venue.room_type || "GENERAL",
       capacity: venue.capacity ?? "",
       location: venue.location || "",
+      college_id: venue.college_id ? String(venue.college_id) : "",
       status: venue.status || "ACTIVE",
       amenities: venue.amenities || [],
     });
@@ -810,7 +843,15 @@ export default function SharedVenuesPage() {
     setFormSaving(true);
     try {
       const created = await createSharedVenue(payload);
-      const newVenue = { ...created, created_at: created.created_at || new Date().toISOString() };
+      const matchedCollege = colleges.find((c) => c.college_id === payload.college_id);
+      const newVenue = {
+        ...created,
+        college_id: payload.college_id,
+        college_name: matchedCollege?.college_name || null,
+        college_code: matchedCollege?.college_code || null,
+        is_shared: true,
+        created_at: created.created_at || new Date().toISOString(),
+      };
       setVenues((prev) => [newVenue, ...prev]);
       setToast({ tone: "success", message: `${newVenue.room_name} added.` });
       setShowFormModal(false);
@@ -833,6 +874,8 @@ export default function SharedVenuesPage() {
       room_type: formValues.room_type,
       capacity: Number(formValues.capacity),
       location: formValues.location.trim(),
+      college_id: formValues.college_id ? Number(formValues.college_id) : null,
+      is_shared: true,
       status: formValues.status,
       amenities: formValues.amenities,
     };
@@ -1308,6 +1351,27 @@ export default function SharedVenuesPage() {
               />
               {formErrors.capacity && <p className="sv-field-error">{formErrors.capacity}</p>}
             </div>
+          </div>
+
+          <div className="sv-field sv-field--block">
+            <label htmlFor="sv-college-scope">Venue location / managing unit</label>
+            <select
+              id="sv-college-scope"
+              className="sv-select"
+              value={formValues.college_id}
+              onChange={(event) => setFormValues((prev) => ({ ...prev, college_id: event.target.value }))}
+              disabled={formSaving}
+            >
+              <option value="">General / University-Wide (Managed by Super Admin)</option>
+              {colleges.map((college) => (
+                <option key={college.college_id} value={String(college.college_id)}>
+                  {college.college_code} — {college.college_name} (Managed by College Admin)
+                </option>
+              ))}
+            </select>
+            <p className="sv-quiet">
+              All students and faculty can book shared venues. General venues (e.g., Gym) are approved by Super Admin; college-hosted venues (e.g., CLA general classrooms) are approved by that college&apos;s Admin.
+            </p>
           </div>
 
           <div className="sv-field sv-field--block">

@@ -41,11 +41,11 @@ export const updateUserAccountStatus = (userId, status) => api(`/users/${userId}
 export const getSharedVenues = (params = {}) => api(`/rooms?${new URLSearchParams({ shared_only: "true", ...params })}`);
 export const createSharedVenue = (venueData) => api("/rooms", {
   method: "POST",
-  body: { ...venueData, college_id: null },
+  body: { ...venueData, college_id: venueData.college_id ?? null, is_shared: true },
 });
 export const updateSharedVenue = (roomId, venueData) => api(`/rooms/${roomId}`, {
   method: "PATCH",
-  body: venueData,
+  body: { ...venueData, is_shared: true },
 });
 export const updateSharedVenueStatus = (roomId, status) => api(`/rooms/${roomId}/status`, {
   method: "PATCH",
