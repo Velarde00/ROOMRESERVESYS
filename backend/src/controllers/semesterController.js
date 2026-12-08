@@ -10,8 +10,8 @@ function requireAdmin(req, res) {
     return false;
   }
 
-  if (!["ADMIN", "SUPER_ADMIN"].includes(req.session.user.role)) {
-    res.status(403).json({ error: "Admin access required." });
+  if (req.session.user.role !== "SUPER_ADMIN") {
+    res.status(403).json({ error: "Super Admin access required." });
     return false;
   }
 
