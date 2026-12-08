@@ -93,6 +93,93 @@
   }
 }
 
+/* Super Admin form controls - tablet */
+@media (max-width: 1024px) {
+  .app-main.app-main--super-admin :is(
+    input:not([type]),
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="search"],
+    input[type="tel"],
+    input[type="url"],
+    input[type="number"],
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"],
+    input[type="month"],
+    input[type="week"],
+    select,
+    textarea
+  ) {
+    height: 40px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .app-main.app-main--super-admin select:not([multiple]) {
+    padding: 0 12px 0 8px;
+  }
+}
+
+/* Super Admin form controls - mobile */
+@media (max-width: 768px) {
+  .app-main.app-main--super-admin :is(
+    input:not([type]),
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="search"],
+    input[type="tel"],
+    input[type="url"],
+    input[type="number"],
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"],
+    input[type="month"],
+    input[type="week"],
+    select,
+    textarea
+  ) {
+    height: 38px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .app-main.app-main--super-admin select:not([multiple]) {
+    padding: 0 10px 0 6px;
+  }
+}
+
+/* Super Admin form controls - small mobile */
+@media (max-width: 600px) {
+  .app-main.app-main--super-admin :is(
+    input:not([type]),
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="search"],
+    input[type="tel"],
+    input[type="url"],
+    input[type="number"],
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"],
+    input[type="month"],
+    input[type="week"],
+    select,
+    textarea
+  ) {
+    height: 36px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+
+  .app-main.app-main--super-admin select:not([multiple]) {
+    padding: 0 8px 0 4px;
+  }
+}
+
 /* ============================================================
    Admin & Super Admin form controls
    One scoped system for text fields, dropdowns, and textareas so
@@ -427,4 +514,54 @@ html[data-surface="super_admin"]::-webkit-scrollbar-thumb {
 html[data-surface="admin"]::-webkit-scrollbar-thumb:hover,
 html[data-surface="super_admin"]::-webkit-scrollbar-thumb:hover {
   background-color: rgba(17, 56, 37, 0.55);
+}
+
+.app-main.app-main--super-admin .sa-dash-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 20px;
+  overflow: hidden;
+  border: 1px solid var(--sa-dash-border);
+  border-radius: 10px;
+  background: var(--sa-dash-surface);
+}
+
+.app-main.app-main--super-admin .sa-dash-summary-item {
+  min-width: 0;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.app-main.app-main--super-admin .sa-dash-summary-item + .sa-dash-summary-item {
+  border-left: 1px solid var(--sa-dash-border);
+}
+
+@media (max-width: 700px) {
+  .app-main.app-main--super-admin .sa-dash-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .app-main.app-main--super-admin .sa-dash-summary-item:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .app-main.app-main--super-admin .sa-dash-summary-item:nth-child(n + 3) {
+    border-top: 1px solid var(--sa-dash-border);
+  }
+
+  .app-main.app-main--super-admin .sa-dash-summary-item {
+    padding: 14px 12px;
+  }
+}
+
+/* Toasts sit above the fixed mobile tab bar instead of on top of it. */
+@media (max-width: 991px) {
+  .app-main.app-main--super-admin .sa-dash-toast {
+    left: 16px;
+    right: 16px;
+    bottom: calc(64px + env(safe-area-inset-bottom) + 12px);
+    z-index: 55;
+  }
 }

@@ -67,9 +67,12 @@ export default function ProgramFormModal({ open, initialValues, saving, serverEr
   };
 
   return (
-    <Modal open={open} title="" onClose={() => !saving && onCancel()}>
+    <Modal
+      open={open}
+      title={initialValues ? "Edit Program" : "Add Program"}
+      onClose={() => !saving && onCancel()}
+    >
       <div className="sa-dash-form">
-        <h3 className="sa-dash-panel-title">{initialValues ? "Edit Program" : "Add Program"}</h3>
         {serverError && (
           <div className="sa-dash-form-alert" role="alert">{serverError}</div>
         )}

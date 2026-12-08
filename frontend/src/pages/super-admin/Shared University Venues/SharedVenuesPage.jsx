@@ -30,8 +30,8 @@ const BASE_AMENITIES = [
 ];
 const STATUS_OPTIONS = [
   { value: "ACTIVE", label: "Active", tone: "active" },
-  { value: "MAINTENANCE", label: "Maintenance", tone: "warning" },
-  { value: "INACTIVE", label: "Inactive", tone: "muted" },
+  { value: "MAINTENANCE", label: "Maintenance", tone: "maintenance" },
+  { value: "INACTIVE", label: "Inactive", tone: "inactive" },
 ];
 const SORT_OPTIONS = [
   { value: "newest", label: "Newest first" },
@@ -42,13 +42,17 @@ const SORT_OPTIONS = [
   { value: "capacity-asc", label: "Capacity low–high" },
   { value: "status", label: "Status" },
 ];
-const TYPE_TONES = {
-  GENERAL: "general",
-  LECTURE: "lecture",
-  LABORATORY: "laboratory",
-  SEMINAR: "seminar",
-  CONFERENCE: "conference",
-  AUDITORIUM: "auditorium",
+const AMENITY_LABELS = {
+  PROJECTOR: "Projector",
+  AIRCON: "Aircon",
+  WHITEBOARD: "Whiteboard",
+  SOUND_SYSTEM: "Sound system",
+  INTERNET: "Internet",
+  MICROPHONE: "Microphone",
+  TV: "TV",
+  COMPUTER: "Computer",
+  WHEELCHAIR_ACCESS: "Wheelchair access",
+  POWER_OUTLET: "Power outlet",
 };
 const EMPTY_FORM = {
   room_name: "",
@@ -59,10 +63,6 @@ const EMPTY_FORM = {
   amenities: [],
 };
 
-function typeTone(type) {
-  return TYPE_TONES[type] || "muted";
-}
-
 function typeLabel(type) {
   if (!type) return "General";
   return type.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
@@ -70,11 +70,20 @@ function typeLabel(type) {
 
 function amenityLabel(amenity) {
   if (!amenity) return "";
-  return amenity.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
+  if (AMENITY_LABELS[amenity]) return AMENITY_LABELS[amenity];
+  return amenity
+    .toLowerCase()
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
 }
 
 function statusLabel(status) {
   return STATUS_OPTIONS.find((option) => option.value === status)?.label || status || "Unknown";
+}
+
+function statusTone(status) {
+  return STATUS_OPTIONS.find((option) => option.value === status)?.tone || "inactive";
 }
 
 function formatDate(value) {
@@ -114,9 +123,9 @@ function historyTitle(action) {
 
 function historyTone(action) {
   if (action === "INSERT" || action === "RESTORE") return "active";
-  if (action === "DELETE") return "suspended";
-  if (action === "UPDATE") return "info";
-  return "muted";
+  if (action === "DELETE") return "deleted";
+  if (action === "UPDATE") return "maintenance";
+  return "inactive";
 }
 
 function changedFieldNames(oldData, newData) {
@@ -151,284 +160,224 @@ function buildVenueChanges(original, draft) {
   return changes;
 }
 
-function EmptyState({ title, message, children }) {
-  return (
-    <div className="sa-dash-empty">
-      <Icon name="room" className="sa-dash-empty-icon" />
-      {title && <p className="sa-dash-empty-title">{title}</p>}
-      {message && <p className="sa-dash-empty-msg">{message}</p>}
-      {children}
-    </div>
-  );
-}
-
-function StatusBadge({ status, deleted }) {
+function StatusMark({ status, deleted }) {
   if (deleted) {
     return (
-      <span className="sa-dash-badge sa-dash-badge--suspended">
+      <span className="sv-status sv-status--deleted">
         <span className="sv-status-dot" aria-hidden="true" />
         Deleted
       </span>
     );
   }
-  const option = STATUS_OPTIONS.find((item) => item.value === status);
   return (
-    <span className={`sa-dash-badge sa-dash-badge--${option?.tone || "muted"}`}>
+    <span className={`sv-status sv-status--${statusTone(status)}`}>
       <span className="sv-status-dot" aria-hidden="true" />
-      {option?.label || status || "Unknown"}
+      {statusLabel(status)}
     </span>
   );
 }
 
-function TypeBadge({ type }) {
-  return <span className={`sv-type-badge sv-type-badge--${typeTone(type)}`}>{typeLabel(type)}</span>;
+function CapacityMeasure({ value, max }) {
+  const numeric = Number(value) || 0;
+  const pct = max > 0 ? Math.min(100, Math.round((numeric / max) * 100)) : 0;
+  return (
+    <span className="sv-measure">
+      <span className="sv-measure-track" aria-hidden="true">
+        <span className="sv-measure-fill" style={{ width: `${pct}%` }} />
+      </span>
+      <span className="sv-measure-value">{numeric}</span>
+    </span>
+  );
 }
 
-function StatusSegmented({ value, onChange, disabled = false }) {
+function AmenityLine({ amenities, limit = 3 }) {
+  const list = amenities || [];
+  if (list.length === 0) return <span className="sv-quiet">None listed</span>;
+  const shown = list.slice(0, limit);
   return (
-    <div className="sv-segmented" role="group" aria-label="Venue status">
+    <span className="sv-amenity-line">
+      {shown.map((amenity, index) => (
+        <span key={amenity} className="sv-amenity">
+          {index > 0 && <span className="sv-amenity-sep" aria-hidden="true">·</span>}
+          {amenityLabel(amenity)}
+        </span>
+      ))}
+      {list.length > limit && (
+        <span className="sv-amenity sv-amenity--more">
+          <span className="sv-amenity-sep" aria-hidden="true">·</span>
+          +{list.length - limit} more
+        </span>
+      )}
+    </span>
+  );
+}
+
+function StatusChoice({ value, onChange, disabled = false, name }) {
+  return (
+    <div className="sv-choice" role="radiogroup" aria-label="Venue status">
       {STATUS_OPTIONS.map((option) => (
         <button
           key={option.value}
           type="button"
-          className={`sv-segment sv-segment--${option.tone}`}
-          aria-pressed={value === option.value}
+          role="radio"
+          aria-checked={value === option.value}
+          className={`sv-choice-option sv-choice-option--${option.tone}`}
           disabled={disabled}
           onClick={() => {
             if (value !== option.value) onChange(option.value);
           }}
         >
+          <span className="sv-status-dot" aria-hidden="true" />
           {option.label}
         </button>
       ))}
+      {name && <input type="hidden" name={name} value={value} readOnly />}
     </div>
   );
 }
 
-function VenueTable({ venues, onOpen, onRestore, restoreSavingId, sortBy, onSort }) {
-  const maxCapacity = Math.max(1, ...venues.map((venue) => Number(venue.capacity) || 0));
-  const sortIcon = (key) => {
-    if (key === "name") {
-      if (sortBy === "name") return "↑";
-      if (sortBy === "name-desc") return "↓";
-      return "";
-    }
-    if (key === "capacity") {
-      if (sortBy === "capacity-asc") return "↑";
-      if (sortBy === "capacity-desc") return "↓";
-      return "";
-    }
-    if (key === "status") return sortBy === "status" ? "↑" : "";
-    if (key === "created") {
-      if (sortBy === "oldest") return "↑";
-      if (sortBy === "newest") return "↓";
-      return "";
-    }
-    return "";
-  };
-
+function EmptyState({ title, message, children }) {
   return (
-    <div className="sa-dash-table-wrap sv-table-wrap">
-      <table className="sa-dash-table sv-table">
-        <thead>
-          <tr>
-            <th>
-              <button type="button" className="sv-sort-btn" onClick={() => onSort("name")}>
-                Venue <span aria-hidden="true">{sortIcon("name")}</span>
-              </button>
-            </th>
-            <th>Type</th>
-            <th>
-              <button type="button" className="sv-sort-btn" onClick={() => onSort("capacity")}>
-                Capacity <span aria-hidden="true">{sortIcon("capacity")}</span>
-              </button>
-            </th>
-            <th>Amenities</th>
-            <th>
-              <button type="button" className="sv-sort-btn" onClick={() => onSort("status")}>
-                Status <span aria-hidden="true">{sortIcon("status")}</span>
-              </button>
-            </th>
-            <th>
-              <button type="button" className="sv-sort-btn" onClick={() => onSort("created")}>
-                Added <span aria-hidden="true">{sortIcon("created")}</span>
-              </button>
-            </th>
-            <th className="sa-dash-ta-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {venues.map((venue) => (
-            <tr
-              key={venue.room_id}
-              className={venue.is_deleted ? "sv-row--deleted" : undefined}
-              onClick={() => onOpen(venue)}
-              tabIndex={0}
-              onKeyDown={(event) => {
-                if (event.target !== event.currentTarget) return;
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onOpen(venue);
-                }
-              }}
-            >
-              <td>
-                <div className="sv-venue-cell">
-                  <span className="sa-dash-venue-name">{venue.room_name}</span>
-                  <span className="sv-venue-location">{venue.location}</span>
-                </div>
-              </td>
-              <td><TypeBadge type={venue.room_type} /></td>
-              <td>
-                <div className="sv-capacity">
-                  <span className="sv-capacity-value">{venue.capacity}</span>
-                  <span className="sv-capacity-track" aria-hidden="true">
-                    <span
-                      className="sv-capacity-fill"
-                      style={{ width: `${Math.min(100, Math.round(((Number(venue.capacity) || 0) / maxCapacity) * 100))}%` }}
-                    />
-                  </span>
-                </div>
-              </td>
-              <td>
-                <div className="sa-dash-amenities">
-                  {(venue.amenities || []).slice(0, 2).map((amenity) => (
-                    <span key={amenity} className="sa-dash-badge sa-dash-badge--muted">{amenityLabel(amenity)}</span>
-                  ))}
-                  {(venue.amenities || []).length > 2 && (
-                    <span className="sa-dash-badge sa-dash-badge--muted">+{venue.amenities.length - 2}</span>
-                  )}
-                  {(venue.amenities || []).length === 0 && <span className="sa-dash-muted">—</span>}
-                </div>
-              </td>
-              <td><StatusBadge status={venue.status} deleted={venue.is_deleted} /></td>
-              <td><span className="sv-venue-added">{formatShortDate(venue.created_at)}</span></td>
-              <td className="sa-dash-ta-right">
-                <div className="sa-dash-actions sv-row-actions">
-                  <button
-                    type="button"
-                    className="sv-row-link"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onOpen(venue);
-                    }}
-                  >
-                    View
-                  </button>
-                  {venue.is_deleted && (
-                    <button
-                      type="button"
-                      className="sv-row-restore"
-                      disabled={restoreSavingId === venue.room_id}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onRestore(venue);
-                      }}
-                    >
-                      {restoreSavingId === venue.room_id ? "Restoring…" : "Restore"}
-                    </button>
-                  )}
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="sv-empty">
+      <Icon name="room" className="sv-empty-icon" />
+      {title && <p className="sv-empty-title">{title}</p>}
+      {message && <p className="sv-empty-msg">{message}</p>}
+      {children}
     </div>
   );
 }
 
-function VenueGrid({ venues, onOpen, onEdit, onDelete, onRestore, restoreSavingId }) {
+function VenueRow({ venue, index, maxCapacity, onOpen, onRestore, restoreSavingId }) {
   return (
-    <div className="sv-venue-grid">
-      {venues.map((venue) => (
-        <article
-          key={venue.room_id}
-          className={`sv-venue-card${venue.is_deleted ? " is-deleted" : ""}`}
-          onClick={() => onOpen(venue)}
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.target !== event.currentTarget) return;
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              onOpen(venue);
-            }
+    <li
+      className={`sv-row${venue.is_deleted ? " is-deleted" : ""}`}
+      style={{ "--i": Math.min(index, 12) }}
+      onClick={() => onOpen(venue)}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen(venue);
+        }
+      }}
+    >
+      <div className="sv-row-identity">
+        <h3 className="sv-row-name">{venue.room_name}</h3>
+        <p className="sv-row-location">{venue.location}</p>
+      </div>
+      <div className="sv-row-type">{typeLabel(venue.room_type)}</div>
+      <div className="sv-row-capacity">
+        <CapacityMeasure value={venue.capacity} max={maxCapacity} />
+      </div>
+      <div className="sv-row-amenities">
+        <AmenityLine amenities={venue.amenities} limit={2} />
+      </div>
+      <div className="sv-row-status">
+        <StatusMark status={venue.status} deleted={venue.is_deleted} />
+      </div>
+      <div className="sv-row-added">{formatShortDate(venue.created_at)}</div>
+      <div className="sv-row-tail">
+        {venue.is_deleted ? (
+          <button
+            type="button"
+            className="sv-text-btn"
+            disabled={restoreSavingId === venue.room_id}
+            onClick={(event) => {
+              event.stopPropagation();
+              onRestore(venue);
+            }}
+          >
+            {restoreSavingId === venue.room_id ? "Restoring…" : "Restore"}
+          </button>
+        ) : (
+          <span className="sv-row-open" aria-hidden="true">
+            <Icon name="chevron" className="sv-row-chevron" />
+          </span>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function VenueCard({ venue, index, maxCapacity, onOpen, onEdit, onDelete, onRestore, restoreSavingId }) {
+  return (
+    <li
+      className={`sv-card${venue.is_deleted ? " is-deleted" : ""}`}
+      style={{ "--i": Math.min(index, 12) }}
+      onClick={() => onOpen(venue)}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen(venue);
+        }
+      }}
+    >
+      <div className="sv-card-head">
+        <span className="sv-card-type">{typeLabel(venue.room_type)}</span>
+        <StatusMark status={venue.status} deleted={venue.is_deleted} />
+      </div>
+      <h3 className="sv-card-name">{venue.room_name}</h3>
+      <p className="sv-card-location">{venue.location}</p>
+      <CapacityMeasure value={venue.capacity} max={maxCapacity} />
+      <div className="sv-card-amenities">
+        <AmenityLine amenities={venue.amenities} limit={4} />
+      </div>
+      <div className="sv-card-actions">
+        <button
+          type="button"
+          className="sv-text-btn"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen(venue);
           }}
         >
-          <div className="sv-venue-card-head">
-            <TypeBadge type={venue.room_type} />
-            <StatusBadge status={venue.status} deleted={venue.is_deleted} />
-          </div>
-          <h3 className="sv-venue-card-title">{venue.room_name}</h3>
-          <p className="sv-venue-card-location">{venue.location}</p>
-          <div className="sv-venue-card-meta">
-            <span><strong>{venue.capacity}</strong> capacity</span>
-            <span>{formatDate(venue.created_at)}</span>
-          </div>
-          <div className="sa-dash-amenities">
-            {(venue.amenities || []).slice(0, 4).map((amenity) => (
-              <span key={amenity} className="sa-dash-badge sa-dash-badge--muted">{amenityLabel(amenity)}</span>
-            ))}
-            {(venue.amenities || []).length > 4 && (
-              <span className="sa-dash-badge sa-dash-badge--muted">+{venue.amenities.length - 4}</span>
-            )}
-            {(venue.amenities || []).length === 0 && <span className="sa-dash-muted">No amenities</span>}
-          </div>
-          <div className="sv-venue-card-actions">
-            <button
-              type="button"
-              className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--ghost"
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpen(venue);
-              }}
-            >
-              View
-            </button>
-            {!venue.is_deleted && (
-              <button
-                type="button"
-                className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--ghost"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onEdit(venue);
-                }}
-              >
-                Edit
-              </button>
-            )}
-            {venue.is_deleted ? (
-              <button
-                type="button"
-                className="sa-dash-btn sa-dash-btn--sm"
-                disabled={restoreSavingId === venue.room_id}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onRestore(venue);
-                }}
-              >
-                {restoreSavingId === venue.room_id ? "Restoring…" : "Restore"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDelete(venue);
-                }}
-              >
-                Delete
-              </button>
-            )}
-          </div>
-        </article>
-      ))}
-    </div>
+          Open
+        </button>
+        {!venue.is_deleted && (
+          <button
+            type="button"
+            className="sv-text-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              onEdit(venue);
+            }}
+          >
+            Edit
+          </button>
+        )}
+        {venue.is_deleted ? (
+          <button
+            type="button"
+            className="sv-text-btn"
+            disabled={restoreSavingId === venue.room_id}
+            onClick={(event) => {
+              event.stopPropagation();
+              onRestore(venue);
+            }}
+          >
+            {restoreSavingId === venue.room_id ? "Restoring…" : "Restore"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="sv-text-btn sv-text-btn--danger"
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete(venue);
+            }}
+          >
+            Delete
+          </button>
+        )}
+      </div>
+    </li>
   );
 }
 
-function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statusSaving, restoreSaving }) {
+function VenueDetail({ venue, maxCapacity, onEdit, onDelete, onRestore, onStatusChange, statusSaving, restoreSaving }) {
   const [tab, setTab] = useState("overview");
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -460,10 +409,17 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
 
   return (
     <div className="sv-detail">
-      <div className="sv-detail-top">
-        <TypeBadge type={venue.room_type} />
-        <StatusBadge status={venue.status} deleted={venue.is_deleted} />
-        <span className="sv-detail-id">Venue #{venue.room_id}</span>
+      <div className="sv-detail-lead">
+        <p className="sv-detail-location">{venue.location}</p>
+        <div className="sv-detail-lead-row">
+          <StatusMark status={venue.status} deleted={venue.is_deleted} />
+          <span className="sv-detail-type">{typeLabel(venue.room_type)}</span>
+          <span className="sv-detail-id">Venue #{venue.room_id}</span>
+        </div>
+        <div className="sv-detail-capacity">
+          <span className="sv-detail-capacity-label">Seats</span>
+          <CapacityMeasure value={venue.capacity} max={maxCapacity} />
+        </div>
       </div>
 
       <div className="sv-tabs" role="tablist" aria-label="Venue details">
@@ -489,34 +445,34 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
 
       {tab === "overview" && (
         <div className="sv-tab-panel">
-          <dl className="sv-detail-grid">
-            <div className="sv-detail-item"><dt>Venue name</dt><dd>{venue.room_name}</dd></div>
-            <div className="sv-detail-item"><dt>Type</dt><dd>{typeLabel(venue.room_type)}</dd></div>
-            <div className="sv-detail-item"><dt>Capacity</dt><dd>{venue.capacity}</dd></div>
-            <div className="sv-detail-item"><dt>Location</dt><dd>{venue.location}</dd></div>
-            <div className="sv-detail-item"><dt>Status</dt><dd>{venue.is_deleted ? "Deleted" : statusLabel(venue.status)}</dd></div>
-            <div className="sv-detail-item"><dt>Added</dt><dd>{formatDate(venue.created_at)}</dd></div>
-            <div className="sv-detail-item"><dt>Scope</dt><dd>University-wide</dd></div>
-            <div className="sv-detail-item"><dt>Record</dt><dd>{venue.is_deleted ? "Soft-deleted" : "Active"}</dd></div>
+          <dl className="sv-spec">
+            <div className="sv-spec-row"><dt>Venue name</dt><dd>{venue.room_name}</dd></div>
+            <div className="sv-spec-row"><dt>Type</dt><dd>{typeLabel(venue.room_type)}</dd></div>
+            <div className="sv-spec-row"><dt>Capacity</dt><dd>{venue.capacity}</dd></div>
+            <div className="sv-spec-row"><dt>Location</dt><dd>{venue.location}</dd></div>
+            <div className="sv-spec-row"><dt>Status</dt><dd>{venue.is_deleted ? "Deleted" : statusLabel(venue.status)}</dd></div>
+            <div className="sv-spec-row"><dt>Added</dt><dd>{formatDate(venue.created_at)}</dd></div>
+            <div className="sv-spec-row"><dt>Scope</dt><dd>University-wide</dd></div>
+            <div className="sv-spec-row"><dt>Record</dt><dd>{venue.is_deleted ? "Soft-deleted" : "Active"}</dd></div>
           </dl>
 
           <section className="sv-detail-section">
-            <h4>Amenities</h4>
+            <h4 className="sv-section-title">Amenities</h4>
             {(venue.amenities || []).length > 0 ? (
-              <div className="sa-dash-amenities">
+              <ul className="sv-amenity-list">
                 {venue.amenities.map((amenity) => (
-                  <span key={amenity} className="sa-dash-badge sa-dash-badge--muted">{amenityLabel(amenity)}</span>
+                  <li key={amenity}>{amenityLabel(amenity)}</li>
                 ))}
-              </div>
+              </ul>
             ) : (
-              <p className="sa-dash-muted">No amenities recorded.</p>
+              <p className="sv-quiet">No amenities recorded.</p>
             )}
           </section>
 
           {!venue.is_deleted && (
             <section className="sv-detail-section">
-              <h4>Status</h4>
-              <StatusSegmented
+              <h4 className="sv-section-title">Status</h4>
+              <StatusChoice
                 value={venue.status}
                 onChange={(status) => onStatusChange(venue, status)}
                 disabled={statusSaving}
@@ -527,17 +483,17 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
           <div className="sv-detail-actions">
             {!venue.is_deleted ? (
               <>
-                <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => onEdit(venue)}>
+                <button type="button" className="sv-btn" onClick={() => onEdit(venue)}>
                   Edit venue
                 </button>
-                <button type="button" className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger" onClick={() => onDelete(venue)}>
+                <button type="button" className="sv-btn sv-btn--danger" onClick={() => onDelete(venue)}>
                   Delete
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                className="sa-dash-btn sa-dash-btn--sm"
+                className="sv-btn"
                 disabled={restoreSaving}
                 onClick={() => onRestore(venue)}
               >
@@ -551,19 +507,19 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
       {tab === "history" && (
         <div className="sv-tab-panel">
           {historyLoading ? (
-            <p className="sa-dash-muted">Loading change history…</p>
+            <p className="sv-quiet">Loading change history…</p>
           ) : historyError ? (
-            <p className="sa-dash-form-alert" role="alert">{historyError}</p>
+            <p className="sv-alert" role="alert">{historyError}</p>
           ) : history.length === 0 ? (
-            <p className="sa-dash-muted">No change history recorded for this venue.</p>
+            <p className="sv-quiet">No change history recorded for this venue.</p>
           ) : (
-            <div className="sv-timeline">
+            <ol className="sv-timeline">
               {history.map((log) => {
                 const fields = log.action === "UPDATE" ? changedFieldNames(log.old_data, log.new_data) : [];
                 const actor = [log.actor_first_name, log.actor_last_name].filter(Boolean).join(" ")
                   || (log.changed_by ? `User #${log.changed_by}` : "System");
                 return (
-                  <div key={log.log_id} className="sv-timeline-item">
+                  <li key={log.log_id} className="sv-timeline-item">
                     <span
                       className={`sv-timeline-dot sv-timeline-dot--${historyTone(log.action)}`}
                       aria-hidden="true"
@@ -571,7 +527,7 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
                     <div className="sv-timeline-body">
                       <div className="sv-timeline-head">
                         <strong>{historyTitle(log.action)}</strong>
-                        <span>{formatDateTime(log.changed_at)}</span>
+                        <span className="sv-timeline-time">{formatDateTime(log.changed_at)}</span>
                       </div>
                       <div className="sv-timeline-meta">
                         <span>{actor}</span>
@@ -589,10 +545,10 @@ function VenueDetail({ venue, onEdit, onDelete, onRestore, onStatusChange, statu
                         </div>
                       )}
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
           )}
         </div>
       )}
@@ -612,9 +568,7 @@ export default function SharedVenuesPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [amenityFilters, setAmenityFilters] = useState([]);
   const [sortBy, setSortBy] = useState("newest");
-  const [viewMode, setViewMode] = useState(() => (
-    typeof window !== "undefined" && window.innerWidth <= 760 ? "grid" : "table"
-  ));
+  const [viewMode, setViewMode] = useState("list");
   const [showDeleted, setShowDeleted] = useState(false);
 
   const [showFormModal, setShowFormModal] = useState(false);
@@ -679,23 +633,12 @@ export default function SharedVenuesPage() {
   }, [toast]);
 
   const liveVenues = useMemo(() => venues.filter((venue) => !venue.is_deleted), [venues]);
-  const deletedCount = venues.length - liveVenues.length;
 
-  const stats = useMemo(() => {
-    const active = liveVenues.filter((venue) => venue.status === "ACTIVE");
-    const maintenance = liveVenues.filter((venue) => venue.status === "MAINTENANCE");
-    const inactive = liveVenues.filter((venue) => venue.status === "INACTIVE");
-    const totalCapacity = active.reduce((sum, venue) => sum + (Number(venue.capacity) || 0), 0);
-    const amenities = new Set();
-    liveVenues.forEach((venue) => (venue.amenities || []).forEach((amenity) => amenities.add(amenity)));
-    return {
-      total: liveVenues.length,
-      active: active.length,
-      maintenance: maintenance.length,
-      inactive: inactive.length,
-      totalCapacity,
-      amenities: amenities.size,
-    };
+  const summary = useMemo(() => {
+    const active = liveVenues.filter((venue) => venue.status === "ACTIVE").length;
+    const maintenance = liveVenues.filter((venue) => venue.status === "MAINTENANCE").length;
+    const seats = liveVenues.reduce((total, venue) => total + (Number(venue.capacity) || 0), 0);
+    return { total: liveVenues.length, active, maintenance, seats };
   }, [liveVenues]);
 
   const typeCounts = useMemo(() => {
@@ -779,6 +722,11 @@ export default function SharedVenuesPage() {
     });
   }, [venues, showDeleted, statusFilter, typeFilter, amenityFilters, searchQuery, sortBy]);
 
+  const maxCapacity = useMemo(
+    () => Math.max(1, ...filteredVenues.map((venue) => Number(venue.capacity) || 0)),
+    [filteredVenues],
+  );
+
   const detailVenue = venues.find((venue) => venue.room_id === detailVenueId) || null;
   const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== "all" || typeFilter !== "all" || amenityFilters.length > 0;
 
@@ -788,18 +736,6 @@ export default function SharedVenuesPage() {
     setTypeFilter("all");
     setAmenityFilters([]);
     setSortBy("newest");
-  };
-
-  const handleSort = (key) => {
-    if (key === "name") {
-      setSortBy((prev) => (prev === "name" ? "name-desc" : "name"));
-    } else if (key === "capacity") {
-      setSortBy((prev) => (prev === "capacity-desc" ? "capacity-asc" : "capacity-desc"));
-    } else if (key === "status") {
-      setSortBy("status");
-    } else if (key === "created") {
-      setSortBy((prev) => (prev === "newest" ? "oldest" : "newest"));
-    }
   };
 
   const toggleAmenityFilter = (amenity) => {
@@ -1032,67 +968,69 @@ export default function SharedVenuesPage() {
   };
 
   return (
-    <main className="sa-dash">
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">Super Admin</p>
-          <h1 className="sa-dash-title">Shared University Venues</h1>
+    <main className="sv-page">
+      <header className="sv-header">
+        <div className="sv-header-main">
+          <h1 className="sv-title">Shared University Venues</h1>
+          <p className="sv-subtitle">
+            University-wide spaces any college can book. Capacity, condition, and equipment in one place.
+          </p>
         </div>
-        <div className="sa-dash-header-side">
+        <div className="sv-header-side">
+          <button type="button" className="sv-btn sv-btn--primary sv-btn--add" onClick={openAddForm} disabled={loading}>
+            <span className="sv-btn-plus" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M8 3.5v9M3.5 8h9" />
+              </svg>
+            </span>
+            Add shared venue
+          </button>
           {lastUpdated && (
-            <span className="sa-dash-updated">
+            <span className="sv-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </span>
           )}
-          <div className="sv-header-actions">
-            <button type="button" className="sa-dash-btn" onClick={openAddForm} disabled={loading}>
-              Add shared venue
-            </button>
-          </div>
         </div>
       </header>
 
       {error && venues.length === 0 ? (
-        <div className="sa-dash-error-shell">
+        <div className="sv-error-shell">
           <EmptyState title="Shared venues unavailable" message={error} />
-          <button type="button" className="sa-dash-btn" onClick={() => loadData()}>Retry</button>
+          <button type="button" className="sv-btn" onClick={() => loadData()}>Retry</button>
         </div>
       ) : (
         <>
-          {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
-          <section className="sa-dash-kpis" aria-label="Venue summary">
-            <div className="sa-dash-kpi">
-              <span className="sa-dash-kpi-label">Total venues</span>
-              <span className="sa-dash-kpi-value">{loading ? "—" : stats.total}</span>
-              <span className="sa-dash-kpi-sub">
-                University-wide{deletedCount > 0 ? ` · ${deletedCount} deleted` : ""}
-              </span>
+          <dl className="sv-summary" aria-label="Venue summary">
+            <div className="sv-summary-item">
+              <dt>Venues</dt>
+              <dd>{summary.total}</dd>
             </div>
-            <div className="sa-dash-kpi">
-              <span className="sa-dash-kpi-label">Active</span>
-              <span className="sa-dash-kpi-value">{loading ? "—" : stats.active}</span>
-              <span className="sa-dash-kpi-sub">{stats.maintenance} maintenance · {stats.inactive} inactive</span>
+            <div className="sv-summary-item">
+              <dt>Active</dt>
+              <dd>{summary.active}</dd>
             </div>
-            <div className="sa-dash-kpi">
-              <span className="sa-dash-kpi-label">Total capacity</span>
-              <span className="sa-dash-kpi-value">{loading ? "—" : stats.totalCapacity.toLocaleString()}</span>
-              <span className="sa-dash-kpi-sub">Seats across active venues</span>
+            <div className="sv-summary-item">
+              <dt>In maintenance</dt>
+              <dd>{summary.maintenance}</dd>
             </div>
-            <div className="sa-dash-kpi">
-              <span className="sa-dash-kpi-label">Amenities</span>
-              <span className="sa-dash-kpi-value">{loading ? "—" : stats.amenities}</span>
-              <span className="sa-dash-kpi-sub">Distinct amenities offered</span>
+            <div className="sv-summary-item">
+              <dt>Total seats</dt>
+              <dd>{summary.seats.toLocaleString()}</dd>
             </div>
-          </section>
+          </dl>
 
-          <section className="sa-dash-panel sv-directory" aria-label="Shared venues">
-            <div className="sa-dash-panel-head sv-panel-head">
-              <div className="sa-dash-panel-title-wrap">
-                <h2 className="sa-dash-panel-title">Venue directory</h2>
-                <span className="sa-dash-count-tag">{filteredVenues.length} of {venues.length}</span>
-                {showDeleted && <span className="sa-dash-badge sa-dash-badge--warning">Deleted included</span>}
+          {error && <p className="sv-alert" role="alert">{error}</p>}
+
+          <section className="sv-directory" aria-label="Shared venues">
+            <div className="sv-directory-head">
+              <div className="sv-directory-title">
+                <h2>Venue directory</h2>
+                <span className="sv-count" aria-live="polite">
+                  {filteredVenues.length} of {venues.length}
+                </span>
+                {showDeleted && <span className="sv-flag">Deleted included</span>}
                 {hasActiveFilters && (
-                  <button type="button" className="sa-dash-link" onClick={clearFilters}>
+                  <button type="button" className="sv-text-btn" onClick={clearFilters}>
                     Clear filters
                   </button>
                 )}
@@ -1100,10 +1038,10 @@ export default function SharedVenuesPage() {
               <div className="sv-view-toggle" role="group" aria-label="View mode">
                 <button
                   type="button"
-                  aria-pressed={viewMode === "table"}
-                  onClick={() => setViewMode("table")}
+                  aria-pressed={viewMode === "list"}
+                  onClick={() => setViewMode("list")}
                 >
-                  Table
+                  List
                 </button>
                 <button
                   type="button"
@@ -1116,24 +1054,22 @@ export default function SharedVenuesPage() {
             </div>
 
             <div className="sv-toolbar">
-              <div className="sa-dash-search">
-                <svg className="sa-dash-search-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m20 20-3.5-3.5" />
-                </svg>
+              <div className="sv-search">
+                <Icon name="search" className="sv-search-icon" />
                 <input
                   type="search"
-                  className="sa-dash-input"
-                  placeholder="Search name, location, type, or amenity…"
+                  className="sv-input"
+                  placeholder="Search name, location, type, or amenity"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
                   aria-label="Search shared venues"
                 />
               </div>
-              <div className="sa-dash-field sv-toolbar-field">
+              <div className="sv-field">
                 <label htmlFor="sv-type-filter">Type</label>
                 <select
                   id="sv-type-filter"
+                  className="sv-select"
                   value={typeFilter}
                   onChange={(event) => setTypeFilter(event.target.value)}
                 >
@@ -1143,10 +1079,11 @@ export default function SharedVenuesPage() {
                   ))}
                 </select>
               </div>
-              <div className="sa-dash-field sv-toolbar-field">
+              <div className="sv-field">
                 <label htmlFor="sv-sort">Sort</label>
                 <select
                   id="sv-sort"
+                  className="sv-select"
                   value={sortBy}
                   onChange={(event) => setSortBy(event.target.value)}
                 >
@@ -1166,10 +1103,10 @@ export default function SharedVenuesPage() {
 
             <div className="sv-filter-row">
               <span className="sv-filter-label">Status</span>
-              <div className="sa-dash-filters" role="group" aria-label="Filter by status">
+              <div className="sv-chips" role="group" aria-label="Filter by status">
                 <button
                   type="button"
-                  className="sa-dash-filter-btn"
+                  className="sv-chip"
                   aria-pressed={statusFilter === "all"}
                   onClick={() => setStatusFilter("all")}
                 >
@@ -1179,7 +1116,7 @@ export default function SharedVenuesPage() {
                   <button
                     key={option.value}
                     type="button"
-                    className="sa-dash-filter-btn"
+                    className="sv-chip"
                     aria-pressed={statusFilter === option.value}
                     onClick={() => setStatusFilter(option.value)}
                   >
@@ -1189,7 +1126,7 @@ export default function SharedVenuesPage() {
                 {showDeleted && (
                   <button
                     type="button"
-                    className="sa-dash-filter-btn"
+                    className="sv-chip"
                     aria-pressed={statusFilter === "deleted"}
                     onClick={() => setStatusFilter("deleted")}
                   >
@@ -1203,21 +1140,21 @@ export default function SharedVenuesPage() {
               <div className="sv-filter-row">
                 <span className="sv-filter-label">Amenities</span>
                 {amenityFilters.length > 1 && <span className="sv-filter-hint">match all</span>}
-                <div className="sa-dash-filters" role="group" aria-label="Filter by amenity">
+                <div className="sv-chips" role="group" aria-label="Filter by amenity">
                   {amenityFilterOptions.map((amenity) => (
                     <button
                       key={amenity}
                       type="button"
-                      className="sa-dash-filter-btn"
+                      className="sv-chip"
                       aria-pressed={amenityFilters.includes(amenity)}
                       onClick={() => toggleAmenityFilter(amenity)}
                     >
                       {amenityLabel(amenity)}
-                      <span className="sv-filter-count">{amenityCounts[amenity]}</span>
+                      <span className="sv-chip-count">{amenityCounts[amenity]}</span>
                     </button>
                   ))}
                   {amenityFilters.length > 0 && (
-                    <button type="button" className="sa-dash-filter-btn" onClick={() => setAmenityFilters([])}>
+                    <button type="button" className="sv-chip" onClick={() => setAmenityFilters([])}>
                       Clear
                     </button>
                   )}
@@ -1226,9 +1163,9 @@ export default function SharedVenuesPage() {
             )}
 
             {loading ? (
-              <div className="sa-dash-skeleton-wrap" aria-busy="true">
+              <div className="sv-skeleton" aria-busy="true">
                 {Array.from({ length: 6 }).map((_, index) => (
-                  <div key={index} className="sa-dash-skeleton-row" />
+                  <div key={index} className="sv-skeleton-row" style={{ "--i": index }} />
                 ))}
               </div>
             ) : venues.length === 0 ? (
@@ -1236,7 +1173,7 @@ export default function SharedVenuesPage() {
                 title="No shared venues yet."
                 message="Add university-wide venues that any college can book."
               >
-                <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={openAddForm}>
+                <button type="button" className="sv-btn sv-btn--primary" onClick={openAddForm}>
                   Add shared venue
                 </button>
               </EmptyState>
@@ -1245,28 +1182,51 @@ export default function SharedVenuesPage() {
                 title="No venues match your filters."
                 message="Try a different search, status, type, or amenity."
               >
-                <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={clearFilters}>
+                <button type="button" className="sv-btn" onClick={clearFilters}>
                   Clear filters
                 </button>
               </EmptyState>
-            ) : viewMode === "table" ? (
-              <VenueTable
-                venues={filteredVenues}
-                onOpen={openDetail}
-                onRestore={handleRestore}
-                restoreSavingId={restoreSavingId}
-                sortBy={sortBy}
-                onSort={handleSort}
-              />
+            ) : viewMode === "list" ? (
+              <>
+                <div className="sv-list-head" aria-hidden="true">
+                  <span>Venue</span>
+                  <span>Type</span>
+                  <span>Capacity</span>
+                  <span>Amenities</span>
+                  <span>Status</span>
+                  <span>Added</span>
+                  <span />
+                </div>
+                <ul className="sv-list">
+                  {filteredVenues.map((venue, index) => (
+                    <VenueRow
+                      key={venue.room_id}
+                      venue={venue}
+                      index={index}
+                      maxCapacity={maxCapacity}
+                      onOpen={openDetail}
+                      onRestore={handleRestore}
+                      restoreSavingId={restoreSavingId}
+                    />
+                  ))}
+                </ul>
+              </>
             ) : (
-              <VenueGrid
-                venues={filteredVenues}
-                onOpen={openDetail}
-                onEdit={openEditForm}
-                onDelete={openDelete}
-                onRestore={handleRestore}
-                restoreSavingId={restoreSavingId}
-              />
+              <ul className="sv-grid">
+                {filteredVenues.map((venue, index) => (
+                  <VenueCard
+                    key={venue.room_id}
+                    venue={venue}
+                    index={index}
+                    maxCapacity={maxCapacity}
+                    onOpen={openDetail}
+                    onEdit={openEditForm}
+                    onDelete={openDelete}
+                    onRestore={handleRestore}
+                    restoreSavingId={restoreSavingId}
+                  />
+                ))}
+              </ul>
             )}
           </section>
         </>
@@ -1282,6 +1242,7 @@ export default function SharedVenuesPage() {
           <VenueDetail
             key={detailVenue.room_id}
             venue={detailVenue}
+            maxCapacity={maxCapacity}
             onEdit={openEditFromDetail}
             onDelete={openDeleteFromDetail}
             onRestore={handleRestore}
@@ -1298,30 +1259,32 @@ export default function SharedVenuesPage() {
         onClose={closeForm}
         className="sv-form-modal"
       >
-        <form className="sa-dash-form sv-form" onSubmit={handleFormSubmit} noValidate>
+        <form className="sv-form" onSubmit={handleFormSubmit} noValidate>
           {formErrors.submit && (
-            <div className="sa-dash-form-alert" role="alert">{formErrors.submit}</div>
+            <div className="sv-alert" role="alert">{formErrors.submit}</div>
           )}
 
-          <div className="sa-dash-field">
-            <label htmlFor="sv-name">Venue name <span aria-hidden="true">*</span></label>
+          <div className="sv-field sv-field--block">
+            <label htmlFor="sv-name">Venue name</label>
             <input
               id="sv-name"
               type="text"
+              className="sv-input"
               maxLength={100}
               value={formValues.room_name}
               onChange={(event) => setFormValues((prev) => ({ ...prev, room_name: event.target.value }))}
               aria-invalid={Boolean(formErrors.room_name)}
               disabled={formSaving}
             />
-            {formErrors.room_name && <p className="sa-dash-field-error">{formErrors.room_name}</p>}
+            {formErrors.room_name && <p className="sv-field-error">{formErrors.room_name}</p>}
           </div>
 
-          <div className="sa-dash-field-row">
-            <div className="sa-dash-field">
-              <label htmlFor="sv-type">Type <span aria-hidden="true">*</span></label>
+          <div className="sv-field-pair">
+            <div className="sv-field sv-field--block">
+              <label htmlFor="sv-type">Type</label>
               <select
                 id="sv-type"
+                className="sv-select"
                 value={formValues.room_type}
                 onChange={(event) => setFormValues((prev) => ({ ...prev, room_type: event.target.value }))}
                 disabled={formSaving}
@@ -1331,56 +1294,58 @@ export default function SharedVenuesPage() {
                 ))}
               </select>
             </div>
-            <div className="sa-dash-field">
-              <label htmlFor="sv-capacity">Capacity <span aria-hidden="true">*</span></label>
+            <div className="sv-field sv-field--block">
+              <label htmlFor="sv-capacity">Capacity</label>
               <input
                 id="sv-capacity"
                 type="number"
+                className="sv-input"
                 min="1"
                 value={formValues.capacity}
                 onChange={(event) => setFormValues((prev) => ({ ...prev, capacity: event.target.value }))}
                 aria-invalid={Boolean(formErrors.capacity)}
                 disabled={formSaving}
               />
-              {formErrors.capacity && <p className="sa-dash-field-error">{formErrors.capacity}</p>}
+              {formErrors.capacity && <p className="sv-field-error">{formErrors.capacity}</p>}
             </div>
           </div>
 
-          <div className="sa-dash-field">
-            <label htmlFor="sv-location">Location <span aria-hidden="true">*</span></label>
+          <div className="sv-field sv-field--block">
+            <label htmlFor="sv-location">Location</label>
             <input
               id="sv-location"
               type="text"
+              className="sv-input"
               maxLength={100}
               value={formValues.location}
               onChange={(event) => setFormValues((prev) => ({ ...prev, location: event.target.value }))}
               aria-invalid={Boolean(formErrors.location)}
               disabled={formSaving}
             />
-            {formErrors.location && <p className="sa-dash-field-error">{formErrors.location}</p>}
+            {formErrors.location && <p className="sv-field-error">{formErrors.location}</p>}
           </div>
 
-          <div className="sa-dash-field">
-            <label>Status</label>
-            <StatusSegmented
+          <div className="sv-field sv-field--block">
+            <span className="sv-field-label">Status</span>
+            <StatusChoice
               value={formValues.status}
               onChange={(status) => setFormValues((prev) => ({ ...prev, status }))}
               disabled={formSaving}
             />
           </div>
 
-          <div className="sa-dash-field">
-            <label>Amenities</label>
-            <div className="sa-dash-amenities-grid">
+          <div className="sv-field sv-field--block">
+            <span className="sv-field-label">Amenities</span>
+            <div className="sv-amenity-picker">
               {formAmenityOptions.map((amenity) => (
-                <label key={amenity} className="sa-dash-amenity-check">
+                <label key={amenity} className="sv-amenity-check">
                   <input
                     type="checkbox"
                     checked={formValues.amenities.includes(amenity)}
                     onChange={() => toggleFormAmenity(amenity)}
                     disabled={formSaving}
                   />
-                  {amenityLabel(amenity)}
+                  <span>{amenityLabel(amenity)}</span>
                 </label>
               ))}
             </div>
@@ -1389,13 +1354,13 @@ export default function SharedVenuesPage() {
           <div className="sv-form-actions">
             <button
               type="button"
-              className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--ghost"
+              className="sv-btn"
               onClick={closeForm}
               disabled={formSaving}
             >
               Cancel
             </button>
-            <button type="submit" className="sa-dash-btn sa-dash-btn--sm" disabled={formSaving}>
+            <button type="submit" className="sv-btn sv-btn--primary" disabled={formSaving}>
               {formSaving ? "Saving…" : editingVenue ? "Save changes" : "Add venue"}
             </button>
           </div>
@@ -1411,7 +1376,7 @@ export default function SharedVenuesPage() {
               <strong>{deleteTarget?.room_name}</strong> will be soft-deleted and hidden from booking.
               You can restore it later from the deleted view.
             </span>
-            {deleteError && <span className="sa-dash-confirm-error" role="alert">{deleteError}</span>}
+            {deleteError && <span className="sv-confirm-error" role="alert">{deleteError}</span>}
           </>
         }
         confirmLabel="Delete venue"

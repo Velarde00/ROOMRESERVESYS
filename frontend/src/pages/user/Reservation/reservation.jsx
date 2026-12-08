@@ -568,9 +568,18 @@ export default function Reservation() {
         }
 
         const data = await response.json();
+        const userCollegeId = user?.college_id ?? user?.collegeId ?? null;
+        const allowedRooms = userCollegeId != null
+          ? data.filter(
+              (room) =>
+                room.college_id == null ||
+                Boolean(room.is_shared) ||
+                Number(room.college_id) === Number(userCollegeId),
+            )
+          : data;
 
         const mappedRooms = Object.fromEntries(
-          data.map((room) => [
+          allowedRooms.map((room) => [
             String(room.room_id),
             {
               id: room.room_id,

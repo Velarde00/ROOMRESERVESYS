@@ -62,6 +62,10 @@
   gap: 24px;
   flex-wrap: wrap;
   margin-bottom: 24px;
+  position: relative;
+  /* Must stay under the shell chrome (mobile top bar / bottom tabs), so keep
+     this at 1: enough to sit above sibling cards, never above the app bars. */
+  z-index: 1;
 }
 
 .sa-dash-header-main {
@@ -138,6 +142,10 @@
   align-items: flex-end;
   gap: 12px;
   flex: none;
+  /* Stays in the header row and hugs the right edge at every width, instead of
+     being fixed to the viewport (which parked it under the app bar). */
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .sa-dash-status {
@@ -213,47 +221,7 @@
   outline-offset: 2px;
 }
 
-/* KPI strip */
-.sa-dash-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
-}
-
-.sa-dash-kpi {
-  position: relative;
-  min-width: 0;
-  padding: 16px 44px 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border: 1px solid var(--sa-dash-border);
-  border-radius: 10px;
-  background: var(--sa-dash-surface);
-}
-
-.sa-dash-kpi-icon {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  color: var(--sa-dash-green);
-}
-
-.sa-dash-kpi-icon svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
+/* Dashboard metric typography */
 .sa-dash-kpi-label {
   color: var(--sa-dash-muted);
   font: 500 10.5px/1.4 "JetBrains Mono", ui-monospace, monospace;
@@ -276,6 +244,7 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
+  margin-bottom: 22px;
 }
 
 .sa-dash-col {
@@ -490,7 +459,99 @@
   width: 100%;
   min-width: 720px;
   border-collapse: collapse;
+  table-layout: fixed;
   text-align: left;
+}
+
+.sa-dash-table th,
+.sa-dash-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--sa-dash-line-soft);
+  vertical-align: middle;
+}
+
+.sa-dash-table th {
+  background: #faf8f3;
+  color: #56635b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sa-dash-table td {
+  color: var(--sa-dash-ink);
+  font-size: 13px;
+}
+
+/* Key metric columns */
+.sa-dash-table th:first-child,
+.sa-dash-table td:first-child {
+  min-width: 130px;
+}
+
+.sa-dash-table th:nth-child(2),
+.sa-dash-table td:nth-child(2) {
+  min-width: 100px;
+}
+
+.sa-dash-table th:nth-child(3),
+.sa-dash-table td:nth-child(3) {
+  min-width: 80px;
+}
+
+.sa-dash-table th:nth-child(4),
+.sa-dash-table td:nth-child(4) {
+  min-width: 100px;
+}
+
+.sa-dash-table th:nth-child(5),
+.sa-dash-table td:nth-child(5) {
+  min-width: 120px;
+  text-align: right;
+}
+
+@media (max-width: 1024px) {
+  .sa-dash-table {
+    min-width: 560px;
+  }
+  .sa-dash-table th:first-child,
+  .sa-dash-table td:first-child {
+    min-width: 100px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sa-dash-table {
+    min-width: 360px;
+  }
+  .sa-dash-table th,
+  .sa-dash-table td {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+  .sa-dash-table th:first-child,
+  .sa-dash-table td:first-child {
+    min-width: 80px;
+  }
+  .sa-dash-table th:nth-child(2),
+  .sa-dash-table td:nth-child(2) {
+    min-width: 60px;
+  }
+  .sa-dash-table th:nth-child(3),
+  .sa-dash-table td:nth-child(3) {
+    min-width: 44px;
+  }
+  .sa-dash-table th:nth-child(4),
+  .sa-dash-table td:nth-child(4) {
+    min-width: 64px;
+  }
+  .sa-dash-table th:nth-child(5),
+  .sa-dash-table td:nth-child(5) {
+    min-width: 72px;
+    text-align: right;
+  }
 }
 
 .sa-dash-table th,
@@ -1025,6 +1086,597 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Reservation analytics */
+.sa-dash-analytics {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.sa-dash-analytics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.sa-dash-analytics-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.sa-dash-analytics-description {
+  margin-top: 4px !important;
+  color: var(--sa-dash-muted);
+  font-size: 12px;
+}
+
+.sa-dash-period-control {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--sa-dash-border);
+  border-radius: 7px;
+  background: #f7f5ef;
+}
+
+.sa-dash-period-control button {
+  min-width: 34px;
+  min-height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #56635b;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+
+.sa-dash-period-control button[aria-pressed="true"] {
+  background: var(--sa-dash-green);
+  color: #fff;
+}
+
+.sa-dash-period-control button:focus-visible,
+.sa-dash-select:focus-visible,
+.sa-dash-pagination-btn:focus-visible {
+  outline: 2px solid #397c53;
+  outline-offset: 2px;
+}
+
+.sa-dash-trend-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.sa-dash-trend-summary strong {
+  color: var(--sa-dash-green-dark);
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.sa-dash-trend-summary > span {
+  color: var(--sa-dash-muted);
+  font-size: 12px;
+}
+
+.sa-dash-trend-summary .sa-dash-trend-change {
+  margin-left: auto;
+  color: var(--sa-dash-muted);
+  font-weight: 600;
+}
+
+.sa-dash-trend-summary .sa-dash-trend-change--up {
+  color: var(--sa-dash-success);
+}
+
+.sa-dash-trend-summary .sa-dash-trend-change--down {
+  color: var(--sa-dash-danger);
+}
+
+.sa-dash-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  color: #56635b;
+  font-size: 11.5px;
+}
+
+.sa-dash-trend-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sa-dash-trend-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.sa-dash-legend-current {
+  background: var(--sa-dash-green);
+}
+
+.sa-dash-legend-previous {
+  background: #77827a;
+}
+
+.sa-dash-trend-chart {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 760 / 230;
+}
+
+.sa-dash-trend-chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+@keyframes sa-dash-chart-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sa-dash-chart-gridline {
+  stroke: #ece9e1;
+  stroke-width: 1;
+}
+
+.sa-dash-chart-axis {
+  fill: #6b7280;
+  font: 10px "Inter", system-ui, sans-serif;
+}
+
+/* Phones render the chart at its real pixel size, so a touch more type keeps
+   the axis labels legible without crowding the plot. */
+@media (max-width: 700px) {
+  .sa-dash-chart-axis {
+    font-size: 11.5px;
+  }
+}
+
+.sa-dash-chart-area {
+  fill: #eaf2e7;
+  animation: sa-dash-chart-fade 640ms ease-out 160ms both;
+}
+
+.sa-dash-chart-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.sa-dash-chart-line--current {
+  stroke: var(--sa-dash-green);
+  animation: sa-dash-chart-fade 260ms ease-out both;
+}
+
+.sa-dash-chart-line--previous {
+  stroke: #c2412d;
+  stroke-dasharray: 6 5;
+  stroke-width: 2;
+  animation: sa-dash-chart-fade 640ms ease-out 120ms both;
+}
+
+.sa-dash-chart-crosshair {
+  stroke: rgba(17, 56, 37, 0.28);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.sa-dash-chart-dot {
+  stroke: #fff;
+  stroke-width: 1.5;
+  animation: sa-dash-chart-pop 180ms ease-out both;
+}
+
+.sa-dash-chart-dot--current {
+  fill: var(--sa-dash-green);
+}
+
+.sa-dash-chart-dot--previous {
+  fill: #c2412d;
+}
+
+@keyframes sa-dash-chart-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sa-dash-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -108%) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -125%) scale(1);
+  }
+}
+
+.sa-dash-chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(190px, 62vw);
+  padding: 7px 9px;
+  border: 1px solid var(--sa-dash-border);
+  border-radius: 8px;
+  background: #fffdf9;
+  box-shadow: 0 6px 18px rgba(17, 56, 37, 0.12);
+  pointer-events: none;
+  transform: translate(-50%, -125%);
+  animation: sa-dash-tooltip-in 170ms ease-out both;
+}
+
+.sa-dash-chart-tooltip-date {
+  color: var(--sa-dash-ink);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.sa-dash-chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sa-dash-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.sa-dash-chart-tooltip-row strong {
+  margin-left: auto;
+  color: var(--sa-dash-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-dash-chart-tooltip-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.sa-dash-chart-tooltip-dot--current {
+  background: var(--sa-dash-green);
+}
+
+.sa-dash-chart-tooltip-dot--previous {
+  background: #c2412d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sa-dash-chart-area,
+  .sa-dash-chart-line--current,
+  .sa-dash-chart-line--previous,
+  .sa-dash-chart-dot,
+  .sa-dash-chart-tooltip {
+    animation: none;
+  }
+
+}
+
+.sa-dash-rank-list,
+.sa-dash-venue-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 13px;
+  padding: 0;
+  list-style: none;
+}
+
+/* Both panels hold five rows, so the rows share the panel height evenly and line
+   up across the two columns instead of the shorter list hugging its content. */
+.sa-dash-rank-list { gap: 0; }
+
+/* Column labels shared by both rankings, so each list reads as a table. */
+.sa-dash-rank-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 7px;
+  border-bottom: 1px solid var(--sa-dash-border);
+  color: #56635b;
+  font: 600 10px/1.3 "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sa-dash-rank-item {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 52px;
+  max-height: 66px;
+}
+
+.sa-dash-rank-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.sa-dash-rank-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sa-dash-ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sa-dash-rank-line strong {
+  flex: none;
+  color: #56635b;
+  font: 600 11px/1.3 "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-dash-rank-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #efede6;
+}
+
+.sa-dash-rank-track span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: var(--sa-dash-green);
+}
+
+.sa-dash-select-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 118px;
+  color: #56635b;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.sa-dash-select {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 30px 0 10px;
+  border: 1px solid var(--sa-dash-border);
+  border-radius: 8px;
+  background: var(--sa-dash-surface);
+  color: var(--sa-dash-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sa-dash-venue-list {
+  gap: 0;
+}
+
+.sa-dash-venue-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  max-height: 66px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--sa-dash-line-soft);
+}
+
+.sa-dash-venue-row:last-child {
+  border-bottom: 0;
+}
+
+.sa-dash-venue-rank {
+  flex: none;
+  color: #657369;
+  font: 600 10.5px/1.2 "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-dash-venue-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sa-dash-venue-info strong {
+  overflow: hidden;
+  color: var(--sa-dash-ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sa-dash-venue-info span {
+  overflow: hidden;
+  color: var(--sa-dash-muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sa-dash-venue-count {
+  flex: none;
+  color: var(--sa-dash-green-dark);
+  font: 600 11px/1.3 "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-dash-user-panel-head {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.sa-dash-analytics-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sa-dash-analytics-filters .sa-dash-select-label {
+  width: 160px;
+}
+
+.sa-dash-user-table {
+  min-width: 860px;
+  table-layout: fixed;
+}
+
+/* Page-level stylesheets also ship global .sa-dash-table-wrap rules (fixed 580px
+   height for the 10-row pages), so the top-five table pins its own sizing here. */
+.sa-dash-table-wrap.sa-dash-user-table-wrap {
+  min-height: 0;
+  max-height: none;
+  overflow-y: visible;
+}
+
+.sa-dash-table-wrap:focus-visible {
+  outline: 2px solid #397c53;
+  outline-offset: 2px;
+}
+
+.sa-dash-table-wrap .sa-dash-user-table th,
+.sa-dash-table-wrap .sa-dash-user-table td {
+  padding: 10px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sa-dash-table-wrap .sa-dash-user-table th {
+  font-size: 10px;
+}
+
+.sa-dash-table-wrap .sa-dash-user-table td {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.sa-dash-user-table th:nth-child(1),
+.sa-dash-user-table td:nth-child(1) {
+  width: 130px;
+}
+
+.sa-dash-user-table th:nth-child(2),
+.sa-dash-user-table td:nth-child(2) {
+  width: 170px;
+}
+
+.sa-dash-user-table th:nth-child(3),
+.sa-dash-user-table td:nth-child(3) {
+  width: 260px;
+}
+
+.sa-dash-user-table th:nth-child(4),
+.sa-dash-user-table td:nth-child(4) {
+  width: 180px;
+}
+
+.sa-dash-user-table th:nth-child(5),
+.sa-dash-user-table td:nth-child(5) {
+  width: 120px;
+}
+
+.sa-dash-user-table td {
+  color: #34443a;
+}
+
+.sa-dash-user-table td:first-child,
+.sa-dash-user-table td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-dash-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--sa-dash-muted);
+  font-size: 11.5px;
+}
+
+.sa-dash-pagination > div {
+  display: flex;
+  gap: 8px;
+}
+
+.sa-dash-pagination-btn {
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--sa-dash-border);
+  border-radius: 7px;
+  background: var(--sa-dash-surface);
+  color: var(--sa-dash-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sa-dash-pagination-btn:disabled {
+  color: #929890;
+  cursor: not-allowed;
+}
+
+.sa-dash-analytics-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid #e6b9b5;
+  border-radius: 8px;
+  background: #fff8f6;
+}
+
+.sa-dash-analytics-error .sa-dash-panel-error {
+  margin: 0;
+}
+
+.sa-dash-analytics-error .sa-dash-btn {
+  min-height: 32px;
+}
+
+.sa-dash-analytics-loading {
+  color: var(--sa-dash-muted);
+  font-size: 12px;
+}
+
 /* Recent changes feed */
 .sa-dash-feed {
   display: flex;
@@ -1193,9 +1845,18 @@
 }
 
 /* Responsive */
+
+/* The quick actions stay on desktop; on tablet and phone the header keeps just
+   the title and the top-right "Updated" timestamp. */
+@media (max-width: 1024px) {
+  .sa-dash-quick {
+    display: none;
+  }
+}
+
 @media (max-width: 1100px) {
-  .sa-dash-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .sa-dash-analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sa-dash-grid {
@@ -1223,26 +1884,82 @@
   }
 
   .sa-dash-header {
-    flex-direction: column;
-    gap: 16px;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .sa-dash-header-main {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .sa-dash-header-side {
-    align-items: flex-start;
-    width: 100%;
+    align-items: flex-end;
+    width: auto;
+    flex: none;
+    margin-left: auto;
   }
 
   .sa-dash-status {
     justify-content: flex-start;
   }
 
-  .sa-dash-kpis {
-    grid-template-columns: minmax(0, 1fr);
+  .sa-dash-panel {
+    padding: 16px 14px;
+  }
+
+  .sa-dash-user-panel-head {
+    align-items: stretch;
+  }
+
+  .sa-dash-analytics-filters {
+    width: 100%;
+  }
+
+  .sa-dash-analytics-filters .sa-dash-select-label {
+    flex: 1 1 140px;
+  }
+
+  .sa-dash-trend-summary .sa-dash-trend-change {
+    margin-left: 0;
+  }
+
+  .sa-dash-chart-axis {
+    font-size: 20px;
+  }
+
+  .sa-dash-analytics-head {
     gap: 10px;
   }
 
-  .sa-dash-panel {
-    padding: 16px 14px;
+  .sa-dash-rank-name,
+  .sa-dash-venue-info strong {
+    font-size: 13px;
+  }
+
+  .sa-dash-rank-line strong,
+  .sa-dash-venue-count {
+    font-size: 12px;
+  }
+
+  .sa-dash-venue-info span {
+    font-size: 11px;
+  }
+
+  .sa-dash-rank-track {
+    height: 8px;
+  }
+
+  .sa-dash-venue-row {
+    gap: 8px;
+    padding: 12px 0;
+  }
+
+  .sa-dash-chart-tooltip {
+    max-width: min(168px, 68vw);
+    padding: 6px 8px;
   }
 
   .sa-dash-res-legend {
@@ -1307,15 +2024,105 @@
   }
 }
 
-@media (max-width: 760px) {
-  .sa-dash-table:not(.sa-dash-latest-table) {
-    min-width: 520px;
+
+/* Top-five users, card layout for tablet/phone -----------------------------
+   The table needs ~860px to show five columns, so below 900px each user
+   becomes a compact card instead of a sideways-scrolling table. */
+@media (max-width: 900px) {
+  .sa-dash-table-wrap.sa-dash-user-table-wrap {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
-  .sa-dash-table:not(.sa-dash-latest-table) th:nth-child(2),
-  .sa-dash-table:not(.sa-dash-latest-table) td:nth-child(2),
-  .sa-dash-table:not(.sa-dash-latest-table) th:nth-child(3),
-  .sa-dash-table:not(.sa-dash-latest-table) td:nth-child(3) {
+  .sa-dash-table-wrap .sa-dash-user-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table thead {
     display: none;
   }
+
+  .sa-dash-table-wrap .sa-dash-user-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 11px 12px;
+    border: 1px solid var(--sa-dash-border);
+    border-radius: 8px;
+    background: var(--sa-dash-surface);
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table tbody tr:hover {
+    background: #faf8f3;
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table td,
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(1),
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(2),
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(3),
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(4),
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(5) {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(2) {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--sa-dash-ink);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(5) {
+    order: 2;
+    flex: 0 0 auto;
+    color: var(--sa-dash-green-dark);
+    font-size: 13.5px;
+    font-weight: 650;
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(1) {
+    order: 3;
+    flex: 0 0 auto;
+    color: var(--sa-dash-muted);
+    font: 500 10px/1.5 "JetBrains Mono", ui-monospace, monospace;
+    letter-spacing: 0.02em;
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(3) {
+    order: 4;
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--sa-dash-muted);
+    font-size: 11.5px;
+  }
+
+  .sa-dash-table-wrap .sa-dash-user-table td:nth-child(4) {
+    order: 5;
+    flex: 1 1 100%;
+    color: var(--sa-dash-muted);
+    font-size: 11.5px;
+  }
+}
+
+/* Adjust main content to account for fixed header sidebar */
+.sa-dash-wrapper {
+  margin-left: 260px;
+  padding-top: 44px;
 }

@@ -10,9 +10,8 @@
   color: #1e293b;
   background: #f3f6fa;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* No forced grayscale smoothing: it strips subpixel rendering and makes small
+     UI text look soft on standard-DPI screens. */
 }
 
 body {

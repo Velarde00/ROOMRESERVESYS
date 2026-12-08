@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
 import useLivePolling from "@/hooks/useLivePolling.js";
 import {
@@ -10,19 +10,19 @@ import {
   suspendCollegeAdmin,
   searchUsers,
   updateUserAccountStatus,
+  getReservationAnalytics,
 } from "@/services/superAdminService.js";
 import { apiErrorMessage } from "@/services/api.js";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
+import Modal from "@/components/Modal.jsx";
 import "./AdminsPage.css";
 
-const PAGE_SIZE = 10;
-const UNASSIGNED = "unassigned";
-
+const PAGE_SIZE = 5;
+const ACTIVITY_PAGE_SIZE = 10;
 const STATUS_FILTERS = [
   { value: "all", label: "All" },
   { value: "active", label: "Active" },
-  { value: "suspended", label: "Suspended" },
-  { value: UNASSIGNED, label: "Unassigned" },
+  { value: "suspended", label: "Inactive" },
 ];
 
 function formatDate(value) {
@@ -37,6 +37,18 @@ function initialsFor(first, last) {
   const b = (last || "").trim().charAt(0).toUpperCase();
   return `${a}${b}` || "?";
 }
+
+// Strip the redundant "College of …" prefix so the table column stays narrow.
+function shortCollegeName(name) {
+  if (!name) return name;
+  const stripped = name
+    .replace(/^(college\s+of|college)\s+/i, "")
+    .replace(/^the\s+/i, "")
+    .trim();
+  return stripped || name;
+}
+
+const formatCount = (value) => Number(value || 0).toLocaleString();
 
 const isSuperAdmin = (admin) => admin.is_super_admin === true || admin.is_super_admin === "true";
 const isActive = (admin) => admin.account_status === "ACTIVE";
@@ -61,13 +73,12 @@ function sortAdmins(list, order) {
 function AccessBadge({ active }) {
   return (
     <span className={`sa-dash-badge sa-dash-badge--${active ? "active" : "suspended"}`}>
-      {active ? "Active" : "Suspended"}
+      {active ? "Active" : "Inactive"}
     </span>
   );
 }
 
 export default function AdminsPage() {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [admins, setAdmins] = useState([]);
   const [colleges, setColleges] = useState([]);
@@ -87,6 +98,7 @@ export default function AdminsPage() {
   const [page, setPage] = useState(1);
 
   const [selectedUserId, setSelectedUserId] = useState(null);
+  const [adminDetailsOpen, setAdminDetailsOpen] = useState(false);
 
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [assignmentData, setAssignmentData] = useState({ college_id: "", user_id: "", force: false });
@@ -100,6 +112,13 @@ export default function AdminsPage() {
   const [accessTarget, setAccessTarget] = useState(null);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState("");
+
+  // Full reservation leaderboard that the dashboard only previews (top five).
+  const [activityRows, setActivityRows] = useState([]);
+  const [activityTotal, setActivityTotal] = useState(0);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState("");
 
   const loadData = useCallback(async ({ background = false } = {}) => {
     const requestId = ++loadRequestId.current;
@@ -135,6 +154,28 @@ export default function AdminsPage() {
   });
 
   useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      setActivityLoading(true);
+      try {
+        const data = await getReservationAnalytics({ page: activityPage, pageSize: ACTIVITY_PAGE_SIZE });
+        if (cancelled) return;
+        setActivityRows(Array.isArray(data?.users?.rows) ? data.users.rows : []);
+        setActivityTotal(Number(data?.users?.total) || 0);
+        setActivityError("");
+      } catch (err) {
+        if (!cancelled) setActivityError(apiErrorMessage(err));
+      } finally {
+        if (!cancelled) setActivityLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [activityPage]);
+
+  useEffect(() => {
     if (!toast) return undefined;
     const timer = setTimeout(() => setToast(null), 4500);
     return () => clearTimeout(timer);
@@ -149,60 +190,22 @@ export default function AdminsPage() {
     () => collegeAdmins.filter((admin) => Boolean(admin.college_id)),
     [collegeAdmins],
   );
-  const activeAdmins = useMemo(
-    () => appointedAdmins.filter((admin) => isActive(admin)),
-    [appointedAdmins],
-  );
-  const suspendedAdmins = useMemo(
-    () => appointedAdmins.filter((admin) => !isActive(admin)),
-    [appointedAdmins],
-  );
-  const unassignedAdmins = useMemo(
-    () => collegeAdmins.filter((admin) => !admin.college_id),
-    [collegeAdmins],
-  );
-
-  const activeCoverage = useMemo(
-    () => colleges.filter((college) => college.admin_user_id && college.admin_status === "ACTIVE"),
-    [colleges],
-  );
-
-  const coveragePercent = colleges.length
-    ? Math.round((activeCoverage.length / colleges.length) * 100)
-    : 0;
-
-  const attentionColleges = useMemo(
-    () =>
-      colleges
-        .filter((college) => !college.admin_user_id || college.admin_status !== "ACTIVE")
-        .sort((a, b) => {
-          const aMissing = a.admin_user_id ? 1 : 0;
-          const bMissing = b.admin_user_id ? 1 : 0;
-          if (aMissing !== bMissing) return aMissing - bMissing;
-          return (a.college_name || "").localeCompare(b.college_name || "");
-        }),
-    [colleges],
-  );
-
   const statusCounts = {
     all: collegeAdmins.length,
     active: collegeAdmins.filter(isActive).length,
     suspended: collegeAdmins.filter((admin) => !isActive(admin)).length,
-    [UNASSIGNED]: unassignedAdmins.length,
   };
 
   const filteredAdmins = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = collegeAdmins
       .filter((admin) => {
-        if (statusFilter === UNASSIGNED) return !admin.college_id;
         if (statusFilter === "active") return isActive(admin);
         if (statusFilter === "suspended") return !isActive(admin);
         return true;
       })
       .filter((admin) => {
         if (!collegeFilter) return true;
-        if (collegeFilter === UNASSIGNED) return !admin.college_id;
         return String(admin.college_id) === collegeFilter;
       })
       .filter((admin) => {
@@ -298,6 +301,11 @@ export default function AdminsPage() {
 
   const resetPage = () => setPage(1);
 
+  const openAdminDetails = (admin) => {
+    setSelectedUserId(admin.user_id);
+    setAdminDetailsOpen(true);
+  };
+
   const loadCandidates = async () => {
     setCandidatesLoading(true);
     setModalError("");
@@ -313,6 +321,7 @@ export default function AdminsPage() {
   };
 
   const startAssign = (preselectedCollegeId = "", preselectedUserId = "") => {
+    setAdminDetailsOpen(false);
     setAssignmentData({ college_id: preselectedCollegeId, user_id: preselectedUserId, force: false });
     setUserSearchQuery("");
     setModalError("");
@@ -329,6 +338,7 @@ export default function AdminsPage() {
   };
 
   const startReassign = (admin) => {
+    setAdminDetailsOpen(false);
     setSelectedUserId(admin.user_id);
     setReassignmentData({ new_college_id: "", force: false });
     setModalError("");
@@ -343,6 +353,7 @@ export default function AdminsPage() {
   };
 
   const startAccess = (admin) => {
+    setAdminDetailsOpen(false);
     setAccessTarget(admin);
     setModalError("");
   };
@@ -421,7 +432,7 @@ export default function AdminsPage() {
       }
       setToast({
         tone: "success",
-        message: `${adminName(accessTarget)} ${nextStatus === "SUSPENDED" ? "suspended" : "reactivated"}.`,
+        message: `${adminName(accessTarget)} ${nextStatus === "SUSPENDED" ? "deactivated" : "reactivated"}.`,
       });
       setAccessTarget(null);
       await loadData();
@@ -443,9 +454,6 @@ export default function AdminsPage() {
         </div>
         <div className="sa-dash-header-side">
           <div className="caa-header-actions">
-            <button type="button" className="sa-dash-btn" onClick={() => navigate("/super-admin/create-admin")}>
-              Create admin
-            </button>
             <button type="button" className="sa-dash-btn" onClick={() => startAssign()}>
               Appoint administrator
             </button>
@@ -461,38 +469,7 @@ export default function AdminsPage() {
       {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
       {toast && <p className={`caa-toast caa-toast--${toast.tone}`} role="status">{toast.message}</p>}
 
-      <section className="caa-metrics" aria-label="Appointment metrics">
-        <div className="caa-metric">
-          <span className="caa-metric-label">Appointed</span>
-          <span className="caa-metric-value">{appointedAdmins.length}</span>
-          <span className="caa-metric-sub">of {collegeAdmins.length} admin accounts</span>
-        </div>
-        <div className="caa-metric">
-          <span className="caa-metric-label">Active access</span>
-          <span className="caa-metric-value">{activeAdmins.length}</span>
-          <span className="caa-metric-sub">Can sign in</span>
-        </div>
-        <div className="caa-metric">
-          <span className="caa-metric-label">Suspended</span>
-          <span className="caa-metric-value">{suspendedAdmins.length}</span>
-          <span className="caa-metric-sub">Appointed but blocked</span>
-        </div>
-        <div className="caa-metric">
-          <span className="caa-metric-label">Unassigned</span>
-          <span className="caa-metric-value">{unassignedAdmins.length}</span>
-          <span className="caa-metric-sub">Admin accounts without a college</span>
-        </div>
-        <div className="caa-metric">
-          <span className="caa-metric-label">Coverage</span>
-          <span className="caa-metric-value">
-            {activeCoverage.length}/{colleges.length}
-          </span>
-          <span className="caa-metric-sub">{coveragePercent}% with an active administrator</span>
-        </div>
-      </section>
-
-      <div className="caa-layout">
-        <section className="caa-directory" aria-label="College administrators">
+      <section className="caa-directory" aria-label="College administrators">
           <div className="caa-directory-head">
             <h2 className="caa-directory-title">Administrators</h2>
             <span className="sa-dash-count-tag">{filteredAdmins.length} shown</span>
@@ -528,7 +505,6 @@ export default function AdminsPage() {
                 aria-label="Filter by college"
               >
                 <option value="">All colleges</option>
-                <option value={UNASSIGNED}>Unassigned</option>
                 {collegeOptions.map((college) => (
                   <option key={college.college_id} value={String(college.college_id)}>
                     {college.college_name}
@@ -583,9 +559,8 @@ export default function AdminsPage() {
               </p>
             </div>
           ) : (
-            <>
               <div className="caa-table-wrap">
-                <table className="caa-table">
+                <table className="caa-table caa-table--admins">
                   <thead>
                     <tr>
                       <th>Administrator</th>
@@ -598,20 +573,10 @@ export default function AdminsPage() {
                   <tbody>
                     {visibleAdmins.map((admin) => {
                       const active = isActive(admin);
-                      const isSelected = admin.user_id === selectedUserId;
                       return (
                         <tr
                           key={admin.user_id}
-                          className={isSelected ? "is-selected" : undefined}
-                          onClick={() => setSelectedUserId(admin.user_id)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              setSelectedUserId(admin.user_id);
-                            }
-                          }}
-                          tabIndex={0}
-                          aria-selected={isSelected}
+                          onClick={() => openAdminDetails(admin)}
                         >
                           <td>
                             <div className="caa-person">
@@ -631,7 +596,7 @@ export default function AdminsPage() {
                                 <span>{admin.college_name}</span>
                               </div>
                             ) : (
-                              <span className="sa-dash-badge sa-dash-badge--muted">Unassigned</span>
+                              <span aria-label="No college assigned">—</span>
                             )}
                           </td>
                           <td><AccessBadge active={active} /></td>
@@ -642,251 +607,252 @@ export default function AdminsPage() {
                               className="sa-dash-link"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                setSelectedUserId(admin.user_id);
+                                openAdminDetails(admin);
                               }}
-                              aria-label={`Open ${adminName(admin)}`}
+                              aria-label={`View details for ${adminName(admin)}`}
                             >
-                              Open
+                              Details
                             </button>
                           </td>
                         </tr>
                       );
                     })}
+                    {Array.from({ length: PAGE_SIZE - visibleAdmins.length }).map((_, index) => (
+                      <tr key={`caa-filler-${index}`} className="caa-filler" aria-hidden="true">
+                        <td colSpan={5} />
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
+          )}
 
-              <div className="caa-pager">
-                <span>
-                  Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredAdmins.length)} of{" "}
-                  {filteredAdmins.length}
+          {!loading && (
+            <div className="caa-pager">
+              <span>
+                Showing {filteredAdmins.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–
+                {Math.min(currentPage * PAGE_SIZE, filteredAdmins.length)} of {filteredAdmins.length}
+              </span>
+              <div className="caa-pager-actions">
+                <button
+                  type="button"
+                  className="sa-dash-btn sa-dash-btn--sm"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  Previous
+                </button>
+                <span className="caa-pager-page">Page {currentPage} of {pages}</span>
+                <button
+                  type="button"
+                  className="sa-dash-btn sa-dash-btn--sm"
+                  disabled={currentPage >= pages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+      </section>
+
+      <section className="caa-directory caa-activity" aria-labelledby="caa-activity-title">
+        <div className="caa-directory-head">
+          <h2 className="caa-directory-title" id="caa-activity-title">Reservation activity by user</h2>
+          <span className="sa-dash-count-tag">{activityTotal} users</span>
+        </div>
+        <p className="sa-dash-analytics-description">
+          Every user with at least one reservation, ranked by total reservations across all colleges.
+        </p>
+
+        {activityError && <p className="sa-dash-panel-error" role="alert">{activityError}</p>}
+
+        {activityLoading ? (
+          <div className="sa-dash-skeleton-wrap" aria-busy="true">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div key={index} className="sa-dash-skeleton-row" />
+            ))}
+          </div>
+        ) : activityRows.length === 0 ? (
+          <div className="sa-dash-empty">
+            <Icon name="users" className="sa-dash-empty-icon" />
+            <p className="sa-dash-empty-title">No reservations recorded yet</p>
+            <p className="sa-dash-empty-msg">Users appear here once they book a room.</p>
+          </div>
+        ) : (
+            <div className="caa-table-wrap">
+              <table className="caa-table caa-activity-table caa-table--activity">
+                <thead>
+                  <tr>
+                    <th>School ID</th>
+                    <th>Name</th>
+                    <th>College</th>
+                    <th>Program</th>
+                    <th className="caa-activity-count">Reservations</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activityRows.map((user) => (
+                    <tr key={user.user_id}>
+                      <td className="caa-activity-mono">{user.school_id || "—"}</td>
+                      <td>{user.name}</td>
+                      <td>{shortCollegeName(user.college_name) || "—"}</td>
+                      <td>{user.program_name || "—"}</td>
+                      <td className="caa-activity-count">{formatCount(user.total_reservations)}</td>
+                    </tr>
+                  ))}
+                  {Array.from({ length: ACTIVITY_PAGE_SIZE - activityRows.length }).map((_, index) => (
+                    <tr key={`caa-activity-filler-${index}`} className="caa-filler" aria-hidden="true">
+                      <td colSpan={5} />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {!activityLoading && (
+            <div className="caa-pager">
+              <span>
+                Showing {activityRows.length === 0 ? 0 : (activityPage - 1) * ACTIVITY_PAGE_SIZE + 1}–
+                {Math.min(activityPage * ACTIVITY_PAGE_SIZE, activityTotal)} of {activityTotal}
+              </span>
+              <div className="caa-pager-actions">
+                <button
+                  type="button"
+                  className="sa-dash-btn sa-dash-btn--sm"
+                  disabled={activityPage <= 1}
+                  onClick={() => setActivityPage((prev) => Math.max(1, prev - 1))}
+                >
+                  Previous
+                </button>
+                <span className="caa-pager-page">
+                  Page {activityPage} of {Math.max(1, Math.ceil(activityTotal / ACTIVITY_PAGE_SIZE))}
                 </span>
-                <div className="caa-pager-actions">
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    disabled={currentPage <= 1}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    Previous
-                  </button>
-                  <span className="caa-pager-page">Page {currentPage} of {pages}</span>
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    disabled={currentPage >= pages}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    Next
-                  </button>
+                <button
+                  type="button"
+                  className="sa-dash-btn sa-dash-btn--sm"
+                  disabled={activityPage * ACTIVITY_PAGE_SIZE >= activityTotal}
+                  onClick={() => setActivityPage((prev) => prev + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+      </section>
+
+      <Modal
+        open={adminDetailsOpen && Boolean(selectedAdmin)}
+        title={selectedAdmin ? adminName(selectedAdmin) : "Administrator details"}
+        headerContent={selectedAdmin && (
+          <>
+            <span className="sa-dash-count-tag">ID {selectedAdmin.user_id}</span>
+            <AccessBadge active={isActive(selectedAdmin)} />
+          </>
+        )}
+        className="caa-details-modal"
+        onClose={() => setAdminDetailsOpen(false)}
+      >
+        {selectedAdmin && (
+          <div className="caa-admin-details">
+            <p className="caa-rail-sub">
+              <a className="sa-dash-link" href={`mailto:${selectedAdmin.email}`}>{selectedAdmin.email}</a>
+            </p>
+
+            <dl className="caa-facts">
+              <div>
+                <dt>School ID</dt>
+                <dd>{selectedAdmin.school_id || "—"}</dd>
+              </div>
+              <div>
+                <dt>Account</dt>
+                <dd>{isActive(selectedAdmin) ? "Active" : "Inactive"}</dd>
+              </div>
+              <div>
+                <dt>College</dt>
+                <dd>{selectedAdmin.college_name || "—"}</dd>
+              </div>
+              <div>
+                <dt>College code</dt>
+                <dd>{selectedAdmin.college_code || "—"}</dd>
+              </div>
+              <div>
+                <dt>Appointed</dt>
+                <dd>{formatDate(selectedAdmin.assigned_at)}</dd>
+              </div>
+              <div>
+                <dt>College status</dt>
+                <dd>{selectedCollege ? (selectedCollege.is_active === false ? "Inactive" : "Active") : "—"}</dd>
+              </div>
+            </dl>
+
+            {selectedCollege && (
+              <div className="caa-college-stats">
+                <div>
+                  <span>{selectedCollege.department_count ?? 0}</span>
+                  <small>Departments</small>
+                </div>
+                <div>
+                  <span>{selectedCollege.room_count ?? 0}</span>
+                  <small>Rooms</small>
                 </div>
               </div>
-            </>
-          )}
-        </section>
+            )}
 
-        <aside className="caa-rail" aria-label={selectedAdmin ? "Administrator details" : "College coverage"}>
-          {selectedAdmin ? (
-            <>
-              <header className="caa-rail-head">
-                <div className="caa-rail-title">
-                  <p className="caa-rail-eyebrow">Administrator · ID {selectedAdmin.user_id}</p>
-                  <h2>{adminName(selectedAdmin)}</h2>
-                  <p className="caa-rail-sub">
-                    <a className="sa-dash-link" href={`mailto:${selectedAdmin.email}`}>{selectedAdmin.email}</a>
-                  </p>
-                </div>
-                <AccessBadge active={isActive(selectedAdmin)} />
-              </header>
+            {!isActive(selectedAdmin) && (
+              <p className="caa-note caa-note--warning">
+                This administrator is inactive. Their sessions were invalidated and their college counts as
+                uncovered until access is restored.
+              </p>
+            )}
+            {!selectedAdmin.college_id && (
+              <p className="caa-note">
+                This ADMIN account has no college yet. Appoint it to a college to give it administrative scope.
+              </p>
+            )}
 
-              <dl className="caa-facts">
-                <div>
-                  <dt>School ID</dt>
-                  <dd>{selectedAdmin.school_id || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Account</dt>
-                  <dd>{isActive(selectedAdmin) ? "Active" : "Suspended"}</dd>
-                </div>
-                <div>
-                  <dt>College</dt>
-                  <dd>{selectedAdmin.college_name || "Unassigned"}</dd>
-                </div>
-                <div>
-                  <dt>College code</dt>
-                  <dd>{selectedAdmin.college_code || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Appointed</dt>
-                  <dd>{formatDate(selectedAdmin.assigned_at)}</dd>
-                </div>
-                <div>
-                  <dt>College status</dt>
-                  <dd>{selectedCollege ? (selectedCollege.is_active === false ? "Inactive" : "Active") : "—"}</dd>
-                </div>
-              </dl>
-
-              {selectedCollege && (
-                <div className="caa-college-stats">
-                  <div>
-                    <span>{selectedCollege.department_count ?? 0}</span>
-                    <small>Departments</small>
-                  </div>
-                  <div>
-                    <span>{selectedCollege.room_count ?? 0}</span>
-                    <small>Rooms</small>
-                  </div>
-                </div>
-              )}
-
-              {!isActive(selectedAdmin) && (
-                <p className="caa-note caa-note--warning">
-                  This administrator is suspended. Their sessions were invalidated and their college counts as
-                  uncovered until access is restored.
-                </p>
-              )}
-              {!selectedAdmin.college_id && (
-                <p className="caa-note">
-                  This ADMIN account has no college yet. Appoint it to a college to give it administrative scope.
-                </p>
-              )}
-
-              <section className="caa-actions-block">
-                <h3>Actions</h3>
-                <div className="caa-action-row">
-                  {selectedAdmin.college_id ? (
-                    <button
-                      type="button"
-                      className="sa-dash-btn sa-dash-btn--sm"
-                      onClick={() => startReassign(selectedAdmin)}
-                      disabled={saving}
-                    >
-                      Reassign college
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="sa-dash-btn sa-dash-btn--sm"
-                      onClick={() => startAssign("", selectedAdmin.user_id)}
-                      disabled={saving}
-                    >
-                      Appoint to a college
-                    </button>
-                  )}
+            <section className="caa-actions-block">
+              <h3>Actions</h3>
+              <div className="caa-action-row">
+                {selectedAdmin.college_id ? (
                   <button
                     type="button"
-                    className={`sa-dash-btn sa-dash-btn--sm ${isActive(selectedAdmin) ? "sa-dash-btn--danger" : ""}`}
-                    onClick={() => startAccess(selectedAdmin)}
+                    className="sa-dash-btn sa-dash-btn--sm"
+                    onClick={() => startReassign(selectedAdmin)}
                     disabled={saving}
                   >
-                    {isActive(selectedAdmin) ? "Suspend access" : "Restore access"}
+                    Reassign college
                   </button>
-                </div>
-              </section>
-
-              <footer className="caa-rail-foot">
-                <button type="button" className="sa-dash-link" onClick={() => setSelectedUserId(null)}>
-                  ← Back to coverage
-                </button>
-                <span className="sa-dash-muted">{superAdmins.length} super admin account{superAdmins.length === 1 ? "" : "s"} hidden</span>
-              </footer>
-            </>
-          ) : (
-            <>
-              <header className="caa-rail-head">
-                <div className="caa-rail-title">
-                  <p className="caa-rail-eyebrow">University-wide</p>
-                  <h2>College coverage</h2>
-                  <p className="caa-rail-sub">
-                    {activeCoverage.length} of {colleges.length} colleges have an active administrator.
-                  </p>
-                </div>
-              </header>
-
-              <div className="caa-coverage">
-                <div className="caa-coverage-bar" role="img" aria-label={`Coverage ${coveragePercent}%`}>
-                  <span style={{ width: `${coveragePercent}%` }} />
-                </div>
-                <div className="caa-coverage-meta">
-                  <strong>{coveragePercent}%</strong>
-                  <span>{attentionColleges.length} need attention</span>
-                </div>
-              </div>
-
-              <section className="caa-attention">
-                <div className="caa-section-head">
-                  <h3>Needs attention</h3>
-                  <span className="sa-dash-count-tag">{attentionColleges.length}</span>
-                </div>
-
-                {loading ? (
-                  <div className="sa-dash-skeleton-wrap" aria-busy="true">
-                    {Array.from({ length: 3 }).map((_, index) => (
-                      <div key={index} className="sa-dash-skeleton-row" />
-                    ))}
-                  </div>
-                ) : attentionColleges.length === 0 ? (
-                  <div className="caa-coverage-ok">
-                    <Icon name="document" className="sa-dash-empty-icon" />
-                    <p className="sa-dash-empty-title">Every college has an active administrator.</p>
-                  </div>
                 ) : (
-                  <ul className="caa-college-list">
-                    {attentionColleges.map((college) => {
-                      const assignedAdmin = college.admin_user_id
-                        ? collegeAdmins.find((admin) => admin.user_id === college.admin_user_id)
-                        : null;
-                      return (
-                        <li key={college.college_id} className="caa-college-item">
-                          <div className="caa-college-item-main">
-                            <div className="caa-college-item-title">
-                              <span className="sa-dash-code-badge">{college.college_code}</span>
-                              <strong>{college.college_name}</strong>
-                            </div>
-                            <span className="caa-college-item-meta">
-                              {college.department_count ?? 0} departments · {college.room_count ?? 0} rooms
-                            </span>
-                          </div>
-                          {assignedAdmin ? (
-                            <button
-                              type="button"
-                              className="sa-dash-link"
-                              onClick={() => setSelectedUserId(assignedAdmin.user_id)}
-                            >
-                              Review admin
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="sa-dash-link"
-                              onClick={() => startAssign(college.college_id)}
-                            >
-                              Appoint
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <button
+                    type="button"
+                    className="sa-dash-btn sa-dash-btn--sm"
+                    onClick={() => startAssign("", selectedAdmin.user_id)}
+                    disabled={saving}
+                  >
+                    Appoint to a college
+                  </button>
                 )}
-              </section>
+                <button
+                  type="button"
+                  className={`sa-dash-btn sa-dash-btn--sm ${isActive(selectedAdmin) ? "sa-dash-btn--danger" : ""}`}
+                  onClick={() => startAccess(selectedAdmin)}
+                  disabled={saving}
+                >
+                  {isActive(selectedAdmin) ? "Deactivate access" : "Restore access"}
+                </button>
+              </div>
+            </section>
 
-              {unassignedAdmins.length > 0 && (
-                <p className="caa-note">
-                  {unassignedAdmins.length} ADMIN account{unassignedAdmins.length === 1 ? "" : "s"} {unassignedAdmins.length === 1 ? "is" : "are"} not
-                  appointed yet — use “Appoint administrator” or the coverage list.
-                </p>
-              )}
-
-              <footer className="caa-rail-foot">
-                <span className="sa-dash-muted">
-                  {superAdmins.length} super admin account{superAdmins.length === 1 ? "" : "s"} excluded from appointments
-                </span>
-              </footer>
-            </>
-          )}
-        </aside>
-      </div>
+            <footer className="caa-rail-foot">
+              <span className="sa-dash-muted">
+                {superAdmins.length} super admin account{superAdmins.length === 1 ? "" : "s"} hidden
+              </span>
+            </footer>
+          </div>
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={showAssignModal}
@@ -900,7 +866,7 @@ export default function AdminsPage() {
               <input
                 id="caa-user-search"
                 type="text"
-                placeholder="Search active Faculty or unassigned Admin accounts by name or email…"
+                placeholder="Search active Faculty or available Admin accounts by name or email…"
                 value={userSearchQuery}
                 onChange={(event) => setUserSearchQuery(event.target.value)}
                 disabled={saving}
@@ -910,14 +876,14 @@ export default function AdminsPage() {
                 <span className="sa-dash-field-hint">Loading eligible accounts…</span>
               ) : candidatePool.length === 0 ? (
                 <span className="sa-dash-field-hint">
-                  No eligible Faculty or unassigned Admin accounts are available.
+                  No eligible Faculty or available Admin accounts are available.
                 </span>
               ) : userSearchQuery.trim().length < 2 ? (
                 <span className="sa-dash-field-hint">
                   Type at least 2 characters to search. Appointing a Faculty member automatically promotes them to College Admin.
                 </span>
               ) : candidateResults.length === 0 ? (
-                <span className="sa-dash-field-hint">No eligible Faculty or unassigned Admin account matches that search.</span>
+                <span className="sa-dash-field-hint">No eligible Faculty or available Admin account matches that search.</span>
               ) : null}
 
               {selectedCandidate && (
@@ -1086,7 +1052,7 @@ export default function AdminsPage() {
 
       <ConfirmDialog
         open={Boolean(accessTarget)}
-        title={accessIsSuspend ? "Suspend administrator access?" : "Restore administrator access?"}
+        title={accessIsSuspend ? "Deactivate administrator access?" : "Restore administrator access?"}
         message={
           <span>
             {accessIsSuspend
@@ -1095,7 +1061,7 @@ export default function AdminsPage() {
             {modalError && <span className="sa-dash-confirm-error" role="alert">{modalError}</span>}
           </span>
         }
-        confirmLabel={accessIsSuspend ? "Suspend access" : "Restore access"}
+        confirmLabel={accessIsSuspend ? "Deactivate access" : "Restore access"}
         variant={accessIsSuspend ? "danger" : "primary"}
         loading={saving}
         loadingLabel="Updating…"

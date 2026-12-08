@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/useAuth.js";
 import Icon from "@/components/Icon.jsx";
+import Modal from "@/components/Modal.jsx";
 import { apiErrorMessage } from "@/services/api.js";
 import {
   downloadDocument,
@@ -8,9 +9,9 @@ import {
   listVerifications,
   reviewVerification,
 } from "@/services/verificationService.js";
-import "./Verifications.css";
+import "@/pages/admin/AdminTablePage.css";
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 10;
 const MAX_DOCUMENTS = 5;
 
 const errorMessage = (error) => {
@@ -74,7 +75,6 @@ export default function AdminVerifications() {
   const [page, setPage] = useState(1);
 
   const [selectedId, setSelectedId] = useState(null);
-  const reviewRef = useRef(null);
   const [documents, setDocuments] = useState([]);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [documentsError, setDocumentsError] = useState("");
@@ -91,10 +91,17 @@ export default function AdminVerifications() {
     if (!background) setLoading(true);
     setError("");
     try {
-      const collegeId = user?.college_id || null;
+      const collegeId = user?.college_id ?? user?.collegeId ?? null;
       const data = await listVerifications("", collegeId);
       const all = Array.isArray(data?.verifications) ? data.verifications : [];
-      setItems(all.filter((item) => item.verification_type === "STUDENT"));
+      setItems(
+        all.filter((item) => {
+          if (item.verification_type !== "STUDENT") return false;
+          if (collegeId == null) return true;
+          const itemCollegeId = item.college_id ?? item.user_college_id ?? null;
+          return itemCollegeId != null && Number(itemCollegeId) === Number(collegeId);
+        }),
+      );
       setLastUpdated(new Date());
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -153,11 +160,6 @@ export default function AdminVerifications() {
     return () => {
       active = false;
     };
-  }, [selectedId]);
-
-  useEffect(() => {
-    if (!selectedId || !window.matchMedia("(max-width: 700px)").matches) return;
-    reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [selectedId]);
 
   useEffect(() => {
@@ -237,19 +239,21 @@ export default function AdminVerifications() {
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  const oldestPendingDays = pendingQueue.length ? daysSince(pendingQueue[0].submitted_at) : 0;
-  const queuePosition = selected ? pendingQueue.findIndex((item) => item.verification_id === selected.verification_id) + 1 : 0;
+  const queuePosition = selected
+    ? pendingQueue.findIndex((item) => item.verification_id === selected.verification_id) + 1
+    : 0;
 
   const resetPage = () => setPage(1);
 
-  const selectItem = (item) => {
+  const openModal = (item) => {
     setSelectedId(item.verification_id);
     setRemarks(item.remarks || "");
     setPreview(null);
     setReviewError("");
   };
 
-  const returnToQueue = () => {
+  const closeModal = () => {
+    if (sending) return;
     setSelectedId(null);
     setPreview(null);
     setReviewError("");
@@ -328,70 +332,36 @@ export default function AdminVerifications() {
 
   const jumpToNextPending = () => {
     const next = pendingQueue.find((item) => item.verification_id !== selectedId);
-    if (next) {
-      selectItem(next);
-    }
+    if (next) openModal(next);
   };
 
   return (
-    <main className={`sa-dash cor-page${selectedId ? " cor-page--review" : ""}`}>
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">College Administration</p>
-          <h1 className="sa-dash-title">Student COR Queue</h1>
+    <main className="atp-page">
+      <header className="atp-header">
+        <div className="atp-header-main">
+          <h1 className="atp-title">Student COR Queue</h1>
+          <p className="atp-subtitle">
+            Verify student Certificates of Registration for your college and record approval decisions.
+          </p>
         </div>
-        <div className="sa-dash-header-side">
+        <div className="atp-header-meta">
           {lastUpdated && (
-            <span className="sa-dash-updated">
+            <span className="atp-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </span>
           )}
         </div>
       </header>
 
-      {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
+      {error && <p className="atp-banner atp-banner--error" role="alert">{error}</p>}
       {toast && (
-        <p className={`cor-toast cor-toast--${toast.tone}`} role="status">{toast.message}</p>
+        <p className={`atp-banner atp-banner--${toast.tone}`} role="status">{toast.message}</p>
       )}
 
-      <section className="cor-metrics" aria-label="COR queue metrics">
-        <div className="cor-metric">
-          <span className="cor-metric-label">Pending</span>
-          <span className="cor-metric-value">{counts.PENDING}</span>
-        </div>
-        <div className="cor-metric">
-          <span className="cor-metric-label">Oldest pending</span>
-          <span className="cor-metric-value">
-            {oldestPendingDays}
-            <small>{oldestPendingDays === 1 ? "day" : "days"}</small>
-          </span>
-        </div>
-        <div className="cor-metric">
-          <span className="cor-metric-label">Approved</span>
-          <span className="cor-metric-value">{counts.APPROVED}</span>
-        </div>
-        <div className="cor-metric">
-          <span className="cor-metric-label">Rejected</span>
-          <span className="cor-metric-value">{counts.REJECTED}</span>
-        </div>
-        <div className="cor-metric cor-metric--wide">
-          <span className="cor-metric-label">Already reviewed</span>
-          <span className="cor-metric-value">
-            {counts.APPROVED + counts.REJECTED}
-            <small>of {items.length} submissions</small>
-          </span>
-        </div>
-      </section>
-
-      <div className="cor-layout">
-        <section className="cor-queue" aria-label="COR submissions">
-          <div className="cor-queue-head">
-            <h2 className="cor-queue-title">Submissions</h2>
-            <span className="sa-dash-count-tag">{filtered.length} shown</span>
-          </div>
-
-          <div className="cor-toolbar">
-            <div className="cor-tabs" role="group" aria-label="Filter by status">
+      <section className="atp-surface" aria-label="COR submissions">
+        <div className="atp-controls">
+          <div className="atp-tabs-row">
+            <div className="atp-tabs" role="group" aria-label="Filter by status">
               {[
                 { key: "PENDING", label: "Pending" },
                 { key: "APPROVED", label: "Approved" },
@@ -401,7 +371,7 @@ export default function AdminVerifications() {
                 <button
                   key={tab.key}
                   type="button"
-                  className="cor-tab"
+                  className="atp-tab"
                   aria-pressed={statusFilter === tab.key}
                   onClick={() => {
                     setStatusFilter(tab.key);
@@ -409,375 +379,397 @@ export default function AdminVerifications() {
                   }}
                 >
                   {tab.label}
-                  <i>{tab.key === "ALL" ? items.length : counts[tab.key]}</i>
+                  <i className="atp-tab-count">{tab.key === "ALL" ? items.length : counts[tab.key]}</i>
                 </button>
               ))}
             </div>
-
-            <div className="cor-tools">
-              <div className="sa-dash-search cor-search">
-                <Icon name="users" className="sa-dash-search-icon" />
-                <input
-                  type="search"
-                  className="sa-dash-input"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    resetPage();
-                  }}
-                  placeholder="Search student, ID, program"
-                  aria-label="Search submissions"
-                />
-              </div>
-
-              <select
-                className="sa-dash-input cor-select"
-                value={programFilter}
-                onChange={(event) => {
-                  setProgramFilter(event.target.value);
-                  resetPage();
-                }}
-                aria-label="Filter by program"
-              >
-                <option value="">All programs</option>
-                {programOptions.map((program) => (
-                  <option key={program} value={program}>{program}</option>
-                ))}
-              </select>
-
-              <select
-                className="sa-dash-input cor-select"
-                value={termFilter}
-                onChange={(event) => {
-                  setTermFilter(event.target.value);
-                  resetPage();
-                }}
-                aria-label="Filter by term"
-              >
-                <option value="">All terms</option>
-                {termOptions.map(([id, label]) => (
-                  <option key={id} value={id}>{label}</option>
-                ))}
-              </select>
-
-              <select
-                className="sa-dash-input cor-select"
-                value={sortOrder}
-                onChange={(event) => setSortOrder(event.target.value)}
-                aria-label="Sort submissions"
-              >
-                <option value="oldest">Oldest first</option>
-                <option value="newest">Newest first</option>
-                <option value="name">Name A–Z</option>
-              </select>
-            </div>
+            <span className="atp-count-pill">{filtered.length} shown</span>
           </div>
 
-          {loading ? (
-            <div className="sa-dash-skeleton-wrap">
-              <div className="sa-dash-skeleton-row" />
-              <div className="sa-dash-skeleton-row" />
-              <div className="sa-dash-skeleton-row" />
+          <div className="atp-filter-row">
+            <div className="atp-search">
+              <Icon name="search" className="atp-search-icon" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  resetPage();
+                }}
+                placeholder="Search student, school ID, email, or program"
+                aria-label="Search submissions"
+              />
             </div>
-          ) : visible.length === 0 ? (
-            <div className="sa-dash-empty">
-              <Icon name="document" className="sa-dash-empty-icon" />
-              <p className="sa-dash-empty-title">No submissions match this view</p>
-              <p className="sa-dash-empty-msg">Adjust the filters or clear the search to see other COR submissions.</p>
-            </div>
-          ) : (
-            <>
-              <div className="cor-table-wrap">
-                <table className="cor-table">
-                  <thead>
-                    <tr>
-                      <th className="cor-col-pos">Queue</th>
-                      <th>Student</th>
-                      <th>Program</th>
-                      <th>Term</th>
-                      <th>Submitted</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((item) => {
-                      const isSelected = item.verification_id === selectedId;
-                      const pendingIndex = pendingQueue.findIndex(
-                        (entry) => entry.verification_id === item.verification_id,
-                      );
-                      const waitDays = daysSince(item.submitted_at);
-                      return (
-                        <tr
-                          key={item.verification_id}
-                          className={isSelected ? "is-selected" : undefined}
-                          onClick={() => selectItem(item)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              selectItem(item);
-                            }
-                          }}
-                          tabIndex={0}
-                          aria-selected={isSelected}
-                        >
-                          <td className="cor-col-pos">
-                            {pendingIndex >= 0 ? `#${pendingIndex + 1}` : "—"}
-                          </td>
-                          <td>
-                            <div className="cor-student">
-                              <strong>{fullName(item)}</strong>
-                              <span>{item.school_id ? `ID ${item.school_id}` : item.email}</span>
-                            </div>
-                          </td>
-                          <td>
-                            <div className="cor-student">
-                              <strong>{item.program_code || "—"}</strong>
-                              <span>{item.department_name || "—"}</span>
-                            </div>
-                          </td>
-                          <td>{termLabel(item)}</td>
-                          <td>
-                            <div className="cor-student">
-                              <strong>{formatDate(item.submitted_at)}</strong>
-                              {item.status === "PENDING" ? (
-                                <span
-                                  className={`cor-wait${waitDays >= 5 ? " is-late" : waitDays >= 2 ? " is-warn" : ""}`}
-                                >
-                                  {waitDays === 0 ? "Submitted today" : `Waiting ${waitDays}d`}
-                                </span>
-                              ) : (
-                                <span>Reviewed {formatDate(item.reviewed_at)}</span>
-                              )}
-                            </div>
-                          </td>
-                          <td>
-                            <span className={`sa-dash-badge sa-dash-badge--${statusTone(item.status)}`}>
-                              {item.status}
+
+            <select
+              className="atp-select"
+              value={programFilter}
+              onChange={(event) => {
+                setProgramFilter(event.target.value);
+                resetPage();
+              }}
+              aria-label="Filter by program"
+            >
+              <option value="">All programs</option>
+              {programOptions.map((program) => (
+                <option key={program} value={program}>{program}</option>
+              ))}
+            </select>
+
+            <select
+              className="atp-select"
+              value={termFilter}
+              onChange={(event) => {
+                setTermFilter(event.target.value);
+                resetPage();
+              }}
+              aria-label="Filter by term"
+            >
+              <option value="">All terms</option>
+              {termOptions.map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+
+            <select
+              className="atp-select"
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+              aria-label="Sort submissions"
+            >
+              <option value="oldest">Oldest first</option>
+              <option value="newest">Newest first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="atp-skeleton" aria-busy="true">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="atp-skeleton-row" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="atp-empty">
+            <Icon name="document" className="atp-empty-icon" />
+            <p className="atp-empty-title">No submissions match this view</p>
+            <p className="atp-empty-msg">
+              Adjust the filters or clear the search to see other COR submissions.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="atp-table-wrap">
+              <table className="atp-table">
+                <thead>
+                  <tr>
+                    <th className="atp-col-num">Queue</th>
+                    <th>Student</th>
+                    <th>Program</th>
+                    <th>Term</th>
+                    <th>Submitted</th>
+                    <th>Status</th>
+                    <th className="atp-col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((item) => {
+                    const pendingIndex = pendingQueue.findIndex(
+                      (entry) => entry.verification_id === item.verification_id,
+                    );
+                    const waitDays = daysSince(item.submitted_at);
+                    return (
+                      <tr
+                        key={item.verification_id}
+                        onClick={() => openModal(item)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            openModal(item);
+                          }
+                        }}
+                        tabIndex={0}
+                      >
+                        <td className="atp-col-num">
+                          {pendingIndex >= 0 ? `#${pendingIndex + 1}` : "—"}
+                        </td>
+                        <td>
+                          <div className="atp-cell-stack">
+                            <span className="atp-cell-primary">{fullName(item)}</span>
+                            <span className="atp-cell-secondary">
+                              {item.school_id ? `ID ${item.school_id}` : item.email}
                             </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="cor-pager">
-                <span>
-                  Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} of{" "}
-                  {filtered.length}
-                </span>
-                <div className="cor-pager-actions">
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    disabled={currentPage <= 1}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    Previous
-                  </button>
-                  <span className="cor-pager-page">Page {currentPage} of {pages}</span>
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    disabled={currentPage >= pages}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-
-        <aside ref={reviewRef} className="cor-review" aria-label="Review panel">
-          {selectedId && (
-            <button type="button" className="cor-mobile-back" onClick={returnToQueue}>
-              <Icon name="chevron" className="cor-back-icon" />
-              <span>Back to COR queue</span>
-            </button>
-          )}
-          {!selected ? (
-            <div className="cor-review-empty">
-              <Icon name="document" className="sa-dash-empty-icon" />
-              <p className="sa-dash-empty-title">Select a submission</p>
-              <p className="sa-dash-empty-msg">Pick a row in the queue to inspect documents and record a decision.</p>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="atp-cell-stack">
+                            <span className="atp-cell-primary">{item.program_code || "—"}</span>
+                            <span className="atp-cell-secondary">{item.department_name || "—"}</span>
+                          </div>
+                        </td>
+                        <td>{termLabel(item)}</td>
+                        <td>
+                          <div className="atp-cell-stack">
+                            <span className="atp-cell-primary">{formatDate(item.submitted_at)}</span>
+                            {item.status === "PENDING" ? (
+                              <span
+                                className={`atp-wait${waitDays >= 5 ? " atp-wait--late" : waitDays >= 2 ? " atp-wait--warn" : ""}`}
+                              >
+                                {waitDays === 0 ? "Submitted today" : `Waiting ${waitDays}d`}
+                              </span>
+                            ) : (
+                              <span className="atp-cell-secondary">Reviewed {formatDate(item.reviewed_at)}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`atp-badge atp-badge--${statusTone(item.status)}`}>
+                            {item.status}
+                          </span>
+                        </td>
+                        <td className="atp-col-action">
+                          <button
+                            type="button"
+                            className="atp-row-btn"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openModal(item);
+                            }}
+                          >
+                            Review
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : (
-            <>
-              <header className="cor-review-head">
-                <div className="cor-review-title">
-                  <p className="cor-review-eyebrow">
-                    COR #{selected.verification_id}
-                    {queuePosition > 0 && ` · position #${queuePosition} in queue`}
-                  </p>
-                  <h2>{fullName(selected)}</h2>
-                  <p className="cor-review-sub">{selected.email}</p>
-                </div>
-                <span className={`sa-dash-badge sa-dash-badge--${statusTone(selected.status)}`}>
-                  {selected.status}
-                </span>
-              </header>
 
-              <dl className="cor-facts">
-                <div>
-                  <dt>School ID</dt>
-                  <dd>{selected.school_id || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Program</dt>
-                  <dd>{selected.program_code || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Department</dt>
-                  <dd>{selected.department_name || "—"}</dd>
-                </div>
-                <div>
-                  <dt>College</dt>
-                  <dd>{selected.college_name || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Term</dt>
-                  <dd>{termLabel(selected)}</dd>
-                </div>
-                <div>
-                  <dt>Submitted</dt>
-                  <dd>{formatDateTime(selected.submitted_at)}</dd>
-                </div>
-                <div>
-                  <dt>{selected.status === "PENDING" ? "Waiting" : "Reviewed"}</dt>
-                  <dd>
-                    {selected.status === "PENDING"
-                      ? `${daysSince(selected.submitted_at)} day${daysSince(selected.submitted_at) === 1 ? "" : "s"}`
-                      : formatDateTime(selected.reviewed_at)}
-                  </dd>
-                </div>
-              </dl>
+            <div className="atp-pager">
+              <span>
+                Showing <strong>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)}</strong> of{" "}
+                <strong>{filtered.length}</strong>
+              </span>
+              <div className="atp-pager-controls">
+                <button
+                  type="button"
+                  className="atp-btn atp-btn--sm atp-btn--ghost"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  Previous
+                </button>
+                <span className="atp-pager-indicator">Page {currentPage} of {pages}</span>
+                <button
+                  type="button"
+                  className="atp-btn atp-btn--sm atp-btn--ghost"
+                  disabled={currentPage >= pages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
 
-              <section className="cor-section">
-                <div className="cor-section-head">
-                  <h3>Documents</h3>
-                  <span className="sa-dash-count-tag">{documents.length}/{MAX_DOCUMENTS}</span>
-                </div>
+      <Modal
+        open={Boolean(selected)}
+        title={selected ? fullName(selected) : "COR Submission"}
+        headerContent={
+          selected ? (
+            <span className={`atp-badge atp-badge--${statusTone(selected.status)}`}>
+              {selected.status}
+            </span>
+          ) : null
+        }
+        onClose={closeModal}
+        className="atp-modal"
+        adminScope
+      >
+        {selected && (
+          <div className="atp-modal-content">
+            <p className="atp-modal-sub">
+              COR #{selected.verification_id}
+              {queuePosition > 0 ? ` · Queue #${queuePosition}` : ""}
+              {selected.email ? ` · ${selected.email}` : ""}
+            </p>
 
-                {documentsError && <p className="cor-inline-error" role="alert">{documentsError}</p>}
+            <dl className="atp-facts">
+              <div>
+                <dt>School ID</dt>
+                <dd>{selected.school_id || "—"}</dd>
+              </div>
+              <div>
+                <dt>Program</dt>
+                <dd>{selected.program_code || "—"}</dd>
+              </div>
+              <div>
+                <dt>Department</dt>
+                <dd>{selected.department_name || "—"}</dd>
+              </div>
+              <div>
+                <dt>College</dt>
+                <dd>{selected.college_name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Term</dt>
+                <dd>{termLabel(selected)}</dd>
+              </div>
+              <div>
+                <dt>Submitted</dt>
+                <dd>{formatDateTime(selected.submitted_at)}</dd>
+              </div>
+              <div>
+                <dt>{selected.status === "PENDING" ? "Waiting" : "Reviewed"}</dt>
+                <dd>
+                  {selected.status === "PENDING"
+                    ? `${daysSince(selected.submitted_at)} day${daysSince(selected.submitted_at) === 1 ? "" : "s"}`
+                    : formatDateTime(selected.reviewed_at)}
+                </dd>
+              </div>
+            </dl>
 
-                {documentsLoading ? (
-                  <p className="sa-dash-muted">Loading documents…</p>
-                ) : documents.length === 0 ? (
-                  <p className="sa-dash-muted">No documents uploaded for this submission.</p>
-                ) : (
-                  <ul className="cor-docs">
-                    {documents.map((document) => (
-                      <li key={document.document_id} className="cor-doc">
-                        <span className="cor-doc-ext">{fileExtension(document)}</span>
-                        <div className="cor-doc-main">
-                          <strong>{document.file_name}</strong>
-                          <span>{formatDate(document.uploaded_at)}</span>
-                        </div>
-                        <div className="cor-doc-actions">
-                          <button
-                            type="button"
-                            className="sa-dash-link"
-                            onClick={() => void openPreview(document)}
-                            disabled={previewLoadingId === document.document_id}
-                          >
-                            {previewLoadingId === document.document_id ? "Opening…" : "Preview"}
-                          </button>
-                          <button
-                            type="button"
-                            className="sa-dash-link"
-                            onClick={() => void downloadFile(document)}
-                          >
-                            Download
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+            <section className="atp-section">
+              <div className="atp-section-head">
+                <h4 className="atp-section-title">Documents</h4>
+                <span className="atp-count-pill">{documents.length}/{MAX_DOCUMENTS}</span>
+              </div>
 
-                {preview && (
-                  <div className="cor-preview">
-                    <div className="cor-preview-head">
-                      <span>{preview.name}</span>
-                      <button type="button" className="sa-dash-link" onClick={() => setPreview(null)}>
-                        Close
-                      </button>
-                    </div>
-                    {preview.mime === "application/pdf" ? (
-                      <iframe title={preview.name} src={preview.url} className="cor-preview-frame" />
-                    ) : preview.mime?.startsWith("image/") ? (
-                      <img src={preview.url} alt={preview.name} className="cor-preview-image" />
-                    ) : (
-                      <p className="sa-dash-muted">This file type cannot be previewed. Download it instead.</p>
-                    )}
+              {documentsError && (
+                <p className="atp-modal-alert atp-modal-alert--danger" role="alert">{documentsError}</p>
+              )}
+
+              {documentsLoading ? (
+                <p className="atp-modal-note">Loading documents…</p>
+              ) : documents.length === 0 ? (
+                <p className="atp-modal-note">No documents uploaded for this submission.</p>
+              ) : (
+                <ul className="atp-docs">
+                  {documents.map((document) => (
+                    <li key={document.document_id} className="atp-doc">
+                      <span className="atp-doc-ext">{fileExtension(document)}</span>
+                      <div className="atp-doc-main">
+                        <strong>{document.file_name}</strong>
+                        <span>{formatDate(document.uploaded_at)}</span>
+                      </div>
+                      <div className="atp-doc-actions">
+                        <button
+                          type="button"
+                          className="atp-link-btn"
+                          onClick={() => void openPreview(document)}
+                          disabled={previewLoadingId === document.document_id}
+                        >
+                          {previewLoadingId === document.document_id ? "Opening…" : "Preview"}
+                        </button>
+                        <button
+                          type="button"
+                          className="atp-link-btn"
+                          onClick={() => void downloadFile(document)}
+                        >
+                          Download
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {preview && (
+                <div className="atp-preview">
+                  <div className="atp-preview-head">
+                    <span>{preview.name}</span>
+                    <button type="button" className="atp-link-btn" onClick={() => setPreview(null)}>
+                      Close preview
+                    </button>
                   </div>
-                )}
-              </section>
-
-              <section className="cor-section">
-                <div className="cor-section-head">
-                  <h3>Reviewer remarks</h3>
-                  <span className="cor-remarks-count">{remarks.length}/500</span>
+                  {preview.mime === "application/pdf" ? (
+                    <iframe title={preview.name} src={preview.url} className="atp-preview-frame" />
+                  ) : preview.mime?.startsWith("image/") ? (
+                    <img src={preview.url} alt={preview.name} className="atp-preview-image" />
+                  ) : (
+                    <p className="atp-modal-note" style={{ padding: 14 }}>
+                      This file type cannot be previewed. Download it instead.
+                    </p>
+                  )}
                 </div>
-                <textarea
-                  className="cor-remarks"
-                  value={remarks}
-                  maxLength={500}
-                  onChange={(event) => setRemarks(event.target.value)}
-                  disabled={selected.status !== "PENDING" || sending}
-                  placeholder={
-                    selected.status === "PENDING"
-                      ? "Optional when approving. Required when rejecting — tell the student what to fix."
-                      : "This submission has already been reviewed."
-                  }
-                />
-              </section>
+              )}
+            </section>
 
-              {reviewError && <p className="cor-inline-error" role="alert">{reviewError}</p>}
+            <section className="atp-section">
+              <div className="atp-section-head">
+                <label htmlFor="cor-modal-remarks" className="atp-section-title">Reviewer remarks</label>
+                <span className="atp-modal-note" style={{ textAlign: "right", flex: "none" }}>{remarks.length}/500</span>
+              </div>
+              <textarea
+                id="cor-modal-remarks"
+                className="atp-textarea"
+                value={remarks}
+                maxLength={500}
+                onChange={(event) => setRemarks(event.target.value)}
+                disabled={selected.status !== "PENDING" || sending}
+                placeholder={
+                  selected.status === "PENDING"
+                    ? "Optional when approving. Required when rejecting — tell the student what to fix."
+                    : "This submission has already been reviewed."
+                }
+              />
+            </section>
 
-              <footer className="cor-decision">
-                {selected.status === "PENDING" ? (
-                  <>
-                    <button
-                      type="button"
-                      className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger"
-                      disabled={sending}
-                      onClick={() => void review("REJECTED")}
-                    >
-                      {sending ? "Saving…" : "Reject"}
+            {reviewError && (
+              <p className="atp-modal-alert atp-modal-alert--danger" role="alert">{reviewError}</p>
+            )}
+
+            <footer className={`atp-modal-footer${selected.status !== "PENDING" ? " atp-modal-footer--split" : ""}`}>
+              {selected.status === "PENDING" ? (
+                <>
+                  <button type="button" className="atp-btn atp-btn--ghost" onClick={closeModal} disabled={sending}>
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="atp-btn atp-btn--danger"
+                    disabled={sending}
+                    onClick={() => void review("REJECTED")}
+                  >
+                    {sending ? "Saving…" : "Reject"}
+                  </button>
+                  <button
+                    type="button"
+                    className="atp-btn"
+                    disabled={sending}
+                    onClick={() => void review("APPROVED")}
+                  >
+                    {sending ? "Saving…" : "Approve & next"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="atp-modal-note">
+                    {selected.remarks ? `“${selected.remarks}”` : "No remarks recorded."}
+                  </span>
+                  <div className="atp-cell-inline">
+                    <button type="button" className="atp-btn atp-btn--ghost" onClick={closeModal}>
+                      Close
                     </button>
                     <button
                       type="button"
-                      className="sa-dash-btn sa-dash-btn--sm"
-                      disabled={sending}
-                      onClick={() => void review("APPROVED")}
-                    >
-                      {sending ? "Saving…" : "Approve & next"}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="cor-decision-note">
-                      {selected.remarks ? `“${selected.remarks}”` : "No remarks recorded."}
-                    </span>
-                    <button
-                      type="button"
-                      className="sa-dash-btn sa-dash-btn--sm"
+                      className="atp-btn"
                       onClick={jumpToNextPending}
                       disabled={!pendingQueue.length}
                     >
                       Next pending
                     </button>
-                  </>
-                )}
-              </footer>
-            </>
-          )}
-        </aside>
-      </div>
+                  </div>
+                </>
+              )}
+            </footer>
+          </div>
+        )}
+      </Modal>
     </main>
   );
 }

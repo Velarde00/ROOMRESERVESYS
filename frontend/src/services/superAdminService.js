@@ -66,8 +66,16 @@ export const getEntityHistory = (table, recordId) => api(`/history?${new URLSear
 // Master Audit Logs
 export const getMasterAuditLogs = (params = {}) => api(`/super-admin/audit/history?${new URLSearchParams(params)}`);
 
+export const getMasterLoginLogs = (params = {}) => api(`/super-admin/audit/logins?${new URLSearchParams(params)}`);
+
 // Reservation Reports (all-time summary for governance overview)
 export const getReservationReports = () => api("/reservations/reports/summary");
+export const getReservationAnalytics = (filters = {}) => {
+  const params = new URLSearchParams(
+    Object.entries(filters).filter(([, value]) => value !== undefined && value !== "")
+  );
+  return api(`/super-admin/analytics/reservations?${params}`);
+};
 
 // User Search for Admin Assignment
 export const searchUsers = (query) => api(`/users?search=${encodeURIComponent(query)}`);

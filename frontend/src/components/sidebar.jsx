@@ -20,10 +20,10 @@ const adminLinks = [
 // Super Admin portal — five primary sections.
 const superAdminLinks = [
 	["Dashboard", "/super-admin", "grid"],
-	["Colleges & Programs", "/super-admin/colleges", "room"],
-	["College Admin Appointments", "/super-admin/admins", "users"],
-	["Shared University Venues", "/super-admin/shared-venues", "grid"],
-	["Master System Audit Logs", "/super-admin/audit-logs", "logs"],
+	["Colleges", "/super-admin/colleges", "room"],
+	["Appointments", "/super-admin/admins", "users"],
+	["Shared Venues", "/super-admin/shared-venues", "grid"],
+	["Audit Logs", "/super-admin/audit-logs", "logs"],
 ];
 
 const userLinks = [

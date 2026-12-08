@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
 import useLivePolling from "@/hooks/useLivePolling.js";
 import {
@@ -7,10 +8,12 @@ import {
   updateCollege,
   createDepartment,
   updateDepartment,
+  getReservationAnalytics,
 } from "@/services/superAdminService.js";
 import { getPublicDepartments } from "@/services/collegeService.js";
 import { apiErrorMessage } from "@/services/api.js";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
+import Modal from "@/components/Modal.jsx";
 import CollegeFormModal from "./CollegeFormModal.jsx";
 import ProgramFormModal from "./ProgramFormModal.jsx";
 import "./CollegesPage.css";
@@ -22,6 +25,7 @@ const STATUS_FILTERS = [
 ];
 
 const TOAST_DURATION = 6000;
+const COLLEGE_PAGE_SIZE = 5;
 
 function formatDate(value) {
   if (!value) return "—";
@@ -58,12 +62,14 @@ function ProgramStatusBadge({ active }) {
 }
 
 export default function CollegesPage() {
+  const { hash } = useLocation();
   const [colleges, setColleges] = useState([]);
   const [loadingColleges, setLoadingColleges] = useState(true);
   const [collegesError, setCollegesError] = useState("");
   const collegesRequestId = useRef(0);
 
   const [selectedCollegeId, setSelectedCollegeId] = useState(null);
+  const [collegeDetailsOpen, setCollegeDetailsOpen] = useState(false);
 
   const [programs, setPrograms] = useState([]);
   const [loadingPrograms, setLoadingPrograms] = useState(false);
@@ -71,8 +77,15 @@ export default function CollegesPage() {
   const [programsBackgroundError, setProgramsBackgroundError] = useState("");
   const programsRequestId = useRef(0);
 
+  const [reservationRows, setReservationRows] = useState([]);
+  const [loadingReservations, setLoadingReservations] = useState(true);
+  const [reservationsError, setReservationsError] = useState("");
+  const reservationsRequestId = useRef(0);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [collegePage, setCollegePage] = useState(1);
+  const [reservationPage, setReservationPage] = useState(1);
 
   const [collegeFormOpen, setCollegeFormOpen] = useState(false);
   const [editingCollege, setEditingCollege] = useState(null);
@@ -91,7 +104,15 @@ export default function CollegesPage() {
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
-  const detailRef = useRef(null);
+  // Deep link from the dashboard's "Most-booked venues" panel: scroll the
+  // reservations table into view once this page has mounted.
+  useEffect(() => {
+    if (hash !== "#reservations") return undefined;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById("reservations")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hash]);
 
   const showToast = useCallback((message, options = {}) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -157,12 +178,35 @@ export default function CollegesPage() {
     }
   }, []);
 
+  const loadReservations = useCallback(async ({ background = false } = {}) => {
+    const requestId = ++reservationsRequestId.current;
+    if (!background) setLoadingReservations(true);
+    try {
+      const report = await getReservationAnalytics({});
+      if (requestId !== reservationsRequestId.current) return;
+      setReservationRows(Array.isArray(report?.colleges) ? report.colleges : []);
+      setReservationsError("");
+    } catch (err) {
+      if (requestId !== reservationsRequestId.current) return;
+      setReservationsError(apiErrorMessage(err));
+    } finally {
+      if (requestId === reservationsRequestId.current) setLoadingReservations(false);
+    }
+  }, []);
+
   useEffect(() => {
     const run = async () => {
       await loadColleges();
     };
     run();
   }, [loadColleges]);
+
+  useEffect(() => {
+    const run = async () => {
+      await loadReservations();
+    };
+    run();
+  }, [loadReservations]);
 
   useEffect(() => {
     const run = async () => {
@@ -174,6 +218,7 @@ export default function CollegesPage() {
   useLivePolling({
     poll: async () => {
       await loadColleges({ background: true });
+      await loadReservations({ background: true });
       if (selectedCollegeId) await loadPrograms(selectedCollegeId, { background: true });
     },
     paused:
@@ -190,13 +235,6 @@ export default function CollegesPage() {
     [colleges, selectedCollegeId]
   );
 
-  const stats = useMemo(() => ({
-    total: colleges.length,
-    active: colleges.filter((c) => c.is_active === true).length,
-    programs: colleges.reduce((sum, c) => sum + (Number(c.department_count) || 0), 0),
-    unassigned: colleges.filter((c) => !c.admin_user_id).length,
-  }), [colleges]);
-
   const filteredColleges = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return colleges.filter((college) => {
@@ -209,10 +247,27 @@ export default function CollegesPage() {
     });
   }, [colleges, searchQuery, statusFilter]);
 
-  const selectedCollegeIsHidden = useMemo(() => {
-    if (!selectedCollegeId) return false;
-    return !filteredColleges.some((c) => c.college_id === selectedCollegeId);
-  }, [filteredColleges, selectedCollegeId]);
+  const rankedReservations = useMemo(
+    () => [...reservationRows].sort(
+      (a, b) => (Number(b.total_reservations) || 0) - (Number(a.total_reservations) || 0)
+    ),
+    [reservationRows]
+  );
+
+  // Five codes stay on screen; the directory pages rather than growing a long scroll.
+  const collegePageCount = Math.max(1, Math.ceil(filteredColleges.length / COLLEGE_PAGE_SIZE));
+  const currentCollegePage = Math.min(collegePage, collegePageCount);
+  const visibleColleges = filteredColleges.slice(
+    (currentCollegePage - 1) * COLLEGE_PAGE_SIZE,
+    currentCollegePage * COLLEGE_PAGE_SIZE,
+  );
+
+  const reservationPageCount = Math.max(1, Math.ceil(rankedReservations.length / COLLEGE_PAGE_SIZE));
+  const currentReservationPage = Math.min(reservationPage, reservationPageCount);
+  const visibleReservations = rankedReservations.slice(
+    (currentReservationPage - 1) * COLLEGE_PAGE_SIZE,
+    currentReservationPage * COLLEGE_PAGE_SIZE,
+  );
 
   const activeProgramsCount = programs.filter((p) => p.is_active !== false).length;
   const totalProgramsCount = Number(selectedCollege?.department_count) || 0;
@@ -220,15 +275,12 @@ export default function CollegesPage() {
   const clearFilters = () => {
     setSearchQuery("");
     setStatusFilter("all");
+    setCollegePage(1);
   };
 
-  const handleSelectCollege = (collegeId) => {
+  const handleViewCollege = (collegeId) => {
     setSelectedCollegeId(collegeId);
-    if (window.matchMedia("(max-width: 900px)").matches) {
-      requestAnimationFrame(() => {
-        detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
+    setCollegeDetailsOpen(true);
   };
 
   const openAddCollege = () => {
@@ -239,6 +291,7 @@ export default function CollegesPage() {
 
   const openEditCollege = () => {
     if (!selectedCollege) return;
+    setCollegeDetailsOpen(false);
     setEditingCollege(selectedCollege);
     setCollegeFormError("");
     setCollegeFormOpen(true);
@@ -272,12 +325,14 @@ export default function CollegesPage() {
 
   const openAddProgram = () => {
     if (!selectedCollege) return;
+    setCollegeDetailsOpen(false);
     setEditingProgram(null);
     setProgramFormError("");
     setProgramFormOpen(true);
   };
 
   const openEditProgram = (program) => {
+    setCollegeDetailsOpen(false);
     setEditingProgram(program);
     setProgramFormError("");
     setProgramFormOpen(true);
@@ -309,6 +364,7 @@ export default function CollegesPage() {
 
   const requestCollegeStatusToggle = () => {
     if (!selectedCollege) return;
+    setCollegeDetailsOpen(false);
     const activating = selectedCollege.is_active !== true;
     setConfirmError("");
     setConfirmState({
@@ -325,6 +381,7 @@ export default function CollegesPage() {
   };
 
   const requestProgramDeactivation = (program) => {
+    setCollegeDetailsOpen(false);
     setConfirmError("");
     setConfirmState({
       type: "program",
@@ -395,25 +452,6 @@ export default function CollegesPage() {
         </div>
       </header>
 
-      <section className="sa-dash-kpis" aria-label="Key metrics">
-        <div className="sa-dash-kpi">
-          <span className="sa-dash-kpi-label">Total colleges</span>
-          <span className="sa-dash-kpi-value">{loadingColleges ? "—" : stats.total}</span>
-        </div>
-        <div className="sa-dash-kpi">
-          <span className="sa-dash-kpi-label">Active colleges</span>
-          <span className="sa-dash-kpi-value">{loadingColleges ? "—" : stats.active}</span>
-        </div>
-        <div className="sa-dash-kpi">
-          <span className="sa-dash-kpi-label">Academic programs</span>
-          <span className="sa-dash-kpi-value">{loadingColleges ? "—" : stats.programs}</span>
-        </div>
-        <div className="sa-dash-kpi">
-          <span className="sa-dash-kpi-label">Colleges without admin</span>
-          <span className="sa-dash-kpi-value">{loadingColleges ? "—" : stats.unassigned}</span>
-        </div>
-      </section>
-
       {collegesError && colleges.length === 0 ? (
         <div className="sa-dash-error-shell">
           <EmptyState variant="error" title="Colleges unavailable" message={collegesError} />
@@ -422,8 +460,7 @@ export default function CollegesPage() {
       ) : (
         <>
           {collegesError && <p className="sa-dash-panel-error" role="alert">{collegesError}</p>}
-          <div className="sa-dash-grid sa-dash-grid--colleges">
-          <aside className="sa-dash-panel sa-dash-panel--list" aria-label="Colleges">
+          <section className="sa-dash-panel sa-dash-colleges-panel" aria-label="Colleges">
             <div className="sa-dash-panel-head">
               <h2 className="sa-dash-panel-title">Colleges</h2>
               <span className="sa-dash-count-tag">
@@ -438,7 +475,10 @@ export default function CollegesPage() {
                   className="sa-dash-input"
                   placeholder="Search by name or code…"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCollegePage(1);
+                  }}
                   aria-label="Search colleges"
                 />
               </div>
@@ -449,7 +489,10 @@ export default function CollegesPage() {
                     type="button"
                     className="sa-dash-filter-btn"
                     aria-pressed={statusFilter === filter.value}
-                    onClick={() => setStatusFilter(filter.value)}
+                    onClick={() => {
+                      setStatusFilter(filter.value);
+                      setCollegePage(1);
+                    }}
                   >
                     {filter.label}
                   </button>
@@ -480,48 +523,225 @@ export default function CollegesPage() {
                 </button>
               </EmptyState>
             ) : (
-              <ul className="sa-dash-college-list">
-                {filteredColleges.map((college) => {
-                  const isSelected = college.college_id === selectedCollegeId;
-                  return (
-                    <li key={college.college_id}>
-                      <button
-                        type="button"
-                        className={`sa-dash-college-item ${isSelected ? "selected" : ""}`}
-                        onClick={() => handleSelectCollege(college.college_id)}
-                        aria-current={isSelected ? "true" : undefined}
-                      >
-                        <span className="sa-dash-code-badge">{college.college_code}</span>
-                        <span className="sa-dash-college-item-name">{college.college_name}</span>
-                        <StatusBadge active={college.is_active === true} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <div className="sa-dash-table-wrap sa-dash-colleges-table-wrap">
+                <table className="sa-dash-table sa-dash-colleges-table">
+                  <thead>
+                    <tr>
+                      <th>College</th>
+                      <th>Programs</th>
+                      <th>Rooms</th>
+                      <th>College admin</th>
+                      <th>Status</th>
+                      <th className="sa-dash-ta-right">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleColleges.map((college) => (
+                      <tr key={college.college_id}>
+                        <td>
+                          <div className="sa-dash-college">
+                            <span className="sa-dash-code-badge">{college.college_code}</span>
+                            <span className="sa-dash-college-name">{college.college_name}</span>
+                          </div>
+                        </td>
+                        <td>{college.department_count ?? 0}</td>
+                        <td>{college.room_count ?? 0}</td>
+                        <td>
+                          {college.admin_user_id ? (
+                            <div className="sa-dash-admin-text">
+                              <span className="sa-dash-admin-name">
+                                {college.admin_first_name} {college.admin_last_name}
+                              </span>
+                              {college.admin_email && (
+                                <span className="sa-dash-admin-email">{college.admin_email}</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="sa-dash-badge sa-dash-badge--unassigned">Admin required</span>
+                          )}
+                        </td>
+                        <td><StatusBadge active={college.is_active === true} /></td>
+                        <td className="sa-dash-ta-right">
+                          <button
+                            type="button"
+                            className="sa-dash-btn sa-dash-btn--sm"
+                            onClick={() => handleViewCollege(college.college_id)}
+                            aria-label={`View ${college.college_name} details`}
+                          >
+                            View details
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {Array.from({ length: COLLEGE_PAGE_SIZE - visibleColleges.length }).map(
+                      (_, i) => (
+                        <tr key={`filler-${i}`} className="sa-dash-colleges-filler" aria-hidden="true">
+                          <td colSpan={6} />
+                        </tr>
+                      ),
+                    )}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </aside>
 
-          <section className="sa-dash-panel sa-dash-panel--detail" ref={detailRef} aria-label="College details">
-            {selectedCollege ? (
-              <>
-                {selectedCollegeIsHidden && (
-                  <p className="sa-dash-hidden-note">This college is hidden by the current filter.</p>
-                )}
-                <div className="sa-dash-detail-head">
-                  <div className="sa-dash-detail-title">
-                    <span className="sa-dash-code-badge sa-dash-code-badge--lg">{selectedCollege.college_code}</span>
-                    <div className="sa-dash-detail-title-text">
-                      <h2 className="sa-dash-panel-title">{selectedCollege.college_name}</h2>
-                      <StatusBadge active={selectedCollege.is_active === true} />
-                    </div>
+            {!loadingColleges && filteredColleges.length > 0 && (
+              <nav className="sa-dash-colleges-pager" aria-label="College list pagination">
+                <span>
+                  Showing {(currentCollegePage - 1) * COLLEGE_PAGE_SIZE + 1}–
+                  {Math.min(currentCollegePage * COLLEGE_PAGE_SIZE, filteredColleges.length)} of{" "}
+                  {filteredColleges.length}
+                </span>
+                <div className="sa-dash-colleges-pager-actions">
+                  <button
+                    type="button"
+                    className="sa-dash-pagination-btn"
+                    onClick={() => setCollegePage((prev) => Math.max(1, prev - 1))}
+                    disabled={currentCollegePage <= 1}
+                  >
+                    Previous
+                  </button>
+                  <span className="sa-dash-colleges-pager-page">
+                    Page {currentCollegePage} of {collegePageCount}
+                  </span>
+                  <button
+                    type="button"
+                    className="sa-dash-pagination-btn"
+                    onClick={() => setCollegePage((prev) => Math.min(collegePageCount, prev + 1))}
+                    disabled={currentCollegePage >= collegePageCount}
+                  >
+                    Next
+                  </button>
+                </div>
+              </nav>
+            )}
+          </section>
+
+          <section id="reservations" className="sa-dash-panel sa-dash-reservations-panel" aria-label="Reservations by college">
+            <div className="sa-dash-panel-head">
+              <div>
+                <h2 className="sa-dash-panel-title">Reservations by college</h2>
+                <p className="sa-dash-analytics-description">
+                  All-time totals by the reserving user’s college.
+                </p>
+              </div>
+              <span className="sa-dash-count-tag">
+                {rankedReservations.length} {rankedReservations.length === 1 ? "college" : "colleges"}
+              </span>
+            </div>
+
+            {loadingReservations && reservationRows.length === 0 ? (
+              <div className="sa-dash-skeleton-wrap" aria-busy="true">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="sa-dash-skeleton-row" />
+                ))}
+              </div>
+            ) : reservationsError ? (
+              <div className="sa-dash-panel-error" role="alert">
+                <span>{reservationsError}</span>
+                <button
+                  type="button"
+                  className="sa-dash-btn sa-dash-btn--sm"
+                  onClick={() => loadReservations()}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : rankedReservations.length === 0 ? (
+              <EmptyState
+                variant="neutral"
+                title="No college reservation data yet."
+                message="Counts appear once students and faculty start booking rooms."
+              />
+            ) : (
+              <div className="sa-dash-table-wrap sa-dash-reservations-table-wrap">
+                <table className="sa-dash-table sa-dash-reservations-table">
+                  <thead>
+                    <tr>
+                      <th>College</th>
+                      <th>Reservations</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleReservations.map((row) => (
+                      <tr key={row.college_id ?? row.college_name}>
+                        <td>
+                          <span className="sa-dash-college-name">{row.college_name}</span>
+                        </td>
+                        <td>{Number(row.total_reservations) || 0}</td>
+                      </tr>
+                    ))}
+                    {Array.from({ length: COLLEGE_PAGE_SIZE - visibleReservations.length }).map(
+                      (_, i) => (
+                        <tr key={`filler-${i}`} className="sa-dash-reservations-filler" aria-hidden="true">
+                          <td colSpan={2} />
+                        </tr>
+                      ),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {!loadingReservations && rankedReservations.length > 0 &&
+              !reservationsError && (
+                <nav className="sa-dash-colleges-pager" aria-label="Reservation totals pagination">
+                  <span>
+                    Showing {(currentReservationPage - 1) * COLLEGE_PAGE_SIZE + 1}–
+                    {Math.min(
+                      currentReservationPage * COLLEGE_PAGE_SIZE,
+                      rankedReservations.length,
+                    )}{" "}
+                    of {rankedReservations.length}
+                  </span>
+                  <div className="sa-dash-colleges-pager-actions">
+                    <button
+                      type="button"
+                      className="sa-dash-pagination-btn"
+                      onClick={() => setReservationPage((prev) => Math.max(1, prev - 1))}
+                      disabled={currentReservationPage <= 1}
+                    >
+                      Previous
+                    </button>
+                    <span className="sa-dash-colleges-pager-page">
+                      Page {currentReservationPage} of {reservationPageCount}
+                    </span>
+                    <button
+                      type="button"
+                      className="sa-dash-pagination-btn"
+                      onClick={() =>
+                        setReservationPage((prev) => Math.min(reservationPageCount, prev + 1))
+                      }
+                      disabled={currentReservationPage >= reservationPageCount}
+                    >
+                      Next
+                    </button>
                   </div>
+                </nav>
+              )}
+          </section>
+
+          <Modal
+            open={collegeDetailsOpen && Boolean(selectedCollege)}
+            title={selectedCollege?.college_name || "College details"}
+            headerContent={selectedCollege && (
+              <>
+                <span className="sa-dash-code-badge">{selectedCollege.college_code}</span>
+                <StatusBadge active={selectedCollege.is_active === true} />
+              </>
+            )}
+            className="sa-dash-college-details-modal"
+            onClose={() => setCollegeDetailsOpen(false)}
+          >
+            {selectedCollege && (
+              <div className="sa-dash-panel--detail">
+                <div className="sa-dash-detail-head">
                   <p className="sa-dash-detail-description">
                     {selectedCollege.description || "No description."}
                   </p>
                   <div className="sa-dash-detail-actions">
                     <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={openEditCollege}>
-                      Edit
+                      Edit college
                     </button>
                     <button
                       type="button"
@@ -560,7 +780,7 @@ export default function CollegesPage() {
                           </span>
                         </div>
                       ) : (
-                        <span className="sa-dash-badge sa-dash-badge--unassigned">Unassigned</span>
+                        <span className="sa-dash-badge sa-dash-badge--unassigned">Admin required</span>
                       )}
                     </dd>
                   </div>
@@ -661,16 +881,9 @@ export default function CollegesPage() {
                     </div>
                   )}
                 </div>
-              </>
-            ) : (
-              <EmptyState
-                variant="neutral"
-                title="Select a college"
-                message="Select a college to view and manage its programs."
-              />
+              </div>
             )}
-          </section>
-          </div>
+          </Modal>
         </>
       )}
 

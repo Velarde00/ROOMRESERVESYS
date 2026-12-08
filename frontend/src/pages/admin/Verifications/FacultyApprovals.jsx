@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/useAuth.js";
 import Icon from "@/components/Icon.jsx";
+import Modal from "@/components/Modal.jsx";
 import { apiErrorMessage } from "@/services/api.js";
 import {
   downloadDocument,
@@ -8,11 +9,10 @@ import {
   listVerifications,
   reviewVerification,
 } from "@/services/verificationService.js";
-import "./FacultyApprovals.css";
+import "@/pages/admin/AdminTablePage.css";
 
 const PAGE_SIZE = 10;
 const MAX_DOCUMENTS = 5;
-const UNASSIGNED = "__NONE__";
 
 const errorMessage = (error) => {
   if ([401, 403, 404, 409].includes(error.status)) return error.data?.message || apiErrorMessage(error);
@@ -43,8 +43,8 @@ const fullName = (item) =>
   [item.first_name, item.middle_name, item.last_name].filter(Boolean).join(" ").trim();
 
 const termLabel = (item) => [item.academic_year, item.semester_name].filter(Boolean).join(" · ") || "—";
-const departmentKey = (item) => item.department_name || UNASSIGNED;
-const departmentLabel = (key) => (key === UNASSIGNED ? "Unassigned" : key);
+const departmentKey = (item) => item.department_name || "";
+const departmentLabel = (key) => key || "—";
 
 const statusTone = (status) =>
   status === "APPROVED" ? "active" : status === "REJECTED" ? "suspended" : "warning";
@@ -77,7 +77,6 @@ export default function FacultyApprovals() {
   const [page, setPage] = useState(1);
 
   const [selectedId, setSelectedId] = useState(null);
-  const reviewRef = useRef(null);
   const [documents, setDocuments] = useState([]);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [documentsError, setDocumentsError] = useState("");
@@ -94,10 +93,17 @@ export default function FacultyApprovals() {
     if (!background) setLoading(true);
     setError("");
     try {
-      const collegeId = user?.college_id || null;
+      const collegeId = user?.college_id ?? user?.collegeId ?? null;
       const data = await listVerifications("", collegeId);
       const all = Array.isArray(data?.verifications) ? data.verifications : [];
-      setItems(all.filter((item) => item.verification_type === "FACULTY"));
+      setItems(
+        all.filter((item) => {
+          if (item.verification_type !== "FACULTY") return false;
+          if (collegeId == null) return true;
+          const itemCollegeId = item.college_id ?? item.user_college_id ?? null;
+          return itemCollegeId != null && Number(itemCollegeId) === Number(collegeId);
+        }),
+      );
       setLastUpdated(new Date());
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -156,11 +162,6 @@ export default function FacultyApprovals() {
     return () => {
       active = false;
     };
-  }, [selectedId]);
-
-  useEffect(() => {
-    if (!selectedId || !window.matchMedia("(max-width: 700px)").matches) return;
-    reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [selectedId]);
 
   useEffect(() => {
@@ -252,19 +253,19 @@ export default function FacultyApprovals() {
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  const oldestPendingDays = pendingQueue.length ? daysSince(pendingQueue[0].submitted_at) : 0;
   const queuePosition = selected
     ? pendingQueue.findIndex((item) => item.verification_id === selected.verification_id) + 1
     : 0;
 
-  const selectItem = (item) => {
+  const openModal = (item) => {
     setSelectedId(item.verification_id);
     setRemarks(item.remarks || "");
     setPreview(null);
     setReviewError("");
   };
 
-  const returnToQueue = () => {
+  const closeModal = () => {
+    if (sending) return;
     setSelectedId(null);
     setPreview(null);
     setReviewError("");
@@ -341,101 +342,36 @@ export default function FacultyApprovals() {
 
   const jumpToNextPending = () => {
     const next = pendingQueue.find((item) => item.verification_id !== selectedId);
-    if (next) selectItem(next);
+    if (next) openModal(next);
   };
 
   return (
-    <main className={`sa-dash fac-page${selectedId ? " fac-page--review" : ""}`}>
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">College Administration</p>
-          <h1 className="sa-dash-title">Faculty Approvals</h1>
+    <main className="atp-page">
+      <header className="atp-header">
+        <div className="atp-header-main">
+          <h1 className="atp-title">Faculty Approvals</h1>
+          <p className="atp-subtitle">
+            Review faculty verification applications for your college, inspect supporting documents, and approve access.
+          </p>
         </div>
-        <div className="sa-dash-header-side">
+        <div className="atp-header-meta">
           {lastUpdated && (
-            <span className="sa-dash-updated">
+            <span className="atp-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </span>
           )}
         </div>
       </header>
 
-      {error && <p className="sa-dash-panel-error" role="alert">{error}</p>}
+      {error && <p className="atp-banner atp-banner--error" role="alert">{error}</p>}
       {toast && (
-        <p className={`fac-toast fac-toast--${toast.tone}`} role="status">{toast.message}</p>
+        <p className={`atp-banner atp-banner--${toast.tone}`} role="status">{toast.message}</p>
       )}
 
-      <section className="fac-metrics" aria-label="Faculty application metrics">
-        <div className="fac-metric">
-          <span className="fac-metric-label">Pending</span>
-          <span className="fac-metric-value">{counts.PENDING}</span>
-        </div>
-        <div className="fac-metric">
-          <span className="fac-metric-label">Oldest pending</span>
-          <span className="fac-metric-value">
-            {oldestPendingDays}
-            <small>{oldestPendingDays === 1 ? "day" : "days"}</small>
-          </span>
-        </div>
-        <div className="fac-metric">
-          <span className="fac-metric-label">Approved</span>
-          <span className="fac-metric-value">{counts.APPROVED}</span>
-        </div>
-        <div className="fac-metric">
-          <span className="fac-metric-label">Rejected</span>
-          <span className="fac-metric-value">{counts.REJECTED}</span>
-        </div>
-        <div className="fac-metric fac-metric--wide">
-          <span className="fac-metric-label">Reviewed</span>
-          <span className="fac-metric-value">
-            {counts.APPROVED + counts.REJECTED}
-            <small>of {items.length} applications</small>
-          </span>
-        </div>
-      </section>
-
-      <div className="fac-layout">
-        <section className="fac-queue" aria-label="Faculty applications">
-          <div className="fac-queue-head">
-            <h2 className="fac-queue-title">Applications</h2>
-            <span className="sa-dash-count-tag">{filtered.length} shown</span>
-          </div>
-
-          {departmentStats.length > 0 && (
-            <div className="fac-departments" aria-label="Pending workload by department">
-              <span className="fac-departments-label">Pending by department</span>
-              <div className="fac-department-chips">
-                <button
-                  type="button"
-                  className="fac-dept-chip"
-                  aria-pressed={departmentFilter === ""}
-                  onClick={() => {
-                    setDepartmentFilter("");
-                    setPage(1);
-                  }}
-                >
-                  All <i>{pendingQueue.length}</i>
-                </button>
-                {departmentStats.map(([key, count]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="fac-dept-chip"
-                    aria-pressed={departmentFilter === key}
-                    onClick={() => {
-                      setDepartmentFilter(key);
-                      setPage(1);
-                    }}
-                  >
-                    {departmentLabel(key)} <i>{count}</i>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="fac-toolbar">
-            <div className="fac-tabs" role="group" aria-label="Filter by status">
+      <section className="atp-surface" aria-label="Faculty applications">
+        <div className="atp-controls">
+          <div className="atp-tabs-row">
+            <div className="atp-tabs" role="group" aria-label="Filter by status">
               {[
                 { key: "PENDING", label: "Pending" },
                 { key: "APPROVED", label: "Approved" },
@@ -445,7 +381,7 @@ export default function FacultyApprovals() {
                 <button
                   key={tab.key}
                   type="button"
-                  className="fac-tab"
+                  className="atp-tab"
                   aria-pressed={statusFilter === tab.key}
                   onClick={() => {
                     setStatusFilter(tab.key);
@@ -453,389 +389,443 @@ export default function FacultyApprovals() {
                   }}
                 >
                   {tab.label}
-                  <i>{tab.key === "ALL" ? items.length : counts[tab.key]}</i>
+                  <i className="atp-tab-count">{tab.key === "ALL" ? items.length : counts[tab.key]}</i>
                 </button>
               ))}
             </div>
-
-            <div className="fac-tools">
-              <div className="sa-dash-search fac-search">
-                <Icon name="users" className="sa-dash-search-icon" />
-                <input
-                  type="search"
-                  className="sa-dash-input"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search name, email, department"
-                  aria-label="Search faculty applications"
-                />
-              </div>
-
-              <select
-                className="sa-dash-input fac-select"
-                value={termFilter}
-                onChange={(event) => {
-                  setTermFilter(event.target.value);
-                  setPage(1);
-                }}
-                aria-label="Filter by term"
-              >
-                <option value="">All terms</option>
-                {termOptions.map(([id, label]) => (
-                  <option key={id} value={id}>{label}</option>
-                ))}
-              </select>
-
-              <select
-                className="sa-dash-input fac-select"
-                value={sortOrder}
-                onChange={(event) => setSortOrder(event.target.value)}
-                aria-label="Sort applications"
-              >
-                <option value="oldest">Oldest first</option>
-                <option value="newest">Newest first</option>
-                <option value="name">Name A–Z</option>
-              </select>
-            </div>
+            <span className="atp-count-pill">{filtered.length} shown</span>
           </div>
 
-          {loading ? (
-            <div className="sa-dash-skeleton-wrap">
-              <div className="sa-dash-skeleton-row" />
-              <div className="sa-dash-skeleton-row" />
-              <div className="sa-dash-skeleton-row" />
+          {departmentStats.length > 0 && (
+            <div className="atp-chips-bar" aria-label="Pending workload by department">
+              <span className="atp-chips-label">Pending by dept</span>
+              <button
+                type="button"
+                className="atp-chip"
+                aria-pressed={departmentFilter === ""}
+                onClick={() => {
+                  setDepartmentFilter("");
+                  setPage(1);
+                }}
+              >
+                All <i>{pendingQueue.length}</i>
+              </button>
+              {departmentStats.map(([key, count]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="atp-chip"
+                  aria-pressed={departmentFilter === key}
+                  onClick={() => {
+                    setDepartmentFilter(key);
+                    setPage(1);
+                  }}
+                >
+                  {departmentLabel(key)} <i>{count}</i>
+                </button>
+              ))}
             </div>
-          ) : visible.length === 0 ? (
-            <div className="sa-dash-empty">
-              <Icon name="profile" className="sa-dash-empty-icon" />
-              <p className="sa-dash-empty-title">No faculty applications match this view</p>
-              <p className="sa-dash-empty-msg">Adjust the filters or clear the search to see other applications.</p>
+          )}
+
+          <div className="atp-filter-row">
+            <div className="atp-search">
+              <Icon name="search" className="atp-search-icon" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search name, email, school ID, or department"
+                aria-label="Search faculty applications"
+              />
             </div>
-          ) : (
-            <>
-              <div className="fac-table-wrap">
-                <table className="fac-table">
-                  <thead>
-                    <tr>
-                      <th className="fac-col-pos">Queue</th>
-                      <th>Applicant</th>
-                      <th>Department</th>
-                      <th>Term</th>
-                      <th>Submitted</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((item) => {
-                      const isSelected = item.verification_id === selectedId;
-                      const pendingIndex = pendingQueue.findIndex(
-                        (entry) => entry.verification_id === item.verification_id,
-                      );
-                      const waitDays = daysSince(item.submitted_at);
-                      return (
-                        <tr
-                          key={item.verification_id}
-                          className={isSelected ? "is-selected" : undefined}
-                          onClick={() => selectItem(item)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              selectItem(item);
-                            }
-                          }}
-                          tabIndex={0}
-                          aria-selected={isSelected}
-                        >
-                          <td className="fac-col-pos">
-                            {pendingIndex >= 0 ? `#${pendingIndex + 1}` : "—"}
-                          </td>
-                          <td>
-                            <div className="fac-applicant">
-                              <strong>{fullName(item) || item.email}</strong>
-                              <span>{item.school_id ? `ID ${item.school_id}` : item.email}</span>
-                            </div>
-                          </td>
-                          <td>
-                            <div className="fac-applicant">
-                              <strong>{item.department_name || "Unassigned"}</strong>
-                              <span>{item.program_code || "—"}</span>
-                            </div>
-                          </td>
-                          <td>{termLabel(item)}</td>
-                          <td>
-                            <div className="fac-applicant">
-                              <strong>{formatDate(item.submitted_at)}</strong>
-                              {item.status === "PENDING" ? (
-                                <span
-                                  className={`fac-wait${waitDays >= 5 ? " is-late" : waitDays >= 2 ? " is-warn" : ""}`}
-                                >
-                                  {waitDays === 0 ? "Submitted today" : `Waiting ${waitDays}d`}
-                                </span>
-                              ) : (
-                                <span>Reviewed {formatDate(item.reviewed_at)}</span>
-                              )}
-                            </div>
-                          </td>
-                          <td>
-                            <span className={`sa-dash-badge sa-dash-badge--${statusTone(item.status)}`}>
-                              {item.status}
+
+            <select
+              className="atp-select"
+              value={termFilter}
+              onChange={(event) => {
+                setTermFilter(event.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter by term"
+            >
+              <option value="">All terms</option>
+              {termOptions.map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+
+            <select
+              className="atp-select"
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+              aria-label="Sort applications"
+            >
+              <option value="oldest">Oldest first</option>
+              <option value="newest">Newest first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="atp-skeleton" aria-busy="true">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="atp-skeleton-row" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="atp-empty">
+            <Icon name="profile" className="atp-empty-icon" />
+            <p className="atp-empty-title">No faculty applications match this view</p>
+            <p className="atp-empty-msg">
+              Adjust the filters or clear the search to see other applications.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="atp-table-wrap">
+              <table className="atp-table">
+                <thead>
+                  <tr>
+                    <th className="atp-col-num">Queue</th>
+                    <th>Applicant</th>
+                    <th>Department</th>
+                    <th>Term</th>
+                    <th>Submitted</th>
+                    <th>Status</th>
+                    <th className="atp-col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((item) => {
+                    const pendingIndex = pendingQueue.findIndex(
+                      (entry) => entry.verification_id === item.verification_id,
+                    );
+                    const waitDays = daysSince(item.submitted_at);
+                    return (
+                      <tr
+                        key={item.verification_id}
+                        onClick={() => openModal(item)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            openModal(item);
+                          }
+                        }}
+                        tabIndex={0}
+                      >
+                        <td className="atp-col-num">
+                          {pendingIndex >= 0 ? `#${pendingIndex + 1}` : "—"}
+                        </td>
+                        <td>
+                          <div className="atp-cell-stack">
+                            <span className="atp-cell-primary">{fullName(item) || item.email}</span>
+                            <span className="atp-cell-secondary">
+                              {item.school_id ? `ID ${item.school_id}` : item.email}
                             </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="fac-pager">
-                <span>
-                  Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} of{" "}
-                  {filtered.length}
-                </span>
-                <div className="fac-pager-actions">
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    disabled={currentPage <= 1}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    Previous
-                  </button>
-                  <span className="fac-pager-page">Page {currentPage} of {pages}</span>
-                  <button
-                    type="button"
-                    className="sa-dash-btn sa-dash-btn--sm"
-                    disabled={currentPage >= pages}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-
-        <aside ref={reviewRef} className="fac-review" aria-label="Application review panel">
-          {selectedId && (
-            <button type="button" className="fac-mobile-back" onClick={returnToQueue}>
-              <Icon name="chevron" className="fac-back-icon" />
-              <span>Back to applications</span>
-            </button>
-          )}
-          {!selected ? (
-            <div className="fac-review-empty">
-              <Icon name="profile" className="sa-dash-empty-icon" />
-              <p className="sa-dash-empty-title">Select an application</p>
-              <p className="sa-dash-empty-msg">
-                Pick a row in the queue to inspect credentials, documents, and prior applications.
-              </p>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="atp-cell-stack">
+                            <span className="atp-cell-primary">{item.department_name || "—"}</span>
+                            <span className="atp-cell-secondary">{item.program_code || "—"}</span>
+                          </div>
+                        </td>
+                        <td>{termLabel(item)}</td>
+                        <td>
+                          <div className="atp-cell-stack">
+                            <span className="atp-cell-primary">{formatDate(item.submitted_at)}</span>
+                            {item.status === "PENDING" ? (
+                              <span
+                                className={`atp-wait${waitDays >= 5 ? " atp-wait--late" : waitDays >= 2 ? " atp-wait--warn" : ""}`}
+                              >
+                                {waitDays === 0 ? "Submitted today" : `Waiting ${waitDays}d`}
+                              </span>
+                            ) : (
+                              <span className="atp-cell-secondary">Reviewed {formatDate(item.reviewed_at)}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`atp-badge atp-badge--${statusTone(item.status)}`}>
+                            {item.status}
+                          </span>
+                        </td>
+                        <td className="atp-col-action">
+                          <button
+                            type="button"
+                            className="atp-row-btn"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openModal(item);
+                            }}
+                          >
+                            Review
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : (
-            <>
-              <header className="fac-review-head">
-                <div className="fac-review-title">
-                  <p className="fac-review-eyebrow">
-                    Application #{selected.verification_id}
-                    {queuePosition > 0 && ` · position #${queuePosition} in queue`}
-                  </p>
-                  <h2>{fullName(selected) || selected.email}</h2>
-                  <p className="fac-review-sub">
-                    <a className="sa-dash-link" href={`mailto:${selected.email}`}>{selected.email}</a>
-                  </p>
-                </div>
-                <span className={`sa-dash-badge sa-dash-badge--${statusTone(selected.status)}`}>
-                  {selected.status}
-                </span>
-              </header>
 
-              <dl className="fac-facts">
-                <div>
-                  <dt>School ID</dt>
-                  <dd>{selected.school_id || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Department</dt>
-                  <dd>{selected.department_name || "Unassigned"}</dd>
-                </div>
-                <div>
-                  <dt>Program</dt>
-                  <dd>{selected.program_code || "—"}</dd>
-                </div>
-                <div>
-                  <dt>College</dt>
-                  <dd>{selected.college_name || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Term</dt>
-                  <dd>{termLabel(selected)}</dd>
-                </div>
-                <div>
-                  <dt>Submitted</dt>
-                  <dd>{formatDateTime(selected.submitted_at)}</dd>
-                </div>
-                <div>
-                  <dt>{selected.status === "PENDING" ? "Waiting" : "Reviewed"}</dt>
-                  <dd>
-                    {selected.status === "PENDING"
-                      ? `${daysSince(selected.submitted_at)} day${daysSince(selected.submitted_at) === 1 ? "" : "s"}`
-                      : formatDateTime(selected.reviewed_at)}
-                  </dd>
-                </div>
-              </dl>
+            <div className="atp-pager">
+              <span>
+                Showing <strong>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)}</strong> of{" "}
+                <strong>{filtered.length}</strong>
+              </span>
+              <div className="atp-pager-controls">
+                <button
+                  type="button"
+                  className="atp-btn atp-btn--sm atp-btn--ghost"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  Previous
+                </button>
+                <span className="atp-pager-indicator">Page {currentPage} of {pages}</span>
+                <button
+                  type="button"
+                  className="atp-btn atp-btn--sm atp-btn--ghost"
+                  disabled={currentPage >= pages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
 
-              {previousApplications.length > 0 && (
-                <section className="fac-section">
-                  <div className="fac-section-head">
-                    <h3>Previous applications</h3>
-                    <span className="sa-dash-count-tag">{previousApplications.length}</span>
-                  </div>
-                  <ul className="fac-history">
-                    {previousApplications.map((entry) => (
-                      <li key={entry.verification_id}>
-                        <span className="fac-history-term">{termLabel(entry)}</span>
-                        <span className={`sa-dash-badge sa-dash-badge--${statusTone(entry.status)}`}>
-                          {entry.status}
-                        </span>
-                        <span className="fac-history-date">{formatDate(entry.submitted_at)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {previousApplications.some((entry) => entry.status === "REJECTED") && (
-                    <p className="fac-note">
-                      This applicant has a previously rejected submission — check what changed before deciding.
-                    </p>
-                  )}
-                </section>
+      <Modal
+        open={Boolean(selected)}
+        title={selected ? fullName(selected) || selected.email : "Faculty Application"}
+        headerContent={
+          selected ? (
+            <span className={`atp-badge atp-badge--${statusTone(selected.status)}`}>
+              {selected.status}
+            </span>
+          ) : null
+        }
+        onClose={closeModal}
+        className="atp-modal"
+        adminScope
+      >
+        {selected && (
+          <div className="atp-modal-content">
+            <p className="atp-modal-sub">
+              Application #{selected.verification_id}
+              {queuePosition > 0 ? ` · Queue #${queuePosition}` : ""}
+              {selected.email ? (
+                <>
+                  {" · "}
+                  <a href={`mailto:${selected.email}`}>{selected.email}</a>
+                </>
+              ) : null}
+            </p>
+
+            <dl className="atp-facts">
+              <div>
+                <dt>School ID</dt>
+                <dd>{selected.school_id || "—"}</dd>
+              </div>
+              <div>
+                <dt>Department</dt>
+                <dd>{selected.department_name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Program</dt>
+                <dd>{selected.program_code || "—"}</dd>
+              </div>
+              <div>
+                <dt>College</dt>
+                <dd>{selected.college_name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Term</dt>
+                <dd>{termLabel(selected)}</dd>
+              </div>
+              <div>
+                <dt>Submitted</dt>
+                <dd>{formatDateTime(selected.submitted_at)}</dd>
+              </div>
+              <div>
+                <dt>{selected.status === "PENDING" ? "Waiting" : "Reviewed"}</dt>
+                <dd>
+                  {selected.status === "PENDING"
+                    ? `${daysSince(selected.submitted_at)} day${daysSince(selected.submitted_at) === 1 ? "" : "s"}`
+                    : formatDateTime(selected.reviewed_at)}
+                </dd>
+              </div>
+            </dl>
+
+            {previousApplications.length > 0 && (
+              <section className="atp-section">
+                <div className="atp-section-head">
+                  <h4 className="atp-section-title">Previous applications</h4>
+                  <span className="atp-count-pill">{previousApplications.length}</span>
+                </div>
+                <ul className="atp-list">
+                  {previousApplications.map((entry) => (
+                    <li key={entry.verification_id} className="atp-list-item">
+                      <span>{termLabel(entry)}</span>
+                      <span className={`atp-badge atp-badge--${statusTone(entry.status)}`}>
+                        {entry.status}
+                      </span>
+                      <span className="atp-cell-secondary">{formatDate(entry.submitted_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {previousApplications.some((entry) => entry.status === "REJECTED") && (
+                  <p className="atp-modal-alert">
+                    This applicant has a previously rejected submission — check what changed before deciding.
+                  </p>
+                )}
+              </section>
+            )}
+
+            <section className="atp-section">
+              <div className="atp-section-head">
+                <h4 className="atp-section-title">Supporting documents</h4>
+                <span className="atp-count-pill">{documents.length}/{MAX_DOCUMENTS}</span>
+              </div>
+
+              {documentsError && (
+                <p className="atp-modal-alert atp-modal-alert--danger" role="alert">{documentsError}</p>
               )}
 
-              <section className="fac-section">
-                <div className="fac-section-head">
-                  <h3>Supporting documents</h3>
-                  <span className="sa-dash-count-tag">{documents.length}/{MAX_DOCUMENTS}</span>
-                </div>
+              {documentsLoading ? (
+                <p className="atp-modal-note">Loading documents…</p>
+              ) : documents.length === 0 ? (
+                <p className="atp-modal-note">No documents uploaded for this application.</p>
+              ) : (
+                <ul className="atp-docs">
+                  {documents.map((document) => (
+                    <li key={document.document_id} className="atp-doc">
+                      <span className="atp-doc-ext">{fileExtension(document)}</span>
+                      <div className="atp-doc-main">
+                        <strong>{document.file_name}</strong>
+                        <span>{formatDate(document.uploaded_at)}</span>
+                      </div>
+                      <div className="atp-doc-actions">
+                        <button
+                          type="button"
+                          className="atp-link-btn"
+                          onClick={() => void openPreview(document)}
+                          disabled={previewLoadingId === document.document_id}
+                        >
+                          {previewLoadingId === document.document_id ? "Opening…" : "Preview"}
+                        </button>
+                        <button
+                          type="button"
+                          className="atp-link-btn"
+                          onClick={() => void downloadFile(document)}
+                        >
+                          Download
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
 
-                {documentsError && <p className="fac-inline-error" role="alert">{documentsError}</p>}
-
-                {documentsLoading ? (
-                  <p className="sa-dash-muted">Loading documents…</p>
-                ) : documents.length === 0 ? (
-                  <p className="sa-dash-muted">No documents uploaded for this application.</p>
-                ) : (
-                  <ul className="fac-docs">
-                    {documents.map((document) => (
-                      <li key={document.document_id} className="fac-doc">
-                        <span className="fac-doc-ext">{fileExtension(document)}</span>
-                        <div className="fac-doc-main">
-                          <strong>{document.file_name}</strong>
-                          <span>{formatDate(document.uploaded_at)}</span>
-                        </div>
-                        <div className="fac-doc-actions">
-                          <button
-                            type="button"
-                            className="sa-dash-link"
-                            onClick={() => void openPreview(document)}
-                            disabled={previewLoadingId === document.document_id}
-                          >
-                            {previewLoadingId === document.document_id ? "Opening…" : "Preview"}
-                          </button>
-                          <button
-                            type="button"
-                            className="sa-dash-link"
-                            onClick={() => void downloadFile(document)}
-                          >
-                            Download
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {preview && (
-                  <div className="fac-preview">
-                    <div className="fac-preview-head">
-                      <span>{preview.name}</span>
-                      <button type="button" className="sa-dash-link" onClick={() => setPreview(null)}>
-                        Close
-                      </button>
-                    </div>
-                    {preview.mime === "application/pdf" ? (
-                      <iframe title={preview.name} src={preview.url} className="fac-preview-frame" />
-                    ) : preview.mime?.startsWith("image/") ? (
-                      <img src={preview.url} alt={preview.name} className="fac-preview-image" />
-                    ) : (
-                      <p className="sa-dash-muted">This file type cannot be previewed. Download it instead.</p>
-                    )}
+              {preview && (
+                <div className="atp-preview">
+                  <div className="atp-preview-head">
+                    <span>{preview.name}</span>
+                    <button type="button" className="atp-link-btn" onClick={() => setPreview(null)}>
+                      Close preview
+                    </button>
                   </div>
-                )}
-              </section>
-
-              <section className="fac-section">
-                <div className="fac-section-head">
-                  <h3>Reviewer remarks</h3>
-                  <span className="fac-remarks-count">{remarks.length}/500</span>
+                  {preview.mime === "application/pdf" ? (
+                    <iframe title={preview.name} src={preview.url} className="atp-preview-frame" />
+                  ) : preview.mime?.startsWith("image/") ? (
+                    <img src={preview.url} alt={preview.name} className="atp-preview-image" />
+                  ) : (
+                    <p className="atp-modal-note" style={{ padding: 14 }}>
+                      This file type cannot be previewed. Download it instead.
+                    </p>
+                  )}
                 </div>
-                <textarea
-                  className="fac-remarks"
-                  value={remarks}
-                  maxLength={500}
-                  onChange={(event) => setRemarks(event.target.value)}
-                  disabled={selected.status !== "PENDING" || sending}
-                  placeholder={
-                    selected.status === "PENDING"
-                      ? "Optional when approving. Required when rejecting — explain what the applicant must correct."
-                      : "This application has already been reviewed."
-                  }
-                />
-              </section>
+              )}
+            </section>
 
-              {reviewError && <p className="fac-inline-error" role="alert">{reviewError}</p>}
+            <section className="atp-section">
+              <div className="atp-section-head">
+                <label htmlFor="fac-modal-remarks" className="atp-section-title">Reviewer remarks</label>
+                <span className="atp-modal-note" style={{ textAlign: "right", flex: "none" }}>{remarks.length}/500</span>
+              </div>
+              <textarea
+                id="fac-modal-remarks"
+                className="atp-textarea"
+                value={remarks}
+                maxLength={500}
+                onChange={(event) => setRemarks(event.target.value)}
+                disabled={selected.status !== "PENDING" || sending}
+                placeholder={
+                  selected.status === "PENDING"
+                    ? "Optional when approving. Required when rejecting — explain what the applicant must correct."
+                    : "This application has already been reviewed."
+                }
+              />
+            </section>
 
-              <footer className="fac-decision">
-                {selected.status === "PENDING" ? (
-                  <>
-                    <button
-                      type="button"
-                      className="sa-dash-btn sa-dash-btn--sm sa-dash-btn--danger"
-                      disabled={sending}
-                      onClick={() => void review("REJECTED")}
-                    >
-                      {sending ? "Saving…" : "Reject"}
+            {reviewError && (
+              <p className="atp-modal-alert atp-modal-alert--danger" role="alert">{reviewError}</p>
+            )}
+
+            <footer className={`atp-modal-footer${selected.status !== "PENDING" ? " atp-modal-footer--split" : ""}`}>
+              {selected.status === "PENDING" ? (
+                <>
+                  <button type="button" className="atp-btn atp-btn--ghost" onClick={closeModal} disabled={sending}>
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="atp-btn atp-btn--danger"
+                    disabled={sending}
+                    onClick={() => void review("REJECTED")}
+                  >
+                    {sending ? "Saving…" : "Reject"}
+                  </button>
+                  <button
+                    type="button"
+                    className="atp-btn"
+                    disabled={sending}
+                    onClick={() => void review("APPROVED")}
+                  >
+                    {sending ? "Saving…" : "Approve & next"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="atp-modal-note">
+                    {selected.remarks ? `“${selected.remarks}”` : "No remarks recorded."}
+                  </span>
+                  <div className="atp-cell-inline">
+                    <button type="button" className="atp-btn atp-btn--ghost" onClick={closeModal}>
+                      Close
                     </button>
                     <button
                       type="button"
-                      className="sa-dash-btn sa-dash-btn--sm"
-                      disabled={sending}
-                      onClick={() => void review("APPROVED")}
-                    >
-                      {sending ? "Saving…" : "Approve & next"}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="fac-decision-note">
-                      {selected.remarks ? `“${selected.remarks}”` : "No remarks recorded."}
-                    </span>
-                    <button
-                      type="button"
-                      className="sa-dash-btn sa-dash-btn--sm"
+                      className="atp-btn"
                       onClick={jumpToNextPending}
                       disabled={!pendingQueue.length}
                     >
                       Next pending
                     </button>
-                  </>
-                )}
-              </footer>
-            </>
-          )}
-        </aside>
-      </div>
+                  </div>
+                </>
+              )}
+            </footer>
+          </div>
+        )}
+      </Modal>
     </main>
   );
 }

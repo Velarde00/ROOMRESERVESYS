@@ -35,7 +35,6 @@ import FacultyApprovals from "@/pages/admin/Verifications/FacultyApprovals";
 import UserControl from "@/pages/admin/User Control/ManageUsers";
 import AssignAdmin from "@/pages/admin/User Control/AssignAdmin/AssignAdmin";
 import AuditLogs from "@/pages/admin/User Control/AuditLogs/AuditLogs";
-import CreateAdmin from "@/pages/super-admin/College Admin Appointments/CreateAdmin/CreateAdmin";
 
 import SuperAdminDashboard from "@/pages/super-admin/Dashboard/SuperAdminDashboard";
 import CollegesPage from "@/pages/super-admin/Colleges & Programs/CollegesPage";
@@ -198,10 +197,6 @@ function App() {
               <Route path="/super-admin/admins" element={<AdminsPage />} />
               <Route path="/super-admin/shared-venues" element={<SharedVenuesPage />} />
               <Route path="/super-admin/audit-logs" element={<MasterAuditLogsPage />} />
-
-              {/* Preserved super-admin pages (available, not primary nav) */}
-              <Route path="/super-admin/create-admin" element={<CreateAdmin />} />
-              <Route path="/admin/create-admin" element={<CreateAdmin />} />
             </Route>
             </Route>
           </Route>

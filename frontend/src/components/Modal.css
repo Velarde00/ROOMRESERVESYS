@@ -350,10 +350,16 @@
 	backdrop-filter: blur(4px);
 }
 
-@media (min-width: 992px) {
-	.modal-overlay--admin {
-		left: 234px;
-	}
+/* The dimmed backdrop always spans the whole viewport, sidebar included — an
+   exclusive left offset left the nav bright and clickable behind the dialog. */
+
+/* Dialogs that render their own heading in the body pass an empty title; drop
+   the empty header band so the close button doesn't float over dead space. */
+.modal-overlay--admin .modal-head:has(> .modal-title-group > h3:empty:last-child) {
+	justify-content: flex-end;
+	padding: 8px 12px 0;
+	border-bottom: 0;
+	background: transparent;
 }
 
 @media (max-width: 991px) {

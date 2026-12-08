@@ -154,61 +154,6 @@
 }
 
 /* KPI strip */
-.sa-dash-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
-}
-
-.sa-dash-kpi {
-  min-width: 0;
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border: 1px solid var(--sa-dash-border);
-  border-radius: 10px;
-  background: var(--sa-dash-surface);
-}
-
-.sa-dash-kpi-label {
-  color: var(--sa-dash-muted);
-  font: 500 10.5px/1.4 "JetBrains Mono", ui-monospace, monospace;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.sa-dash-kpi-value {
-  color: var(--sa-dash-green-dark);
-  font-size: 30px;
-  font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-}
-
-.sa-dash-kpi-sub {
-  color: var(--sa-dash-muted);
-  font-size: 12px;
-}
-
-.sa-dash-kpi-progress {
-  width: 100%;
-  height: 6px;
-  margin-top: 6px;
-  border-radius: 9999px;
-  background: #ece9e1;
-  overflow: hidden;
-}
-
-.sa-dash-kpi-progress > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--sa-dash-green);
-  transition: width 0.4s ease;
-}
-
 /* Content grid */
 .sa-dash-grid {
   display: grid;
@@ -424,13 +369,18 @@
 }
 
 .sa-dash-code-badge {
-  display: inline-block;
-  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 46px;
+  padding: 3px 7px;
   border-radius: 6px;
   background: #f0f1eb;
   color: #47574d;
   font: 600 10.5px/1.5 "JetBrains Mono", ui-monospace, monospace;
   letter-spacing: 0.02em;
+  text-align: center;
   white-space: nowrap;
 }
 
@@ -813,57 +763,250 @@
   font-size: 11px;
 }
 
-/* Master-detail layout */
-.sa-dash-grid--colleges {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+.sa-dash-colleges-panel {
+  width: 100%;
 }
 
-.sa-dash-panel--list {
-  position: sticky;
-  top: 24px;
-  align-self: start;
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
+.sa-dash-reservations-panel {
+  width: 100%;
+  margin-top: 24px;
+  scroll-margin-top: 88px;
 }
 
-.sa-dash-college-list {
+/* Two columns fit any phone, so the college totals never scroll sideways. */
+.sa-dash-reservations-panel .sa-dash-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.sa-dash-reservations-panel .sa-dash-table th,
+.sa-dash-reservations-panel .sa-dash-table td {
+  padding: 0 18px;
+}
+
+.sa-dash-reservations-panel .sa-dash-table th {
+  height: 44px;
+}
+
+/* Five fixed rows: last pages keep the same height as full ones. */
+.sa-dash-reservations-panel .sa-dash-table tbody tr {
+  height: 56px;
+}
+
+.sa-dash-reservations-panel .sa-dash-table th:last-child,
+.sa-dash-reservations-panel .sa-dash-table td:last-child {
+  width: 148px;
+  text-align: center;
+}
+
+.sa-dash-reservations-panel .sa-dash-table th:last-child {
+  padding-left: 0;
+}
+
+.sa-dash-reservations-panel .sa-dash-table td:last-child {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-dash-reservations-panel .sa-dash-table td {
+  overflow-wrap: anywhere;
+}
+
+.sa-dash-reservations-panel .sa-dash-reservations-filler td {
+  border-bottom: none;
+}
+
+.sa-dash-reservations-panel .sa-dash-reservations-filler:hover td {
+  background: transparent;
+}
+
+/* The wrapper must hug those five rows, not the leaked 580px admin height. */
+.sa-dash-panel .sa-dash-table-wrap.sa-dash-reservations-table-wrap {
+  min-height: 0;
+  max-height: none;
+  overflow-y: visible;
+}
+
+@media (max-width: 760px) {
+  .sa-dash-reservations-panel .sa-dash-table th,
+  .sa-dash-reservations-panel .sa-dash-table td {
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .sa-dash-reservations-panel .sa-dash-table tbody tr {
+    height: 50px;
+  }
+
+  .sa-dash-reservations-panel .sa-dash-table th:last-child,
+  .sa-dash-reservations-panel .sa-dash-table td:last-child {
+    width: 110px;
+  }
+}
+
+/* Some admin page stylesheets pin every .sa-dash-table-wrap to 580px tall;
+   this wrapper sizes to its five rows instead. */
+.sa-dash-panel .sa-dash-table-wrap.sa-dash-colleges-table-wrap {
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  overflow-y: visible;
+}
+
+.sa-dash-colleges-table {
+  width: 100%;
+  min-width: 780px;
+  border-collapse: collapse;
+  /* Fixed layout + percentage widths: columns keep their size as rows change. */
+  table-layout: fixed;
+}
+
+.sa-dash-colleges-table th,
+.sa-dash-colleges-table td {
+  padding: 0 14px;
+  vertical-align: middle;
+  text-align: left;
+}
+
+.sa-dash-colleges-table th {
+  height: 42px;
+  background: #faf8f3;
+  color: #56635b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sa-dash-colleges-table td {
+  /* Constant row height, so a long college name can't stretch the table. */
+  height: 64px;
+  color: var(--sa-dash-ink);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+/* Column widths --------------------------------------------------- */
+.sa-dash-colleges-table th:nth-child(1) { width: 36%; }
+.sa-dash-colleges-table th:nth-child(2) { width: 10%; }
+.sa-dash-colleges-table th:nth-child(3) { width: 8%; }
+.sa-dash-colleges-table th:nth-child(4) { width: 23%; }
+.sa-dash-colleges-table th:nth-child(5) { width: 11%; }
+.sa-dash-colleges-table th:nth-child(6) { width: 12%; }
+
+/* Counts and status read as centred columns, never glued to the name. */
+.sa-dash-colleges-table th:nth-child(2),
+.sa-dash-colleges-table td:nth-child(2),
+.sa-dash-colleges-table th:nth-child(3),
+.sa-dash-colleges-table td:nth-child(3),
+.sa-dash-colleges-table th:nth-child(5),
+.sa-dash-colleges-table td:nth-child(5) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-dash-colleges-table th:nth-child(6),
+.sa-dash-colleges-table td:nth-child(6) {
+  text-align: right;
+}
+
+@media (max-width: 1024px) {
+  .sa-dash-colleges-table {
+    min-width: 720px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sa-dash-colleges-table {
+    min-width: 660px;
+  }
+
+  .sa-dash-colleges-table th,
+  .sa-dash-colleges-table td {
+    padding: 0 10px;
+  }
+
+  .sa-dash-colleges-table td,
+  .sa-dash-colleges-filler td {
+    height: 58px;
+    font-size: 12px;
+  }
+}
+
+/* Empty slots keep the body five rows tall on the last page. */
+.sa-dash-colleges-filler td {
+  height: 64px;
+  border-bottom: none;
+}
+
+.sa-dash-colleges-filler:hover td {
+  background: transparent;
+}
+
+/* Two lines max, so every row keeps the same height. */
+.sa-dash-colleges-table .sa-dash-college-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.sa-dash-colleges-table .sa-dash-admin-email {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pagination ------------------------------------------------------ */
+.sa-dash-colleges-pager {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+  color: var(--sa-dash-muted);
+  font-size: 12px;
 }
 
-.sa-dash-college-item {
+.sa-dash-colleges-pager-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.sa-dash-college-item:hover {
-  background: #f4f8f5;
+.sa-dash-colleges-pager-page {
+  font: 500 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
-.sa-dash-college-item.selected {
-  border-color: var(--sa-dash-green);
-  background: #e8f3eb;
-}
-
-.sa-dash-college-item-name {
-  flex: 1;
-  min-width: 0;
+.sa-dash-colleges-pager .sa-dash-pagination-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--sa-dash-border);
+  border-radius: 7px;
+  background: var(--sa-dash-surface);
   color: var(--sa-dash-ink);
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sa-dash-colleges-pager .sa-dash-pagination-btn:disabled {
+  color: #929890;
+  cursor: not-allowed;
+}
+
+.modal-overlay--admin .sa-dash-college-details-modal {
+  max-width: 880px;
+}
+
+@media (max-width: 991px) {
+  .modal-overlay--admin .sa-dash-college-details-modal {
+    width: 100%;
+    max-width: none;
+  }
 }
 
 .sa-dash-panel--detail {
@@ -872,40 +1015,12 @@
   gap: 18px;
 }
 
-.sa-dash-hidden-note {
-  padding: 8px 12px;
-  border: 1px solid #f5d28a;
-  border-radius: 8px;
-  background: #fff8e8;
-  color: var(--sa-dash-warning);
-  font-size: 12.5px;
-}
-
 .sa-dash-detail-head {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--sa-dash-line-soft);
-}
-
-.sa-dash-detail-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.sa-dash-code-badge--lg {
-  font-size: 13px;
-  padding: 4px 10px;
-}
-
-.sa-dash-detail-title-text {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .sa-dash-detail-description {
@@ -1007,22 +1122,8 @@
 
 /* Responsive */
 @media (max-width: 1100px) {
-  .sa-dash-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .sa-dash-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sa-dash-grid--colleges {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sa-dash-panel--list {
-    position: static;
-    max-height: none;
-    overflow: visible;
   }
 }
 
@@ -1043,11 +1144,6 @@
   .sa-dash-header-side {
     align-items: flex-start;
     width: 100%;
-  }
-
-  .sa-dash-kpis {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
   }
 
   .sa-dash-panel {
