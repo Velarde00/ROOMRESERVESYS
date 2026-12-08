@@ -76,7 +76,7 @@ const badgeFor = (status) => {
   return "suspended";
 };
 
-function ManageReservation() {
+function ManageReservation({ generalOnly = false } = {}) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -103,7 +103,7 @@ function ManageReservation() {
   const fetchReservationData = useCallback(async () => {
     try {
       setError("");
-      const data = await fetchReservations();
+      const data = await fetchReservations(generalOnly ? { generalOnly: true } : null);
 
       if (!Array.isArray(data)) throw new Error("Unexpected reservation data received.");
 
@@ -149,7 +149,7 @@ function ManageReservation() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [generalOnly]);
 
   useEffect(() => {
     const fetchDataAsync = async () => {
@@ -330,8 +330,8 @@ function ManageReservation() {
     <main className={`sa-dash resv-page${selectedId ? " resv-page--detail" : ""}`}>
       <header className="sa-dash-header">
         <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">College Administration</p>
-          <h1 className="sa-dash-title">Reservations</h1>
+          <p className="sa-dash-eyebrow">{generalOnly ? "University Super Admin" : "College Administration"}</p>
+          <h1 className="sa-dash-title">{generalOnly ? "General Venue Reservations" : "Reservations"}</h1>
         </div>
       </header>
 

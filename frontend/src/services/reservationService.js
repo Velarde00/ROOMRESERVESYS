@@ -1,8 +1,17 @@
 import api from "@/services/api.js";
 
 // Load reservation records.
-export function fetchReservations(collegeId = null) {
-  const url = collegeId ? `/reservations?college_id=${collegeId}` : "/reservations";
+export function fetchReservations(options = null) {
+  let url = "/reservations";
+  if (options && typeof options === "object") {
+    const params = new URLSearchParams();
+    if (options.generalOnly) params.set("general_only", "true");
+    if (options.collegeId) params.set("college_id", String(options.collegeId));
+    const qs = params.toString();
+    if (qs) url += `?${qs}`;
+  } else if (options) {
+    url = `/reservations?college_id=${options}`;
+  }
   return api(url);
 }
 

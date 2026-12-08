@@ -196,6 +196,7 @@ function App() {
               <Route path="/super-admin/colleges" element={<CollegesPage />} />
               <Route path="/super-admin/admins" element={<AdminsPage />} />
               <Route path="/super-admin/shared-venues" element={<SharedVenuesPage />} />
+              <Route path="/super-admin/reservations" element={<ManageReservation generalOnly />} />
               <Route path="/super-admin/semesters" element={<Semesters />} />
               <Route path="/super-admin/audit-logs" element={<MasterAuditLogsPage />} />
 
