@@ -7,23 +7,23 @@ import Modal from "@/components/Modal.jsx";
 import "./Sidebar.css";
 import api from "@/services/api.js";
 
-// College Admin portal — seven primary sections.
+// College Admin portal — six primary sections.
 const adminLinks = [
 	["Dashboard", "/AdminDash", "grid"],
 	["Rooms & Amenities", "/admin/manage-rooms", "room"],
 	["Reservations", "/admin/manage-reservations", "calendar"],
-	["Semesters", "/admin/semesters", "calendar"],
 	["Student COR Queue", "/admin/student-verifications", "document"],
 	["Faculty Approvals", "/admin/faculty-approvals", "profile"],
 	["User Control", "/admin/users", "users"],
 ];
 
-// Super Admin portal — five primary sections.
+// Super Admin portal — six primary sections.
 const superAdminLinks = [
 	["Dashboard", "/super-admin", "grid"],
 	["Colleges & Programs", "/super-admin/colleges", "room"],
 	["College Admin Appointments", "/super-admin/admins", "users"],
 	["Shared University Venues", "/super-admin/shared-venues", "grid"],
+	["Semesters", "/super-admin/semesters", "calendar"],
 	["Master System Audit Logs", "/super-admin/audit-logs", "logs"],
 ];
 

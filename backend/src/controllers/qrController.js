@@ -247,9 +247,15 @@ async function checkInWithQR(req, res) {
       return res.status(400).json({ error: `Reservation is not approved (current status: ${effectiveStatus})` });
     }
 
-    // 4. Date and Time Check
-    // Get current date and time in DB
-    const nowRes = await client.query(`SELECT CURRENT_DATE::text AS cur_date, LOCALTIME AS cur_time, CURRENT_TIMESTAMP AS now_ts`);
+    // 4. Date and Time Check (always evaluated in campus local timezone, e.g. Asia/Manila)
+    const appTimezone = process.env.APP_TIMEZONE || "Asia/Manila";
+    const nowRes = await client.query(
+      `SELECT
+         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text AS cur_date,
+         (CURRENT_TIMESTAMP AT TIME ZONE $1)::time AS cur_time,
+         CURRENT_TIMESTAMP AS now_ts`,
+      [appTimezone]
+    );
     const curDate = nowRes.rows[0].cur_date;
     const curTime = nowRes.rows[0].cur_time;
     const nowTs = nowRes.rows[0].now_ts;
@@ -502,16 +508,17 @@ async function checkOutWithQR(req, res) {
       });
     }
 
-    // 4. Calculate Early / Late Checkout
+    // 4. Calculate Early / Late Checkout (evaluated in campus local timezone, e.g. Asia/Manila)
+    const appTimezone = process.env.APP_TIMEZONE || "Asia/Manila";
     const nowRes = await client.query(`SELECT CURRENT_TIMESTAMP AS now_ts`);
     const nowTs = nowRes.rows[0].now_ts;
 
     const endCheckRes = await client.query(
       `SELECT
-         CURRENT_TIMESTAMP < ($1::date + $2::time) AS is_early,
-         CURRENT_TIMESTAMP > ($1::date + $2::time) AS is_late,
-         GREATEST(0, ROUND(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - ($1::date + $2::time))) / 60))::int AS late_minutes`,
-      [row.reservation_date, row.end_time]
+         (CURRENT_TIMESTAMP AT TIME ZONE $3) < ($1::date + $2::time) AS is_early,
+         (CURRENT_TIMESTAMP AT TIME ZONE $3) > ($1::date + $2::time) AS is_late,
+         GREATEST(0, ROUND(EXTRACT(EPOCH FROM ((CURRENT_TIMESTAMP AT TIME ZONE $3) - ($1::date + $2::time))) / 60))::int AS late_minutes`,
+      [row.reservation_date, row.end_time, appTimezone]
     );
 
     const { is_early, is_late, late_minutes } = endCheckRes.rows[0];
