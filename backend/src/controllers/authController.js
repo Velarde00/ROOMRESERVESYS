@@ -418,6 +418,7 @@ async function sendVerificationEmail({ email, firstName, token }) {
     `?token=${encodeURIComponent(token)}`;
 
   const hasEmailProvider =
+    Boolean(process.env.EMAIL_WEBHOOK_URL) ||
     Boolean(process.env.BREVO_API_KEY) ||
     (Boolean(process.env.EMAIL_USER) && !process.env.EMAIL_USER.includes("example.com"));
   const isDevOrMissingConfig = !hasEmailProvider || process.env.NODE_ENV !== "production";
@@ -892,6 +893,7 @@ async function sendPasswordResetEmail({ email, firstName, token }) {
   const resetUrl = `${frontendBaseUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
   const hasEmailProvider =
+    Boolean(process.env.EMAIL_WEBHOOK_URL) ||
     Boolean(process.env.BREVO_API_KEY) ||
     (Boolean(process.env.EMAIL_USER) && !process.env.EMAIL_USER.includes("example.com"));
   const isDevOrMissingConfig = !hasEmailProvider || process.env.NODE_ENV !== "production";
