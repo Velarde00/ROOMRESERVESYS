@@ -197,16 +197,16 @@ async function getReservationAnalytics(req, res) {
             rm.location,
             rd.college_id,
             c.college_name,
-            (rd.college_id IS NULL) AS is_shared,
+            (COALESCE(rd.is_shared, FALSE) OR rd.college_id IS NULL) AS is_shared,
             COUNT(r.reservation_id)::int AS total_reservations
           FROM public.rooms rm
           LEFT JOIN public.room_details rd ON rd.room_id = rm.room_id
           LEFT JOIN public.colleges c ON c.college_id = rd.college_id
           JOIN public.reservations r ON r.room_id = rm.room_id
           WHERE $1::text = 'all'
-             OR ($1::text = 'college' AND rd.college_id IS NOT NULL)
-             OR ($1::text = 'shared' AND rd.college_id IS NULL)
-          GROUP BY rm.room_id, rm.room_name, rm.location, rd.college_id, c.college_name
+             OR ($1::text = 'college' AND NOT COALESCE(rd.is_shared, FALSE) AND rd.college_id IS NOT NULL)
+             OR ($1::text = 'shared' AND (COALESCE(rd.is_shared, FALSE) OR rd.college_id IS NULL))
+          GROUP BY rm.room_id, rm.room_name, rm.location, rd.college_id, rd.is_shared, c.college_name
           ORDER BY total_reservations DESC, rm.room_name ASC
           LIMIT 10
         `,

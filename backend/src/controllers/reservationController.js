@@ -430,6 +430,8 @@ const getReservations = async (req, res) => {
       if (adminCollegeId) {
         query += " WHERE rd.college_id = $1";
         params.push(adminCollegeId);
+      } else {
+        return res.json([]);
       }
     } else if (user.role === "SUPER_ADMIN") {
       if (req.query.general_only === "true") {
