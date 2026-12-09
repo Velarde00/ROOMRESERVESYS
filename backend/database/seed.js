@@ -185,7 +185,8 @@ async function seed() {
     // 4. Core Accounts
     const accounts = [
       {
-        email: "demo.superadmin@roomreserve.edu",
+        email: "super.admin@roomreserve.edu",
+        legacyEmail: "demo.superadmin@roomreserve.edu",
         password: "SuperAdmin#2026",
         firstName: "Super",
         lastName: "Admin",
@@ -197,7 +198,8 @@ async function seed() {
         verificationType: null,
       },
       {
-        email: "demo.admin@roomreserve.edu",
+        email: "ccs.admin@roomreserve.edu",
+        legacyEmail: "demo.admin@roomreserve.edu",
         password: "Admin#2026",
         firstName: "CCS",
         lastName: "Admin",
@@ -209,7 +211,8 @@ async function seed() {
         verificationType: null,
       },
       {
-        email: "demo.faculty@roomreserve.edu",
+        email: "nash.arciaga@roomreserve.edu",
+        legacyEmail: "demo.faculty@roomreserve.edu",
         password: "Faculty#2026",
         firstName: "Nash",
         lastName: "Arciaga",
@@ -220,7 +223,8 @@ async function seed() {
         verificationType: "FACULTY",
       },
       {
-        email: "demo.student@roomreserve.edu",
+        email: "sherwin.lim@roomreserve.edu",
+        legacyEmail: "demo.student@roomreserve.edu",
         password: "Student#2026",
         firstName: "Sherwin",
         lastName: "Lim",
@@ -235,16 +239,19 @@ async function seed() {
     const createdUsers = {};
     for (const acc of accounts) {
       const hash = await bcrypt.hash(acc.password, 10);
-      const existing = await client.query("SELECT user_id FROM public.users WHERE email = $1", [acc.email]);
+      const existing = await client.query(
+        "SELECT user_id FROM public.users WHERE email = $1 OR email = $2 ORDER BY (email = $1) DESC LIMIT 1",
+        [acc.email, acc.legacyEmail]
+      );
       let userId;
 
       if (existing.rowCount > 0) {
         userId = existing.rows[0].user_id;
         await client.query(
           `UPDATE public.users
-           SET first_name = $1, last_name = $2, school_id = $3, password_hash = $4, role_id = $5, account_status = 'ACTIVE'
-           WHERE user_id = $6`,
-          [acc.firstName, acc.lastName, acc.schoolId, hash, roleMap[acc.roleName], userId]
+           SET first_name = $1, last_name = $2, email = $3, school_id = $4, password_hash = $5, role_id = $6, account_status = 'ACTIVE'
+           WHERE user_id = $7`,
+          [acc.firstName, acc.lastName, acc.email, acc.schoolId, hash, roleMap[acc.roleName], userId]
         );
       } else {
         const ins = await client.query(
@@ -280,7 +287,7 @@ async function seed() {
         ]);
         await client.query(
           "INSERT INTO public.college_admins (college_id, user_id, assigned_by) VALUES ($1, $2, $3)",
-          [acc.collegeId, userId, createdUsers["demo.superadmin@roomreserve.edu"] || userId]
+          [acc.collegeId, userId, createdUsers["super.admin@roomreserve.edu"] || userId]
         );
       }
 
@@ -297,7 +304,7 @@ async function seed() {
           );
         }
 
-        const reviewerId = createdUsers["demo.admin@roomreserve.edu"] || createdUsers["demo.superadmin@roomreserve.edu"];
+        const reviewerId = createdUsers["ccs.admin@roomreserve.edu"] || createdUsers["super.admin@roomreserve.edu"];
         const iv = await client.query(
           "SELECT verification_id FROM public.institutional_verifications WHERE user_id = $1 AND semester_id = $2 LIMIT 1",
           [userId, semesterId]
