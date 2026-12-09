@@ -128,7 +128,7 @@ export default function LandingPage() {
       <main id="main">
         <section className="lp-hero" id="home">
           <div className="lp-hero-bg" aria-hidden="true">
-            <img src="/images/campus-hero.jpg" alt="" className="lp-hero-bg-img" />
+            <img src="/images/landing-campus-bg.png" alt="" className="lp-hero-bg-img" />
             <div className="lp-hero-bg-wash" />
           </div>
 
@@ -171,8 +171,15 @@ export default function LandingPage() {
               {/* Card 1 (Left — Campus Room Availability) */}
               <article className="lp-showcase-card lp-showcase-card--left" tabIndex={0}>
                 <div className="lp-card-top">
-                  <div className="lp-card-thumb">
-                    <img src="/images/campus-entrance.jpg" alt="Science Building entrance" />
+                  <div className="lp-card-thumb lp-card-visual lp-card-visual--availability" aria-hidden="true">
+                    <span className="lp-card-visual-icon">
+                      <Search size={22} strokeWidth={1.9} />
+                    </span>
+                    <div>
+                      <strong>Live availability</strong>
+                      <span>Updated just now</span>
+                    </div>
+                    <span className="lp-card-visual-status">Open</span>
                   </div>
                   <p className="lp-card-tag">
                     <Search size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -244,8 +251,15 @@ export default function LandingPage() {
               {/* Card 3 (Right — On-Site QR Check-In & Key Handoff) */}
               <article className="lp-showcase-card lp-showcase-card--right" tabIndex={0}>
                 <div className="lp-card-top">
-                  <div className="lp-card-thumb">
-                    <img src="/images/lecture-hall.jpg" alt="University lecture hall" />
+                  <div className="lp-card-thumb lp-card-visual lp-card-visual--checkin" aria-hidden="true">
+                    <span className="lp-card-qr-mark">
+                      <QrCode size={38} strokeWidth={1.6} />
+                    </span>
+                    <div>
+                      <strong>Secure check-in</strong>
+                      <span>Key access ready</span>
+                    </div>
+                    <span className="lp-card-visual-status">Ready</span>
                   </div>
                   <div className="lp-card-tag-row">
                     <p className="lp-card-tag">

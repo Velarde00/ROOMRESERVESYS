@@ -301,7 +301,7 @@ html {
   height: 100%;
   object-fit: cover;
   object-position: center 38%;
-  opacity: 0.35;
+  opacity: 0.45;
   filter: saturate(0.85) contrast(1.02);
 }
 
@@ -491,6 +491,68 @@ html {
   background: #e7ebe4;
   border: 1px solid rgba(216, 213, 201, 0.7);
   flex: none;
+}
+
+.lp-card-visual {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(232, 239, 230, 0.92));
+  color: var(--lp-ink);
+}
+
+.lp-card-visual--availability {
+  border-color: #cbd8cc;
+}
+
+.lp-card-visual-icon,
+.lp-card-qr-mark {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 12px;
+  background: var(--lp-accent);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(27, 81, 51, 0.16);
+}
+
+.lp-card-qr-mark {
+  border: 1px solid #ced8cf;
+  background: #f8faf6;
+  color: var(--lp-accent);
+}
+
+.lp-card-visual div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lp-card-visual strong {
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.lp-card-visual div span {
+  color: var(--lp-muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.lp-card-visual-status {
+  margin-left: auto;
+  align-self: flex-start;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--lp-live-bg);
+  color: var(--lp-live-ink);
+  font-size: 9.5px;
+  font-weight: 700;
 }
 
 .lp-card-thumb img {
