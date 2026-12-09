@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, CheckCircle2, Clock, FileText, MapPin, Users, XCircle } from "lucide-react";
 import PageHeading from "@/components/PageHeading.jsx";
-import { Bell } from "@/components/sidebar.jsx";
 import QrScannerModal from "@/components/QrScannerModal.jsx";
 import ReservationDetailsModal from "@/pages/user/Reservation/ReservationDetailsModal.jsx";
 import CancelReservationModal from "@/pages/user/Reservation/CancelReservationModal.jsx";
@@ -393,7 +392,6 @@ export default function UserReservations() {
           <PageHeading className="mr-title" icon="calendar">My reservations</PageHeading>
         </div>
         <div className="mr-header-actions">
-          <Bell className="user-page-bell" />
           <Link to={browsePath} className="mr-book-button"><span aria-hidden="true">+</span> Book a room</Link>
         </div>
       </header>

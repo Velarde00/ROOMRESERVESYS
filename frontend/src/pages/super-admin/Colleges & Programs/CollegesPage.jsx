@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import useLivePolling from "@/hooks/useLivePolling.js";
 import {
   getAllColleges,
@@ -440,12 +441,12 @@ export default function CollegesPage() {
 
   return (
     <main className="sa-dash">
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">Super Admin</p>
-          <h1 className="sa-dash-title">Colleges &amp; Programs</h1>
+      <header className="sa-dash-header role-page-header">
+        <div className="sa-dash-header-main role-page-header-main">
+          <p className="sa-dash-eyebrow role-page-eyebrow">Super Admin</p>
+          <PageHeading className="sa-dash-title role-page-title" icon="people">Colleges &amp; Programs</PageHeading>
         </div>
-        <div className="sa-dash-header-side">
+        <div className="sa-dash-header-side role-page-header-side">
           <button type="button" className="sa-dash-btn" onClick={openAddCollege}>
             Add College
           </button>

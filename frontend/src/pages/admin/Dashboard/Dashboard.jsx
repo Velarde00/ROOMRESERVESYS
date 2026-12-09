@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import { useAuth } from "@/context/useAuth.js";
 import "./Dashboard.css";
 import API_URL from "@/config/api.js";
@@ -361,13 +362,15 @@ export default function AdminDash() {
 
   return (
     <main className="sa-dash sa-dash--overview">
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">
+      <header className="sa-dash-header role-page-header">
+        <div className="sa-dash-header-main role-page-header-main">
+          <p className="sa-dash-eyebrow role-page-eyebrow">
             College Administration
             <span className="sa-dash-eyebrow-time" aria-label="Current time">{clockLabel}</span>
           </p>
-          <h1 className="sa-dash-title">Welcome back, {user?.firstName || "Admin"}</h1>
+          <PageHeading className="sa-dash-title role-page-title" icon="grid">
+            Welcome back, {user?.firstName || "Admin"}
+          </PageHeading>
         </div>
       </header>
 

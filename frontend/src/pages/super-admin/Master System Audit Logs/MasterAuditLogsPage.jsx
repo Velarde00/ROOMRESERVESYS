@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import useLivePolling from "@/hooks/useLivePolling.js";
 import Modal from "@/components/Modal.jsx";
 import { getMasterAuditLogs } from "@/services/superAdminService.js";
@@ -395,12 +396,12 @@ export default function MasterAuditLogsPage() {
 
   return (
     <main className="sa-dash">
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">Super Admin</p>
-          <h1 className="sa-dash-title">Master Audit Logs</h1>
+      <header className="sa-dash-header role-page-header">
+        <div className="sa-dash-header-main role-page-header-main">
+          <p className="sa-dash-eyebrow role-page-eyebrow">Super Admin</p>
+          <PageHeading className="sa-dash-title role-page-title" icon="logs">Master Audit Logs</PageHeading>
         </div>
-        <div className="sa-dash-header-side">
+        <div className="sa-dash-header-side role-page-header-side">
           <span className="sa-dash-updated">{formatUpdated(lastUpdated)}</span>
         </div>
       </header>

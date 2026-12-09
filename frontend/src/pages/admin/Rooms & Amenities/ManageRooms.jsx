@@ -3,6 +3,7 @@ import { useAuth } from "@/context/useAuth.js";
 import Modal from "@/components/Modal.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import { apiErrorMessage } from "@/services/api.js";
 import {
   ROOM_STATUSES,
@@ -491,12 +492,12 @@ export default function RoomControl() {
 
   return (
     <main className="sa-dash rooms-page">
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">College Administration</p>
-          <h1 className="sa-dash-title">Rooms &amp; Amenities</h1>
+      <header className="sa-dash-header role-page-header">
+        <div className="sa-dash-header-main role-page-header-main">
+          <p className="sa-dash-eyebrow role-page-eyebrow">College Administration</p>
+          <PageHeading className="sa-dash-title role-page-title" icon="room">Rooms &amp; Amenities</PageHeading>
         </div>
-        <div className="sa-dash-header-side">
+        <div className="sa-dash-header-side role-page-header-side">
           <button type="button" className="sa-dash-btn" onClick={() => setCreateOpen(true)}>
             Create room
           </button>

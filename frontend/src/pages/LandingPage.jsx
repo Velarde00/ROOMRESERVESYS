@@ -4,7 +4,6 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  Info,
   KeyRound,
   PlayCircle,
   QrCode,
@@ -66,7 +65,7 @@ const rulesItems = [
   },
   {
     title: "Campus operating hours",
-    body: "Room bookings are scheduled within official campus operating hours from 7:00 AM – 10:00 PM across eligible weekdays and weekends.",
+    body: "Room bookings are scheduled within official campus operating hours from 7:00 AM – 7:00 PM across eligible weekdays and weekends.",
   },
   {
     title: "Conflict-free approval rules",
@@ -405,17 +404,13 @@ export default function LandingPage() {
           <div className="lp-footer-col">
             <p className="lp-footer-heading">Campus Hours</p>
             <ul className="lp-footer-meta">
-              <li><span className="lp-footer-meta-label">Monday – Sunday</span><span>7:00 AM – 10:00 PM</span></li>
+              <li><span className="lp-footer-meta-label">Monday – Sunday</span><span>7:00 AM – 7:00 PM</span></li>
               <li><span className="lp-footer-meta-label">Scheduling</span><span>Semester-verified bookings</span></li>
             </ul>
           </div>
         </div>
         <div className="lp-container lp-footer-bottom">
           <p className="lp-footer-bottom-note">Built for organized, conflict-free campus room reservations.</p>
-          <p className="lp-footer-demo-note" role="note">
-            <Info size={14} strokeWidth={2} aria-hidden="true" />
-            <span>This is a demo system for academic use.</span>
-          </p>
         </div>
       </footer>
     </div>

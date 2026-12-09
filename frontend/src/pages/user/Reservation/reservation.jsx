@@ -831,6 +831,16 @@ export default function Reservation() {
     }
   };
 
+  const closeSubmitted = () => {
+    const submittedIds = new Set(done.map(({ id }) => id));
+    setCards((current) => {
+      const remaining = current.filter((card) => !submittedIds.has(card.id));
+      return remaining.length
+        ? remaining
+        : [blank(active?.room || Object.keys(rooms)[0], first)];
+    });
+    setDone(null);
+  };
 
   return (
     <div className="res">
@@ -1003,7 +1013,7 @@ export default function Reservation() {
               <button
                 type="button"
                 className="res-btn-close"
-                onClick={() => setDone(null)}
+                onClick={closeSubmitted}
               >
                 Close
               </button>

@@ -73,6 +73,51 @@
 .heading-with-icon { display: flex; align-items: center; gap: 8px; }
 .stat-icon-badge { width: 28px; height: 28px; flex: none; display: inline-grid; place-items: center; border-radius: 8px; background: #e8f0e9; }
 
+.app-shell .app-main .role-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.app-shell .app-main .role-page-header-main {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.app-shell .app-main .role-page-header-side {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: none;
+}
+
+.app-shell .app-main .role-page-eyebrow {
+  margin: 0 0 5px;
+  color: #2f704b;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.app-shell .app-main .role-page-title {
+  color: #123c24;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+}
+
 .app .auth-page {
   background: var(--roomreserve-canvas);
 }
@@ -89,6 +134,10 @@
   .app-shell .app-main .mr-title,
   .app-shell .app-main .portal-title,
   .app-shell .app-main .account-page h1 {
+    font-size: 24px;
+  }
+
+  .app-shell .app-main .role-page-title {
     font-size: 24px;
   }
 }
@@ -519,11 +568,8 @@ html[data-surface="super_admin"]::-webkit-scrollbar-thumb:hover {
 .app-main.app-main--super-admin .sa-dash-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
   margin-bottom: 20px;
-  overflow: hidden;
-  border: 1px solid var(--sa-dash-border);
-  border-radius: 10px;
-  background: var(--sa-dash-surface);
 }
 
 .app-main.app-main--super-admin .sa-dash-summary-item {
@@ -532,23 +578,14 @@ html[data-surface="super_admin"]::-webkit-scrollbar-thumb:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.app-main.app-main--super-admin .sa-dash-summary-item + .sa-dash-summary-item {
-  border-left: 1px solid var(--sa-dash-border);
+  border: 1px solid var(--sa-dash-border);
+  border-radius: 10px;
+  background: var(--sa-dash-surface);
 }
 
 @media (max-width: 700px) {
   .app-main.app-main--super-admin .sa-dash-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .app-main.app-main--super-admin .sa-dash-summary-item:nth-child(odd) {
-    border-left: 0;
-  }
-
-  .app-main.app-main--super-admin .sa-dash-summary-item:nth-child(n + 3) {
-    border-top: 1px solid var(--sa-dash-border);
   }
 
   .app-main.app-main--super-admin .sa-dash-summary-item {

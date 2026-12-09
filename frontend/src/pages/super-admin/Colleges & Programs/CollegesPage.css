@@ -1076,6 +1076,12 @@
   gap: 12px;
 }
 
+.sa-dash-programs .sa-dash-table-wrap {
+  min-height: 0;
+  max-height: none;
+  overflow-y: visible;
+}
+
 .sa-dash-programs-head {
   display: flex;
   align-items: center;

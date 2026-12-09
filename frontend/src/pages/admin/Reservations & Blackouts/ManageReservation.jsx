@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/useAuth.js";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import Modal from "@/components/Modal.jsx";
 import QrCodeModal from "@/components/QrCodeModal.jsx";
 import {
@@ -308,16 +309,19 @@ function ManageReservation({ generalOnly = false } = {}) {
 
   return (
     <main className="atp-page">
-      <header className="atp-header">
-        <div className="atp-header-main">
-          <h1 className="atp-title">{generalOnly ? "General Venue Reservations" : "Reservations"}</h1>
+      <header className="atp-header role-page-header">
+        <div className="atp-header-main role-page-header-main">
+          <p className="role-page-eyebrow">College Administration</p>
+          <PageHeading className="atp-title role-page-title" icon="calendar">
+            {generalOnly ? "General Venue Reservations" : "Reservations"}
+          </PageHeading>
           <p className="atp-subtitle">
             {generalOnly
               ? "Review booking requests for university-wide general venues, resolve schedule conflicts, and issue QR passes."
               : "Review booking requests for your college rooms, resolve schedule conflicts, and issue QR passes."}
           </p>
         </div>
-        <div className="atp-header-meta">
+        <div className="atp-header-meta role-page-header-side">
           {lastUpdated && (
             <span className="atp-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}

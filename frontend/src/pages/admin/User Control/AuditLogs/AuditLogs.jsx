@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal.jsx";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import { apiErrorMessage } from "@/services/api.js";
 import { getAuditLog, listAuditLogs } from "@/services/auditLogService.js";
 import "./AuditLogs.css";
@@ -39,10 +40,10 @@ export default function AuditLogs() {
 
   return (
     <main className="sa-dash">
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">College Administration</p>
-          <h1 className="sa-dash-title">Audit Logs</h1>
+      <header className="sa-dash-header role-page-header">
+        <div className="sa-dash-header-main role-page-header-main">
+          <p className="sa-dash-eyebrow role-page-eyebrow">College Administration</p>
+          <PageHeading className="sa-dash-title role-page-title" icon="logs">Audit Logs</PageHeading>
         </div>
       </header>
 

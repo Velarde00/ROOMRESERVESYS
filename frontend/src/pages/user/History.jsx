@@ -7,7 +7,6 @@ import CancelReservationModal from "@/pages/user/Reservation/CancelReservationMo
 import { useAuth } from "@/context/useAuth.js";
 import { apiErrorMessage } from "@/services/api.js";
 import { getReservationHistory, getReservationTimeline } from "@/services/historyService.js";
-import { Bell } from "@/components/sidebar.jsx";
 import { formatTimeRange12 } from "@/pages/user/timeFormat.js";
 import "./account.css";
 
@@ -202,7 +201,6 @@ export default function History() {
           <PageHeading className="portal-title" icon="logs">Reservation history</PageHeading>
         </div>
         <div className="portal-header-actions">
-          <Bell className="user-page-bell" />
           <Link className="portal-button" to={browsePath}><span aria-hidden="true">+</span> Book a room</Link>
           <button type="button" className="portal-button portal-button-secondary" onClick={exportCsv}>
             Export CSV

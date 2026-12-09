@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import useLivePolling from "@/hooks/useLivePolling.js";
 import {
   getAllColleges,
@@ -616,10 +617,10 @@ export default function SuperAdminDashboard() {
 
   return (
     <main className="sa-dash">
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">Super Admin</p>
-          <h1 className="sa-dash-title">Dashboard</h1>
+      <header className="sa-dash-header role-page-header">
+        <div className="sa-dash-header-main role-page-header-main">
+          <p className="sa-dash-eyebrow role-page-eyebrow">Super Admin</p>
+          <PageHeading className="sa-dash-title role-page-title" icon="grid">Dashboard</PageHeading>
           <div className="sa-dash-quick">
             {QUICK_LINKS.map((link) => (
               <Link key={link.to} to={link.to} className="sa-dash-quick-link">
@@ -629,7 +630,7 @@ export default function SuperAdminDashboard() {
             ))}
           </div>
         </div>
-        <div className="sa-dash-header-side">
+        <div className="sa-dash-header-side role-page-header-side">
           <div className="sa-dash-status">
             <span className="sa-dash-updated">{formatUpdated(lastUpdated)}</span>
           </div>

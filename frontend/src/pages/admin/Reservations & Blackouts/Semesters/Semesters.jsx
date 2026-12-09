@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal.jsx";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import { apiErrorMessage } from "@/services/api.js";
 import { archive, create, list, setCurrent, update } from "@/services/semesterService.js";
 import "./Semesters.css";
@@ -73,12 +74,12 @@ export default function Semesters() {
 
   return (
     <main className="sa-dash">
-      <header className="sa-dash-header">
-        <div className="sa-dash-header-main">
-          <p className="sa-dash-eyebrow">College Administration</p>
-          <h1 className="sa-dash-title">Semesters</h1>
+      <header className="sa-dash-header role-page-header">
+        <div className="sa-dash-header-main role-page-header-main">
+          <p className="sa-dash-eyebrow role-page-eyebrow">College Administration</p>
+          <PageHeading className="sa-dash-title role-page-title" icon="calendar">Semesters</PageHeading>
         </div>
-        <div className="sa-dash-header-actions">
+        <div className="sa-dash-header-actions role-page-header-side">
           <button type="button" className="sa-dash-btn sa-dash-btn--sm" onClick={() => setDraft(blank)}>
             Create semester
           </button>

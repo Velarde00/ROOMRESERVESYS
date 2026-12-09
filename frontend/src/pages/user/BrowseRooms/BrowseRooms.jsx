@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageHeading from "@/components/PageHeading.jsx";
-import { Bell } from "@/components/sidebar.jsx";
 import "./BrowseRooms.css";
 import API_URL from "@/config/api.js";
 import { useAuth } from "@/context/useAuth.js";
@@ -379,7 +378,6 @@ export default function UserRoom() {
           <PageHeading className="rooms-title" icon="room">Browse rooms</PageHeading>
         </div>
         <div className="rooms-header-actions">
-          <Bell className="user-page-bell" />
           <a className="rooms-book-button" href="#rooms-list"><span aria-hidden="true">+</span> Book a room</a>
         </div>
       </header>

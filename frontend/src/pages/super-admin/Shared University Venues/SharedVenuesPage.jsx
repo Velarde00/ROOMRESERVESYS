@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import useLivePolling from "@/hooks/useLivePolling.js";
 import Modal from "@/components/Modal.jsx";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
@@ -1012,14 +1013,15 @@ export default function SharedVenuesPage() {
 
   return (
     <main className="sv-page">
-      <header className="sv-header">
-        <div className="sv-header-main">
-          <h1 className="sv-title">Shared University Venues</h1>
+      <header className="sv-header role-page-header">
+        <div className="sv-header-main role-page-header-main">
+          <p className="role-page-eyebrow">Super Admin</p>
+          <PageHeading className="sv-title role-page-title" icon="room">Shared University Venues</PageHeading>
           <p className="sv-subtitle">
             University-wide spaces any college can book. Capacity, condition, and equipment in one place.
           </p>
         </div>
-        <div className="sv-header-side">
+        <div className="sv-header-side role-page-header-side">
           <button type="button" className="sv-btn sv-btn--primary sv-btn--add" onClick={openAddForm} disabled={loading}>
             <span className="sv-btn-plus" aria-hidden="true">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">

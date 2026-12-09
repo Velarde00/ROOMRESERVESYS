@@ -369,7 +369,7 @@ export default function Verification() {
             <h2>{semesterName}</h2>
             {semester.start_date && <p className="portal-muted">{semester.start_date} – {semester.end_date || "End date unavailable"}</p>}
             <div className="cor-semester-divider" />
-            <p className="portal-muted">Your account is routed to {user.collegeName || user.college_name || "your college"} for COR review.</p>
+            <p className="portal-muted">Your account is routed to {user.collegeName || user.college_name || "your college"} for {isFaculty ? "COE" : "COR"} review.</p>
           </section>
           <section className="portal-card ui-surface">
             

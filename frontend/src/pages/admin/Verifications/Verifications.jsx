@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/useAuth.js";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import Modal from "@/components/Modal.jsx";
 import { apiErrorMessage } from "@/services/api.js";
 import {
@@ -337,14 +338,15 @@ export default function AdminVerifications() {
 
   return (
     <main className="atp-page">
-      <header className="atp-header">
-        <div className="atp-header-main">
-          <h1 className="atp-title">Student COR Queue</h1>
+      <header className="atp-header role-page-header">
+        <div className="atp-header-main role-page-header-main">
+          <p className="role-page-eyebrow">College Administration</p>
+          <PageHeading className="atp-title role-page-title" icon="document">Student COR Queue</PageHeading>
           <p className="atp-subtitle">
             Verify student Certificates of Registration for your college and record approval decisions.
           </p>
         </div>
-        <div className="atp-header-meta">
+        <div className="atp-header-meta role-page-header-side">
           {lastUpdated && (
             <span className="atp-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/useAuth.js";
 import ConfirmDialog from "@/components/ConfirmDialog.jsx";
 import Icon from "@/components/Icon.jsx";
+import PageHeading from "@/components/PageHeading.jsx";
 import Modal from "@/components/Modal.jsx";
 import api, { apiErrorMessage } from "@/services/api.js";
 import "@/pages/admin/AdminTablePage.css";
@@ -272,14 +273,15 @@ export default function UserControl() {
 
   return (
     <main className="atp-page">
-      <header className="atp-header">
-        <div className="atp-header-main">
-          <h1 className="atp-title">User Control</h1>
+      <header className="atp-header role-page-header">
+        <div className="atp-header-main role-page-header-main">
+          <p className="role-page-eyebrow">College Administration</p>
+          <PageHeading className="atp-title role-page-title" icon="users">User Control</PageHeading>
           <p className="atp-subtitle">
             Manage verified students and faculty in your college and control account sign-in access.
           </p>
         </div>
-        <div className="atp-header-meta">
+        <div className="atp-header-meta role-page-header-side">
           {lastUpdated && (
             <span className="atp-updated">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
