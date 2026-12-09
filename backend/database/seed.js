@@ -25,7 +25,7 @@ async function seed() {
     if (semRes.rowCount === 0) {
       semRes = await client.query(
         `INSERT INTO public.semesters (academic_year, semester_name, start_date, end_date, is_current, is_archived)
-         VALUES ('2026-2027', '1ST SEMESTER', '2026-08-01', '2026-12-31', TRUE, FALSE)
+         VALUES ('2026-2027', '1ST SEMESTER', '2026-08-04', '2026-12-15', TRUE, FALSE)
          RETURNING semester_id, academic_year, semester_name`
       );
       console.log("Created current semester:", semRes.rows[0].academic_year, semRes.rows[0].semester_name);
@@ -34,47 +34,162 @@ async function seed() {
     }
     const semesterId = semRes.rows[0].semester_id;
 
-    // 3. Default College (CCS) & Department (BSIT)
+    // 3. Colleges & Academic Programs
     await client.query(
       `UPDATE public.colleges
        SET college_name = 'College of Computing Studies'
        WHERE college_code = 'CCS' AND college_name = 'College of Computer Studies'`
     );
-    let colRes = await client.query(
-      "SELECT college_id, college_code FROM public.colleges WHERE college_code = 'CCS' LIMIT 1"
-    );
-    if (colRes.rowCount === 0) {
-      colRes = await client.query(
-        "SELECT college_id, college_code FROM public.colleges WHERE is_active = TRUE ORDER BY college_id ASC LIMIT 1"
-      );
-    }
-    const ccsCollegeId = colRes.rows[0]?.college_id || null;
 
-    let deptId = null;
-    if (ccsCollegeId) {
-      let deptRes = await client.query(
-        "SELECT department_id FROM public.departments WHERE college_id = $1 ORDER BY department_id ASC LIMIT 1",
-        [ccsCollegeId]
+    const collegesToSeed = [
+      {
+        code: "CCS",
+        name: "College of Computing Studies",
+        description: "Computing, Information Technology, and Computer Science programs",
+        programs: [
+          { code: "BSIT", name: "Bachelor of Science in Information Technology" },
+          { code: "BSCS", name: "Bachelor of Science in Computer Science" },
+        ],
+      },
+      {
+        code: "COE",
+        name: "College of Engineering",
+        description: "Civil, Electrical, Mechanical, and Computer Engineering programs",
+        programs: [
+          { code: "BSCE", name: "Bachelor of Science in Civil Engineering" },
+          { code: "BSCpE", name: "Bachelor of Science in Computer Engineering" },
+        ],
+      },
+      {
+        code: "CAS",
+        name: "College of Arts and Sciences",
+        description: "Natural Sciences, Mathematics, and Humanities",
+        programs: [
+          { code: "BSBIO", name: "Bachelor of Science in Biology" },
+          { code: "BSMATH", name: "Bachelor of Science in Mathematics" },
+        ],
+      },
+      {
+        code: "CBA",
+        name: "College of Business Administration",
+        description: "Accountancy, Management, and Business programs",
+        programs: [
+          { code: "BSA", name: "Bachelor of Science in Accountancy" },
+          { code: "BSBA", name: "Bachelor of Science in Business Administration" },
+        ],
+      },
+      {
+        code: "CLA",
+        name: "College of Liberal Arts",
+        description: "Communication, Political Science, History, and General Education",
+        programs: [
+          { code: "BAPOLSCI", name: "Bachelor of Arts in Political Science" },
+          { code: "BACOMM", name: "Bachelor of Arts in Communication" },
+        ],
+      },
+      {
+        code: "CA",
+        name: "College of Architecture",
+        description: "Architectural Design, Urban Planning, and Environmental Design",
+        programs: [
+          { code: "BSARCH", name: "Bachelor of Science in Architecture" },
+        ],
+      },
+      {
+        code: "CPAD",
+        name: "College of Public Administration",
+        description: "Public Governance, Policy Studies, and Development Management",
+        programs: [
+          { code: "BPA", name: "Bachelor of Public Administration" },
+        ],
+      },
+      {
+        code: "CN",
+        name: "College of Nursing",
+        description: "Nursing Science and Clinical Healthcare Education",
+        programs: [
+          { code: "BSN", name: "Bachelor of Science in Nursing" },
+        ],
+      },
+      {
+        code: "CM",
+        name: "College of Medicine",
+        description: "Medical Education and Clinical Research",
+        programs: [
+          { code: "MD", name: "Doctor of Medicine" },
+        ],
+      },
+      {
+        code: "CL",
+        name: "College of Law",
+        description: "Legal Studies and Jurisprudence",
+        programs: [
+          { code: "JD", name: "Juris Doctor" },
+        ],
+      },
+    ];
+
+    const collegeIdByCode = {};
+    const firstDeptByCode = {};
+
+    for (const col of collegesToSeed) {
+      let cRes = await client.query(
+        "SELECT college_id FROM public.colleges WHERE college_code = $1 LIMIT 1",
+        [col.code]
       );
-      if (deptRes.rowCount === 0) {
-        deptRes = await client.query(
-          `INSERT INTO public.departments (college_id, department_name, program_code, is_active)
-           VALUES ($1, 'Bachelor of Science in Information Technology', 'BSIT', TRUE)
-           RETURNING department_id`,
-          [ccsCollegeId]
+      let collegeId;
+      if (cRes.rowCount > 0) {
+        collegeId = cRes.rows[0].college_id;
+        await client.query(
+          "UPDATE public.colleges SET college_name = $1, is_active = TRUE WHERE college_id = $2",
+          [col.name, collegeId]
         );
+      } else {
+        const ins = await client.query(
+          `INSERT INTO public.colleges (college_name, college_code, description, is_active)
+           VALUES ($1, $2, $3, TRUE)
+           RETURNING college_id`,
+          [col.name, col.code, col.description]
+        );
+        collegeId = ins.rows[0].college_id;
+        console.log(`Seeded college: ${col.code} — ${col.name}`);
       }
-      deptId = deptRes.rows[0].department_id;
+      collegeIdByCode[col.code] = collegeId;
+
+      for (const prog of col.programs) {
+        let dRes = await client.query(
+          "SELECT department_id FROM public.departments WHERE college_id = $1 AND (program_code = $2 OR department_name = $3) LIMIT 1",
+          [collegeId, prog.code, prog.name]
+        );
+        let deptId;
+        if (dRes.rowCount > 0) {
+          deptId = dRes.rows[0].department_id;
+        } else {
+          const insD = await client.query(
+            `INSERT INTO public.departments (college_id, department_name, program_code, is_active)
+             VALUES ($1, $2, $3, TRUE)
+             RETURNING department_id`,
+            [collegeId, prog.name, prog.code]
+          );
+          deptId = insD.rows[0].department_id;
+        }
+        if (!firstDeptByCode[col.code]) {
+          firstDeptByCode[col.code] = deptId;
+        }
+      }
     }
 
-    // 4. Demo Accounts
+    const ccsCollegeId = collegeIdByCode.CCS;
+    const ccsDeptId = firstDeptByCode.CCS;
+
+    // 4. Core Accounts
     const accounts = [
       {
         email: "demo.superadmin@roomreserve.edu",
         password: "SuperAdmin#2026",
-        firstName: "University",
-        lastName: "Super Admin",
-        schoolId: "SA-DEMO-001",
+        firstName: "Super",
+        lastName: "Admin",
+        schoolId: "SA-2026-001",
         roleName: "ADMIN",
         isSuperAdmin: true,
         collegeId: null,
@@ -84,9 +199,9 @@ async function seed() {
       {
         email: "demo.admin@roomreserve.edu",
         password: "Admin#2026",
-        firstName: "Demo",
+        firstName: "CCS",
         lastName: "Admin",
-        schoolId: "ADM-DEMO-001",
+        schoolId: "ADM-CCS-001",
         roleName: "ADMIN",
         isCollegeAdmin: true,
         collegeId: ccsCollegeId,
@@ -96,23 +211,23 @@ async function seed() {
       {
         email: "demo.faculty@roomreserve.edu",
         password: "Faculty#2026",
-        firstName: "Demo",
-        lastName: "Faculty",
-        schoolId: "FAC-DEMO-001",
+        firstName: "Nash",
+        lastName: "Arciaga",
+        schoolId: "FAC-2026-001",
         roleName: "FACULTY",
         collegeId: ccsCollegeId,
-        departmentId: deptId,
+        departmentId: ccsDeptId,
         verificationType: "FACULTY",
       },
       {
         email: "demo.student@roomreserve.edu",
         password: "Student#2026",
-        firstName: "Demo",
-        lastName: "Student",
-        schoolId: "STU-DEMO-001",
+        firstName: "Sherwin",
+        lastName: "Lim",
+        schoolId: "2026-00101",
         roleName: "STUDENT",
         collegeId: ccsCollegeId,
-        departmentId: deptId,
+        departmentId: ccsDeptId,
         verificationType: "STUDENT",
       },
     ];
@@ -169,7 +284,6 @@ async function seed() {
         );
       }
 
-      // Mark email verified for Student & Faculty
       if (acc.verificationType) {
         const ev = await client.query(
           "SELECT verification_id FROM public.email_verifications WHERE user_id = $1 AND verified_at IS NOT NULL LIMIT 1",
@@ -206,17 +320,19 @@ async function seed() {
       }
 
       createdUsers[acc.email] = userId;
-      console.log(`Seeded account: ${acc.email} (user_id=${userId})`);
+      console.log(`Seeded account: ${acc.firstName} ${acc.lastName} <${acc.email}> (user_id=${userId})`);
     }
 
-    // 5. Sample Rooms + Room Details + Room Keys
+    // 5. Rooms for every College + General Shared University Venues
     const sampleRooms = [
+      // CCS
       {
         room_name: "CCS Computer Lab 101",
         room_type: "LABORATORY",
         capacity: 40,
         location: "CCS Building, 1st Floor",
-        college_id: ccsCollegeId,
+        college_code: "CCS",
+        is_shared: false,
         amenities: ["AIR_CONDITIONED", "PROJECTOR", "COMPUTERS", "WIFI"],
       },
       {
@@ -224,28 +340,222 @@ async function seed() {
         room_type: "CLASSROOM",
         capacity: 50,
         location: "CCS Building, 2nd Floor",
-        college_id: ccsCollegeId,
+        college_code: "CCS",
+        is_shared: false,
         amenities: ["AIR_CONDITIONED", "PROJECTOR", "WHITEBOARD"],
       },
+      {
+        room_name: "CCS Software Engineering Lab 301",
+        room_type: "LABORATORY",
+        capacity: 35,
+        location: "CCS Building, 3rd Floor",
+        college_code: "CCS",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "COMPUTERS", "WIFI"],
+      },
+      // COE
+      {
+        room_name: "COE Drafting Studio 101",
+        room_type: "LABORATORY",
+        capacity: 40,
+        location: "Engineering Building, 1st Floor",
+        college_code: "COE",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "WHITEBOARD", "POWER_OUTLET"],
+      },
+      {
+        room_name: "COE Civil Engineering Lab 201",
+        room_type: "LABORATORY",
+        capacity: 35,
+        location: "Engineering Building, 2nd Floor",
+        college_code: "COE",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "WHITEBOARD"],
+      },
+      // CAS
+      {
+        room_name: "CAS Science Lecture Hall 101",
+        room_type: "LECTURE",
+        capacity: 60,
+        location: "CAS Building, 1st Floor",
+        college_code: "CAS",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "SOUND_SYSTEM"],
+      },
+      {
+        room_name: "CAS General Classroom 201",
+        room_type: "CLASSROOM",
+        capacity: 45,
+        location: "CAS Building, 2nd Floor",
+        college_code: "CAS",
+        is_shared: true,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "WHITEBOARD"],
+      },
+      // CBA
+      {
+        room_name: "CBA Business Seminar Room 101",
+        room_type: "SEMINAR",
+        capacity: 45,
+        location: "CBA Building, 1st Floor",
+        college_code: "CBA",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "WIFI"],
+      },
+      {
+        room_name: "CBA Accounting Lab 202",
+        room_type: "LABORATORY",
+        capacity: 40,
+        location: "CBA Building, 2nd Floor",
+        college_code: "CBA",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "COMPUTERS", "WHITEBOARD"],
+      },
+      // CLA
+      {
+        room_name: "CLA Humanities Room 101",
+        room_type: "CLASSROOM",
+        capacity: 45,
+        location: "Liberal Arts Building, 1st Floor",
+        college_code: "CLA",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "WHITEBOARD"],
+      },
+      {
+        room_name: "CLA General Education Room 102",
+        room_type: "GENERAL",
+        capacity: 50,
+        location: "Liberal Arts Building, 1st Floor",
+        college_code: "CLA",
+        is_shared: true,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "WHITEBOARD"],
+      },
+      // CA
+      {
+        room_name: "CA Architectural Design Studio 101",
+        room_type: "LABORATORY",
+        capacity: 35,
+        location: "Architecture Building, 1st Floor",
+        college_code: "CA",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "WHITEBOARD", "POWER_OUTLET"],
+      },
+      {
+        room_name: "CA Model Making Workshop 102",
+        room_type: "LABORATORY",
+        capacity: 30,
+        location: "Architecture Building, 1st Floor",
+        college_code: "CA",
+        is_shared: false,
+        amenities: ["POWER_OUTLET", "WHITEBOARD"],
+      },
+      // CPAD
+      {
+        room_name: "CPAD Governance Lecture Room 101",
+        room_type: "LECTURE",
+        capacity: 45,
+        location: "Public Administration Hall, 1st Floor",
+        college_code: "CPAD",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "WIFI"],
+      },
+      {
+        room_name: "CPAD Policy Seminar Room 102",
+        room_type: "SEMINAR",
+        capacity: 30,
+        location: "Public Administration Hall, 2nd Floor",
+        college_code: "CPAD",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "WHITEBOARD"],
+      },
+      // CN
+      {
+        room_name: "CN Nursing Skills Lab 101",
+        room_type: "LABORATORY",
+        capacity: 30,
+        location: "Nursing Building, 1st Floor",
+        college_code: "CN",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "WHITEBOARD"],
+      },
+      {
+        room_name: "CN Clinical Simulation Room 102",
+        room_type: "LABORATORY",
+        capacity: 25,
+        location: "Nursing Building, 2nd Floor",
+        college_code: "CN",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "MICROPHONE", "TV"],
+      },
+      // CM
+      {
+        room_name: "CM Anatomy Lecture Hall 101",
+        room_type: "LECTURE",
+        capacity: 80,
+        location: "Medicine Building, 1st Floor",
+        college_code: "CM",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "SOUND_SYSTEM", "MICROPHONE"],
+      },
+      {
+        room_name: "CM Medical Amphitheater 201",
+        room_type: "AUDITORIUM",
+        capacity: 120,
+        location: "Medicine Building, 2nd Floor",
+        college_code: "CM",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "PROJECTOR", "SOUND_SYSTEM", "MICROPHONE"],
+      },
+      // CL
+      {
+        room_name: "CL Moot Court Room 101",
+        room_type: "CONFERENCE",
+        capacity: 60,
+        location: "College of Law Building, 1st Floor",
+        college_code: "CL",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "SOUND_SYSTEM", "MICROPHONE"],
+      },
+      {
+        room_name: "CL Legal Research Room 102",
+        room_type: "SEMINAR",
+        capacity: 30,
+        location: "College of Law Building, 2nd Floor",
+        college_code: "CL",
+        is_shared: false,
+        amenities: ["AIR_CONDITIONED", "WIFI", "WHITEBOARD"],
+      },
+      // General / University-Wide Shared Venues (Managed by Super Admin)
       {
         room_name: "University Main Auditorium",
         room_type: "AUDITORIUM",
         capacity: 200,
         location: "Main Building, Ground Floor",
-        college_id: null,
+        college_code: null,
+        is_shared: true,
         amenities: ["AIR_CONDITIONED", "PROJECTOR", "SOUND_SYSTEM", "MICROPHONE"],
+      },
+      {
+        room_name: "University Gymnasium",
+        room_type: "GENERAL",
+        capacity: 500,
+        location: "Sports Complex, Main Campus",
+        college_code: null,
+        is_shared: true,
+        amenities: ["SOUND_SYSTEM", "MICROPHONE", "WHEELCHAIR_ACCESS"],
       },
       {
         room_name: "Collaboration Room A",
         room_type: "CONFERENCE",
         capacity: 16,
         location: "Library Annex, 2nd Floor",
-        college_id: null,
+        college_code: null,
+        is_shared: true,
         amenities: ["AIR_CONDITIONED", "WIFI", "WHITEBOARD"],
       },
     ];
 
     for (const room of sampleRooms) {
+      const collegeId = room.college_code ? collegeIdByCode[room.college_code] || null : null;
       let rRes = await client.query(
         "SELECT room_id FROM public.rooms WHERE room_name = $1 LIMIT 1",
         [room.room_name]
@@ -265,13 +575,14 @@ async function seed() {
       }
 
       await client.query(
-        `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted, occupancy_status)
-         VALUES ($1, $2, $3::jsonb, FALSE, 'AVAILABLE')
+        `INSERT INTO public.room_details (room_id, college_id, amenities, is_deleted, occupancy_status, is_shared)
+         VALUES ($1, $2, $3::jsonb, FALSE, 'AVAILABLE', $4)
          ON CONFLICT (room_id) DO UPDATE
          SET college_id = EXCLUDED.college_id,
              amenities = EXCLUDED.amenities,
-             is_deleted = FALSE`,
-        [roomId, room.college_id, JSON.stringify(room.amenities)]
+             is_deleted = FALSE,
+             is_shared = EXCLUDED.is_shared`,
+        [roomId, collegeId, JSON.stringify(room.amenities), Boolean(room.is_shared)]
       );
 
       const keyCode = `KEY-${roomId}-${room.room_name.replace(/[^A-Za-z0-9]/g, "").slice(0, 10).toUpperCase()}`;

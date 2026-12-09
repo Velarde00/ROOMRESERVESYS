@@ -39,6 +39,48 @@ const getRooms = async (req, res) => {
       conditions.push(`COALESCE(rd.amenities, '[]'::jsonb) @> $${values.length}::jsonb`);
     }
 
+    // Student & Faculty room scoping / priority:
+    // - Students see ONLY their assigned college's rooms + Shared Venues (own college prioritized first).
+    // - Faculty see all rooms, ordered with their own college first, then shared venues, then other colleges.
+    const sessionUser = req.session?.user;
+    const userCollegeId = sessionUser?.collegeId ? Number(sessionUser.collegeId) : null;
+    let orderByClause = "ORDER BY r.room_id ASC";
+
+    if (
+      sessionUser?.role === "STUDENT" &&
+      Number.isInteger(userCollegeId) &&
+      shared_only !== "true" &&
+      college_id === undefined
+    ) {
+      values.push(userCollegeId);
+      const colParam = `$${values.length}`;
+      conditions.push(
+        `(rd.college_id = ${colParam} OR COALESCE(rd.is_shared, FALSE) = TRUE OR rd.college_id IS NULL)`
+      );
+      orderByClause = `ORDER BY
+        CASE
+          WHEN rd.college_id = ${colParam} AND COALESCE(rd.is_shared, FALSE) = FALSE THEN 0
+          WHEN rd.college_id = ${colParam} THEN 1
+          ELSE 2
+        END ASC,
+        r.room_id ASC`;
+    } else if (
+      sessionUser?.role === "FACULTY" &&
+      Number.isInteger(userCollegeId) &&
+      shared_only !== "true" &&
+      college_id === undefined
+    ) {
+      values.push(userCollegeId);
+      const colParam = `$${values.length}`;
+      orderByClause = `ORDER BY
+        CASE
+          WHEN rd.college_id = ${colParam} THEN 0
+          WHEN COALESCE(rd.is_shared, FALSE) = TRUE OR rd.college_id IS NULL THEN 1
+          ELSE 2
+        END ASC,
+        r.room_id ASC`;
+    }
+
     const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const query = `
@@ -64,7 +106,7 @@ const getRooms = async (req, res) => {
       LEFT JOIN public.colleges c ON c.college_id = rd.college_id
       LEFT JOIN public.room_keys rk ON rk.room_id = r.room_id
       ${whereClause}
-      ORDER BY r.room_id ASC
+      ${orderByClause}
     `;
 
     const result = await pool.query(query, values);
