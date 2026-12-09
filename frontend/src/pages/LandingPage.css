@@ -1260,20 +1260,20 @@ html {
   min-width: 0;
 }
 
-.lp-footer-heading {
+.lp .lp-footer-heading {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #314238;
-  margin-bottom: 18px;
+  margin-bottom: 22px;
 }
 
 .lp-footer-links {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: 18px;
 }
 
 .lp-footer-links a {
@@ -1292,7 +1292,7 @@ html {
 .lp-footer-meta {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 
 .lp-footer-meta li {

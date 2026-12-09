@@ -385,10 +385,6 @@ function Card({
                   This request
                 </li>
                 <li>
-                  <i className="res-sw res-sw-add" />
-                  Your other requests
-                </li>
-                <li>
                   <i className="res-sw res-sw-taken" />
                   Reserved
                 </li>
