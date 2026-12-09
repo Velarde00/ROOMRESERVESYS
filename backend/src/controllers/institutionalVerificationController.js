@@ -508,6 +508,9 @@ async function uploadVerificationDocument(req, res) {
       });
     }
 
+    // Read file bytes so they persist in PostgreSQL across ephemeral container restarts (e.g. Render)
+    const fileBuffer = fs.readFileSync(req.file.path);
+
     const docResult = await pool.query(
       `INSERT INTO public.verification_documents
          (verification_id, file_name, file_path, mime_type)
@@ -519,6 +522,13 @@ async function uploadVerificationDocument(req, res) {
         req.file.path,
         req.file.mimetype,
       ]
+    );
+
+    await pool.query(
+      `INSERT INTO public.verification_document_blobs (document_id, file_data)
+       VALUES ($1, $2)
+       ON CONFLICT (document_id) DO UPDATE SET file_data = EXCLUDED.file_data`,
+      [docResult.rows[0].document_id, fileBuffer]
     );
 
     // Tag verification with student's college for automatic routing
@@ -626,9 +636,10 @@ async function downloadVerificationDocument(req, res) {
 
   try {
     const docRes = await pool.query(
-      `SELECT vd.document_id, vd.file_name, vd.file_path, vd.mime_type, iv.user_id
+      `SELECT vd.document_id, vd.file_name, vd.file_path, vd.mime_type, iv.user_id, vdb.file_data
        FROM public.verification_documents vd
        JOIN public.institutional_verifications iv ON iv.verification_id = vd.verification_id
+       LEFT JOIN public.verification_document_blobs vdb ON vdb.document_id = vd.document_id
        WHERE vd.document_id = $1`,
       [documentId]
     );
@@ -643,14 +654,19 @@ async function downloadVerificationDocument(req, res) {
       return res.status(403).json({ message: "You are not authorized to download this document." });
     }
 
-    const resolvedPath = path.resolve(doc.file_path);
-    const uploadsDir = path.resolve(__dirname, "../../uploads");
-    if (!resolvedPath.startsWith(uploadsDir)) {
-      return res.status(403).json({ message: "Access to document path denied." });
-    }
+    const hasDbBlob = Buffer.isBuffer(doc.file_data) && doc.file_data.length > 0;
+    let resolvedPath = null;
 
-    if (!fs.existsSync(resolvedPath)) {
-      return res.status(404).json({ message: "Document file not found on disk." });
+    if (!hasDbBlob) {
+      resolvedPath = path.resolve(doc.file_path);
+      const uploadsDir = path.resolve(__dirname, "../../uploads");
+      if (!resolvedPath.startsWith(uploadsDir)) {
+        return res.status(403).json({ message: "Access to document path denied." });
+      }
+
+      if (!fs.existsSync(resolvedPath)) {
+        return res.status(404).json({ message: "Document file not found on disk." });
+      }
     }
 
     // Record document download audit log
@@ -667,6 +683,9 @@ async function downloadVerificationDocument(req, res) {
 
     res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(doc.file_name)}"`);
     res.setHeader("Content-Type", doc.mime_type);
+    if (hasDbBlob) {
+      return res.send(doc.file_data);
+    }
     return res.sendFile(resolvedPath);
   } catch (error) {
     console.error("Download verification document error:", error);
