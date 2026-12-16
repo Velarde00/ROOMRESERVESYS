@@ -1411,20 +1411,62 @@ html {
 
   .lp-nav-inner {
     min-height: 68px;
-    gap: 16px;
-  }
-
-  .lp-brand-name {
-    font-size: 18px;
-  }
-
-  .lp-nav-actions {
     gap: 8px;
   }
 
-  .lp-btn-ghost {
-    padding: 10px 10px;
+  .lp-brand-name {
+    font-size: 17px;
   }
+
+  .lp-nav-actions {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .lp-nav-actions .lp-btn {
+    padding: 8px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .lp-btn-ghost {
+    padding: 8px 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .lp-container {
+    padding: 0 12px;
+  }
+
+  .lp-nav-inner {
+    gap: 6px;
+  }
+
+  .lp-brand {
+    gap: 8px;
+  }
+
+  .lp-brand-name {
+    font-size: 15px;
+  }
+
+  .lp-nav-actions {
+    gap: 4px;
+  }
+
+  .lp-nav-actions .lp-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .lp-btn-ghost {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 680px) {
 
   .lp-hero {
     padding: 48px 0 76px;

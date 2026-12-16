@@ -1041,9 +1041,18 @@
     padding: 22px 16px 28px;
   }
 
+  .sa-dash-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .sa-dash-panel[aria-label="Semesters"] .sa-dash-table {
+    min-width: 600px;
+    table-layout: auto;
+  }
+
   .sa-dash-panel[aria-label="Semesters"] .sa-dash-table th,
   .sa-dash-panel[aria-label="Semesters"] .sa-dash-table td {
-    padding: 8px 6px;
+    padding: 10px 12px;
   }
 
   .sa-dash-title {
